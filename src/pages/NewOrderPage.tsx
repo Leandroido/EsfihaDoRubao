@@ -16,11 +16,20 @@ interface NewOrderPageProps {
   zones: DeliveryZone[];
   storeSettings: StoreSettings | null;
   focusSignal?: number;
+  editOrderRequest?: { order: Order; seq: number } | null;
   onOrderCreated: (order: Order, shouldPrint: boolean) => void;
 }
 
-/** Tela de lançamento rápido com múltiplas abas de pedidos salvas em localStorage. */
-export function NewOrderPage({ ownerId, products, zones, storeSettings, focusSignal = 0, onOrderCreated }: NewOrderPageProps) {
+/** Tela de lançamento rápido com múltiplas abas de pedidos salvas em localStorage e edição de pedidos reabertos. */
+export function NewOrderPage({
+  ownerId,
+  products,
+  zones,
+  storeSettings,
+  focusSignal = 0,
+  editOrderRequest = null,
+  onOrderCreated,
+}: NewOrderPageProps) {
   const [printOnSave, setPrintOnSave] = useState(true);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [newTabModalOpen, setNewTabModalOpen] = useState(false);
@@ -29,8 +38,18 @@ export function NewOrderPage({ ownerId, products, zones, storeSettings, focusSig
   const [clearSearchSignal, setClearSearchSignal] = useState(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const deliveryFirstFieldRef = useRef<HTMLInputElement>(null);
+  const lastEditSeqRef = useRef<number>(0);
   const orderTabs = useOrderTabs(ownerId, zones);
   const hasActiveTab = orderTabs.activeTab !== null;
+  const editingOrder = orderTabs.activeTab?.editingOrder;
+
+  useEffect(() => {
+    if (!editOrderRequest || editOrderRequest.seq === lastEditSeqRef.current) return;
+    lastEditSeqRef.current = editOrderRequest.seq;
+    setSuccessMsg(null);
+    orderTabs.openEditTab(editOrderRequest.order);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editOrderRequest]);
 
   useEffect(() => {
     if (!hasActiveTab || newTabModalOpen || pendingCloseTab) return;
@@ -66,16 +85,26 @@ export function NewOrderPage({ ownerId, products, zones, storeSettings, focusSig
   };
   const handleSubmit = async () => {
     setSuccessMsg(null);
-    const created = await orderTabs.submitOrder();
-    if (!created) return;
-    setSuccessMsg(`Pedido #${created.orderNumber} registrado com sucesso.`);
-    onOrderCreated(created, printOnSave);
+    const wasEditing = Boolean(editingOrder);
+    const saved = await orderTabs.submitOrder();
+    if (!saved) return;
+    setSuccessMsg(
+      wasEditing
+        ? `Pedido #${saved.orderNumber} atualizado com sucesso.`
+        : `Pedido #${saved.orderNumber} registrado com sucesso.`,
+    );
+    onOrderCreated(saved, printOnSave);
   };
 
   return (
     <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-5">
-      <div className="mb-3"><h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Novo Pedido</h1></div>
+      <div className="mb-3"><h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">{editingOrder ? `Editando Pedido #${editingOrder.orderNumber}` : 'Novo Pedido'}</h1></div>
       {successMsg && <div role="status" className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">{successMsg}</div>}
+      {editingOrder && (
+        <div role="status" className="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900">
+          Editando pedido #{editingOrder.orderNumber} — ao salvar, o pedido será atualizado sem duplicar e pronto para reimpressão.
+        </div>
+      )}
       {orderTabs.tabs.length > 0 && (
         <OrderTabsBar
           tabs={orderTabs.tabs} activeTabId={orderTabs.activeTabId}
@@ -104,7 +133,9 @@ export function NewOrderPage({ ownerId, products, zones, storeSettings, focusSig
             <OrderCheckoutForm
               draft={orderTabs.draft} zones={zones} totals={orderTabs.totals} storeSettings={storeSettings}
               deliveryFirstFieldRef={deliveryFirstFieldRef} printOnSave={printOnSave}
-              submitting={orderTabs.submitting} error={orderTabs.error}
+              submitting={orderTabs.submitting}
+              submitLabel={editingOrder ? 'Salvar alterações' : undefined}
+              error={orderTabs.error}
               onUpdateField={orderTabs.updateField} onUpdateAddress={orderTabs.updateAddress}
               onSelectZone={orderTabs.selectZone} onSetFulfillmentType={orderTabs.setFulfillmentType}
               onSetPaymentMethod={orderTabs.setPaymentMethod} onTogglePrintOnSave={setPrintOnSave}

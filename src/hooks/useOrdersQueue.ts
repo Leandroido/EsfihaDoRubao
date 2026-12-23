@@ -48,12 +48,14 @@ export function useOrdersQueue(ownerId: string | undefined) {
     [orders],
   );
 
-  const changeStatus = async (orderId: string, nextStatus: OrderStatus) => {
+  const changeStatus = async (orderId: string, nextStatus: OrderStatus): Promise<boolean> => {
     setError(null);
     try {
       await updateOrderStatus(orderId, nextStatus);
+      return true;
     } catch {
       setError('Não foi possível atualizar o status do pedido.');
+      return false;
     }
   };
 

@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { recordErrorLog } from '@/src/services/errorLogService';
 
 interface Props {
   children: ReactNode;
@@ -17,6 +18,11 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   public componentDidCatch(error: Error, info: ErrorInfo): void {
+    recordErrorLog({
+      source: 'interface',
+      message: error.message || 'Erro inesperado de interface',
+      details: info.componentStack ?? error.stack ?? '',
+    });
     console.error('Erro de interface:', error, info);
   }
 

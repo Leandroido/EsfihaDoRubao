@@ -13,7 +13,7 @@ export function OfflineBanner() {
     >
       <span className="inline-flex items-center gap-1.5">
         <WifiOff className="h-3.5 w-3.5" />
-        Sem conexão com a internet — alterações pendentes dependem de rede.
+        Modo offline — dados salvos localmente serão sincronizados automaticamente ao reconectar.
       </span>
     </div>
   );

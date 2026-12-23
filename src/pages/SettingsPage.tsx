@@ -1,5 +1,6 @@
 import { DataBackupCard } from '@/src/components/DataBackupCard';
 import { DocsLinksCard } from '@/src/components/DocsLinksCard';
+import { ErrorLogCard } from '@/src/components/ErrorLogCard';
 import { InvitedUsersTab } from '@/src/components/InvitedUsersTab';
 import { PixSettingsCard } from '@/src/components/PixSettingsCard';
 import type { InvitedUser, InvitedUserInput } from '@/src/types/auth';
@@ -53,6 +54,8 @@ export function SettingsPage(props: SettingsPageProps) {
       )}
 
       {props.isAdmin && props.ownerId && <DataBackupCard ownerId={props.ownerId} />}
+
+      {props.isAdmin && <ErrorLogCard />}
 
       <DocsLinksCard />
     </div>

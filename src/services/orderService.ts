@@ -7,16 +7,21 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { Order, OrderInput, OrderStatus } from '@/src/types/order';
+import type { EditingOrderMeta, Order, OrderInput, OrderStatus } from '@/src/types/order';
 import { buildOrderPayload, mapFirestoreDocToOrder } from '@/src/utils/orderMapper';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
 
 const COLLECTION_NAME = 'orders';
+
+function isClientOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
 
 /** Assina os pedidos compartilhados de uma data específica ordenados do mais recente ao mais antigo. */
 export function subscribeOrdersByDate(
@@ -49,26 +54,103 @@ export function subscribeOrdersByDate(
   );
 }
 
-/** Registra um novo pedido com snapshot de preços e retorna o objeto pronto para impressão. */
+/** Registra um novo pedido com snapshot de preços e enfileira localmente se estiver offline. */
 export async function createOrder(ownerId: string, input: OrderInput): Promise<Order> {
   const now = new Date();
   const payload = buildOrderPayload(ownerId, input, now);
-  try {
-    const ref = await addDoc(collection(db, COLLECTION_NAME), {
-      ...payload,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+  const data = {
+    ...payload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (isClientOffline()) {
+    const ref = doc(collection(db, COLLECTION_NAME));
+    void setDoc(ref, data).catch((error) => {
+      try {
+        handleFirestoreError(error, OperationType.CREATE, `${COLLECTION_NAME}/${ref.id}`);
+      } catch {
+        // Erro já registrado estruturalmente por handleFirestoreError.
+      }
     });
+    return { ...payload, id: ref.id, createdAt: now.toISOString(), updatedAt: now.toISOString() };
+  }
+
+  try {
+    const ref = await addDoc(collection(db, COLLECTION_NAME), data);
     return { ...payload, id: ref.id, createdAt: now.toISOString(), updatedAt: now.toISOString() };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, COLLECTION_NAME);
   }
 }
 
-/** Atualiza apenas o status operacional de um pedido existente. */
-export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
+/** Atualiza os dados editáveis de um pedido em preparo preservando campos imutáveis. */
+export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Promise<Order> {
+  const now = new Date();
+  const payload = buildOrderPayload(meta.ownerId, input, now);
+  const editableFields = {
+    fulfillmentType: payload.fulfillmentType,
+    items: payload.items,
+    customerName: payload.customerName,
+    customerPhone: payload.customerPhone,
+    address: payload.address,
+    subtotalCents: payload.subtotalCents,
+    deliveryFeeCents: payload.deliveryFeeCents,
+    discountCents: payload.discountCents,
+    totalCents: payload.totalCents,
+    paymentMethod: payload.paymentMethod,
+    changeForCents: payload.changeForCents,
+    changeDueCents: payload.changeDueCents,
+    notes: payload.notes,
+    updatedAt: serverTimestamp(),
+  };
+
+  const promise = updateDoc(doc(db, COLLECTION_NAME, meta.id), editableFields);
+  const updatedOrder: Order = {
+    ...payload,
+    id: meta.id,
+    orderNumber: meta.orderNumber,
+    operationDate: meta.operationDate,
+    status: 'em_preparo',
+    ownerId: meta.ownerId,
+    createdAt: meta.createdAt,
+    updatedAt: now.toISOString(),
+  };
+
+  if (isClientOffline()) {
+    void promise.catch((error) => {
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${meta.id}`);
+      } catch {
+        // Erro já registrado estruturalmente por handleFirestoreError.
+      }
+    });
+    return updatedOrder;
+  }
+
   try {
-    await updateDoc(doc(db, COLLECTION_NAME, orderId), { status, updatedAt: serverTimestamp() });
+    await promise;
+    return updatedOrder;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${meta.id}`);
+  }
+}
+
+/** Atualiza apenas o status operacional de um pedido existente (enfileira offline se necessário). */
+export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
+  const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { status, updatedAt: serverTimestamp() });
+  if (isClientOffline()) {
+    void promise.catch((error) => {
+      try {
+        handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`);
+      } catch {
+        // Erro já registrado estruturalmente por handleFirestoreError.
+      }
+    });
+    return;
+  }
+  try {
+    await promise;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`);
   }

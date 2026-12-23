@@ -1,22 +1,26 @@
 import { useState } from 'react';
 import { getAuthErrorDiagnostic, mapAuthErrorMessage, signInWithGoogle } from '@/src/services/authService';
+import { recordErrorLog } from '@/src/services/errorLogService';
 import { PWAInstallButton } from '@/src/components/PWAInstallButton';
 
 /** Tela de login exclusiva para contas Google convidadas com identidade visual da logo. */
 export function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [errorDetails, setErrorDetails] = useState<string | null>(null);
 
   const handleGoogle = async () => {
     setLoading(true);
     setError(null);
-    setErrorDetails(null);
     try {
       await signInWithGoogle();
     } catch (err) {
-      setError(mapAuthErrorMessage(err));
-      setErrorDetails(getAuthErrorDiagnostic(err));
+      const friendlyMessage = mapAuthErrorMessage(err);
+      setError(friendlyMessage);
+      recordErrorLog({
+        source: 'auth',
+        message: friendlyMessage,
+        details: getAuthErrorDiagnostic(err),
+      });
     } finally {
       setLoading(false);
     }
@@ -50,18 +54,13 @@ export function LoginPage() {
           </button>
 
           {error && (
-            <div role="alert" className="mt-4 space-y-1.5 rounded-xl bg-[#FDF2EE] px-3 py-2 text-[#962610]">
-              <p className="text-center text-xs font-medium">{error}</p>
-              {errorDetails && (
-                <pre className="overflow-x-auto whitespace-pre-wrap break-all border-t border-[#F3D5C9] pt-1.5 font-mono text-[11px] leading-snug text-[#7A200E]">
-                  {errorDetails}
-                </pre>
-              )}
-            </div>
+            <p role="alert" className="mt-4 rounded-xl bg-[#FDF2EE] px-3 py-2 text-center text-xs font-medium text-[#962610]">
+              {error}
+            </p>
           )}
 
-          <div className="mt-5 flex justify-center">
-            <PWAInstallButton />
+          <div className="mt-3">
+            <PWAInstallButton variant="login" />
           </div>
         </div>
       </div>

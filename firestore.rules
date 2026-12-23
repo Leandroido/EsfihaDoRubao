@@ -515,6 +515,10 @@ service cloud.firestore {
         (
           (isValidOrderTransition(existing().status, incoming().status) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'saiu_para_entrega' && incoming().status == 'em_preparo' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (isAdmin() && existing().status in ['concluido', 'cancelado'] && incoming().status == 'em_preparo' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
           (existing().status == 'em_preparo' && incoming().status == 'em_preparo' &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'fulfillmentType', 'items', 'customerName', 'customerPhone', 'address',

@@ -1,4 +1,5 @@
 import { auth } from './firebaseConfig';
+import { recordErrorLog } from './errorLogService';
 
 /** Tipos de operação rastreados pelo manipulador estruturado de erros Firestore. */
 export enum OperationType {
@@ -51,6 +52,11 @@ export function handleFirestoreError(
         })) ?? [],
     },
   };
+  recordErrorLog({
+    source: 'firestore',
+    message: `${operationType}${path ? ` (${path})` : ''}: ${info.error}`,
+    details: JSON.stringify(info, null, 2),
+  });
   console.error('Firestore Error:', JSON.stringify(info));
   throw new Error(JSON.stringify(info));
 }

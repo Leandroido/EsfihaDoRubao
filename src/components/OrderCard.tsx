@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, MapPin, Printer, Store, Trash2, Truck, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, MapPin, Pencil, Printer, RotateCcw, Store, Trash2, Truck, XCircle } from 'lucide-react';
 import type { Order, OrderStatus } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { buildGoogleMapsDirectionUrl } from '@/src/utils/addressUtils';
@@ -11,8 +11,10 @@ interface OrderCardProps {
   order: Order;
   storeSettings?: StoreSettings | null;
   canDelete?: boolean;
+  canReopen?: boolean;
   onChangeStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onPrint: (order: Order) => void;
+  onEdit?: (order: Order) => void;
   onRequestDelete?: (order: Order) => void;
 }
 
@@ -23,10 +25,20 @@ const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }
   cancelado: { className: 'text-stone-600', Icon: XCircle },
 };
 
-/** Card de exibição de pedido na fila diária com reimpressão, rota Maps, resumo WhatsApp e exclusão admin. */
-export function OrderCard({ order, storeSettings = null, canDelete = false, onChangeStatus, onPrint, onRequestDelete }: OrderCardProps) {
+/** Card de exibição de pedido na fila diária com reimpressão, edição/reabertura, rota Maps, resumo WhatsApp e exclusão admin. */
+export function OrderCard({
+  order,
+  storeSettings = null,
+  canDelete = false,
+  canReopen = false,
+  onChangeStatus,
+  onPrint,
+  onEdit,
+  onRequestDelete,
+}: OrderCardProps) {
   const { className, Icon } = STATUS_META[order.status];
   const isTerminal = order.status === 'concluido' || order.status === 'cancelado';
+  const showEditAction = Boolean(onEdit) && (order.status === 'em_preparo' || order.status === 'saiu_para_entrega' || canReopen);
   const isPickup = order.fulfillmentType === 'retirada';
   const mapsUrl = isPickup ? '' : buildGoogleMapsDirectionUrl(order.address);
 
@@ -111,6 +123,17 @@ export function OrderCard({ order, storeSettings = null, canDelete = false, onCh
           <Printer className="h-3.5 w-3.5" />
           Imprimir Comanda
         </button>
+
+        {showEditAction && onEdit && (
+          <button
+            type="button"
+            onClick={() => onEdit(order)}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
+          >
+            {order.status === 'em_preparo' ? <Pencil className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}
+            {order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar'}
+          </button>
+        )}
 
         {!isPickup && (
           <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#B73116] transition-colors hover:bg-[#FDF2EE]">

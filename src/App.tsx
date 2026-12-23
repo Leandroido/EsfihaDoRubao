@@ -24,6 +24,7 @@ function AuthenticatedApp() {
   const { user, authReady, isAuthorized, isAdmin, logout } = useAuth();
   const [activeTab, setActiveTab] = useState<AppTab>('novo');
   const [searchFocusSignal, setSearchFocusSignal] = useState(0);
+  const [editOrderRequest, setEditOrderRequest] = useState<{ order: Order; seq: number } | null>(null);
   const catalog = useCatalog(isAuthorized ? user?.uid : undefined);
   const invited = useInvitedUsers(user?.uid, isAdmin);
   const storeConfig = useStoreSettings(user?.uid, isAuthorized);
@@ -49,6 +50,11 @@ function AuthenticatedApp() {
     if (shouldPrint) printer.openAndPrint(order);
   };
 
+  const handleEditOrder = (order: Order) => {
+    setEditOrderRequest((prev) => ({ order, seq: (prev?.seq ?? 0) + 1 }));
+    setActiveTab('novo');
+  };
+
   const handleClosePrintPreview = () => {
     printer.closePrintPreview();
     if (activeTab === 'novo') setSearchFocusSignal((n) => n + 1);
@@ -67,6 +73,7 @@ function AuthenticatedApp() {
             zones={catalog.zones}
             storeSettings={storeConfig.settings}
             focusSignal={searchFocusSignal}
+            editOrderRequest={editOrderRequest}
             onOrderCreated={handleOrderCreated}
           />
         )}
@@ -76,6 +83,7 @@ function AuthenticatedApp() {
             isAdmin={isAdmin}
             storeSettings={storeConfig.settings}
             onPrintOrder={printer.openPrintPreview}
+            onEditOrder={handleEditOrder}
           />
         )}
         {activeTab === 'relatorios' && (

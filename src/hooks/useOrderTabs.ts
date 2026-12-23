@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DeliveryZone, Product } from '@/src/types/catalog';
 import type { FulfillmentType, Order, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
-import { createOrder } from '@/src/services/orderService';
+import { createOrder, updateOrder } from '@/src/services/orderService';
 import { parseReaisToCents } from '@/src/utils/currency';
 import {
   addProductToItems, decrementProductInItems, EMPTY_ORDER_DRAFT, setProductQuantityInItems,
@@ -9,12 +9,12 @@ import {
 } from '@/src/utils/orderDraftHelpers';
 import { buildOrderTotals } from '@/src/utils/orderMath';
 import {
-  appendOrderTab, closeOrderTab, getNextOrderTabSequence, loadOrderTabsState,
+  appendOrderEditTab, appendOrderTab, closeOrderTab, getNextOrderTabSequence, loadOrderTabsState,
   ORDER_TABS_STORAGE_KEY, saveOrderTabsState, updateOrderTabDraft,
 } from '@/src/utils/orderTabsHelpers';
 import { validateOrderInput } from '@/src/utils/validation';
 
-/** Gerencia múltiplas abas de rascunho de pedido persistidas em localStorage e envio ao Firestore. */
+/** Gerencia múltiplas abas de rascunho de pedido persistidas em localStorage e envio/edição no Firestore. */
 export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[]) {
   const [state, setState] = useState(() => loadOrderTabsState(ORDER_TABS_STORAGE_KEY));
   const [submitting, setSubmitting] = useState(false);
@@ -54,6 +54,7 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
   };
 
   const openTab = (customerName: string) => { setError(null); setState((prev) => appendOrderTab(prev, customerName)); };
+  const openEditTab = (order: Order) => { setError(null); setState((prev) => appendOrderEditTab(prev, order, zones)); };
   const selectTab = (tabId: string) => { setError(null); setState((prev) => ({ ...prev, activeTabId: tabId })); };
   const closeTab = (tabId: string) => { setError(null); setState((prev) => closeOrderTab(prev, tabId)); };
 
@@ -77,6 +78,7 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
     if (!ownerId) { setError('Você precisa estar autenticado para registrar pedidos.'); return null; }
     if (!activeTab) return null;
     const targetTabId = activeTab.id;
+    const editingMeta = activeTab.editingOrder;
     const rawDiscountCents = draft.discountText.trim() ? parseReaisToCents(draft.discountText) : 0;
     if (rawDiscountCents === null) { setError('Informe um desconto válido.'); return null; }
     const payload = {
@@ -89,9 +91,11 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
     if (validationError) { setError(validationError); return null; }
     setSubmitting(true); setError(null);
     try {
-      const created = await createOrder(ownerId, payload);
+      const saved = editingMeta
+        ? await updateOrder(editingMeta, payload)
+        : await createOrder(ownerId, payload);
       setState((prev) => closeOrderTab(prev, targetTabId));
-      return created;
+      return saved;
     } catch {
       setError('Não foi possível salvar o pedido. Verifique sua conexão.');
       return null;
@@ -103,7 +107,7 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
   return {
     tabs: state.tabs, activeTab, activeTabId, nextSequence: getNextOrderTabSequence(state),
     draft, totals, deliveryFeeCents, changeForCents, submitting, error,
-    openTab, selectTab, closeTab, addProduct, decrementProduct, setProductQuantity,
+    openTab, openEditTab, selectTab, closeTab, addProduct, decrementProduct, setProductQuantity,
     updateItemUnitPrice, toggleItemGift, updateItemNotes, updateField, updateAddress,
     selectZone, setFulfillmentType, setPaymentMethod, resetDraft, submitOrder,
   };

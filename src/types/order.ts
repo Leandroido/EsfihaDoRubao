@@ -96,11 +96,21 @@ export interface OrderDraft {
   notes: string;
 }
 
-/** Aba individual de novo pedido em preenchimento. */
+/** Metadados do pedido existente aberto em uma aba para edição. */
+export interface EditingOrderMeta {
+  id: string;
+  orderNumber: string;
+  operationDate: string;
+  ownerId: string;
+  createdAt: string;
+}
+
+/** Aba individual de novo pedido em preenchimento (ou edição de pedido reaberto). */
 export interface OrderDraftTab {
   id: string;
   fallbackLabel: string;
   draft: OrderDraft;
+  editingOrder?: EditingOrderMeta;
 }
 
 /** Estado persistido das múltiplas abas abertas em Novo Pedido. */

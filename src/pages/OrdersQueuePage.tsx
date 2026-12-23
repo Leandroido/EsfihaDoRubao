@@ -11,15 +11,27 @@ interface OrdersQueuePageProps {
   isAdmin?: boolean;
   storeSettings: StoreSettings | null;
   onPrintOrder: (order: Order) => void;
+  onEditOrder?: (order: Order) => void;
 }
 
 const FILTERS: OrderStatusFilter[] = ['todos', 'em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
-/** Fila operacional de pedidos do dia com filtro por status, reimpressão, Pix e exclusão para admin. */
-export function OrdersQueuePage({ ownerId, isAdmin = false, storeSettings, onPrintOrder }: OrdersQueuePageProps) {
+/** Fila operacional de pedidos do dia com filtro por status, edição/reabertura, reimpressão, Pix e exclusão para admin. */
+export function OrdersQueuePage({ ownerId, isAdmin = false, storeSettings, onPrintOrder, onEditOrder }: OrdersQueuePageProps) {
   const queue = useOrdersQueue(ownerId);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  const handleEditOrder = async (order: Order) => {
+    if (!onEditOrder) return;
+    if (order.status !== 'em_preparo') {
+      const reopened = await queue.changeStatus(order.id, 'em_preparo');
+      if (!reopened) return;
+      onEditOrder({ ...order, status: 'em_preparo' });
+      return;
+    }
+    onEditOrder(order);
+  };
 
   const handleConfirmDelete = async () => {
     if (!pendingDeleteOrder) return;
@@ -68,8 +80,10 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, storeSettings, onPri
               order={order}
               storeSettings={storeSettings}
               canDelete={isAdmin}
+              canReopen={isAdmin}
               onChangeStatus={(id, status) => void queue.changeStatus(id, status)}
               onPrint={onPrintOrder}
+              onEdit={onEditOrder ? (target) => void handleEditOrder(target) : undefined}
               onRequestDelete={setPendingDeleteOrder}
             />
           ))}

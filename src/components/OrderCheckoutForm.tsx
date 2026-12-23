@@ -20,6 +20,7 @@ interface OrderCheckoutFormProps {
   deliveryFirstFieldRef?: RefObject<HTMLInputElement | null>;
   printOnSave: boolean;
   submitting: boolean;
+  submitLabel?: string;
   error: string | null;
   onUpdateField: <K extends keyof OrderDraft>(field: K, value: OrderDraft[K]) => void;
   onUpdateAddress: <K extends keyof OrderAddress>(field: K, value: string) => void;
@@ -42,7 +43,7 @@ const FULFILLMENT_OPTIONS: { type: FulfillmentType; Icon: typeof Truck }[] = [
 
 /** Formulário de modalidade (delivery/retirada), cliente, endereço, pagamento (resumo WhatsApp / troco) e finalização. */
 export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
-  const { draft, zones, totals, storeSettings, deliveryFirstFieldRef, printOnSave, submitting, error } = props;
+  const { draft, zones, totals, storeSettings, deliveryFirstFieldRef, printOnSave, submitting, submitLabel, error } = props;
   const [cashFocusTrigger, setCashFocusTrigger] = useState(0);
   const isPickup = draft.fulfillmentType === 'retirada';
 
@@ -140,7 +141,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
       {error && <p role="alert" className="rounded-xl bg-[#FDF2EE] px-3 py-2 text-sm font-medium text-[#962610]">{error}</p>}
 
       <button type="button" disabled={submitting} onClick={props.onSubmit} className="min-h-[48px] w-full rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60">
-        {submitting ? 'Salvando pedido...' : `Registrar pedido · ${formatCents(totals.totalCents)}`}
+        {submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(totals.totalCents)}`}
       </button>
     </section>
   );

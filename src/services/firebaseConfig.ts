@@ -1,6 +1,15 @@
 import { initializeApp, type FirebaseOptions } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore, type Timestamp } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+  type Timestamp,
+} from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
 
 interface EnvFirebaseValues {
@@ -49,13 +58,34 @@ export function resolveFirestoreDatabaseId(env: EnvFirebaseValues = import.meta.
   return isDefaultAlias ? '(default)' : rawDbId;
 }
 
+function createFirestoreInstance(firebaseApp: ReturnType<typeof initializeApp>): Firestore {
+  const databaseId = resolveFirestoreDatabaseId();
+  if (typeof window === 'undefined' || typeof indexedDB === 'undefined') {
+    return getFirestore(firebaseApp, databaseId);
+  }
+  try {
+    return initializeFirestore(
+      firebaseApp,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      databaseId,
+    );
+  } catch {
+    return getFirestore(firebaseApp, databaseId);
+  }
+}
+
 const app = initializeApp(resolveFirebaseOptions());
 
 /** Instância principal do Firebase Auth. */
 export const auth = getAuth(app);
 
-/** Instância principal do Firestore vinculada ao databaseId ativo. */
-export const db = getFirestore(app, resolveFirestoreDatabaseId());
+/** Instância principal do Firestore vinculada ao databaseId ativo com cache offline persistente. */
+export const db = createFirestoreInstance(app);
 
 /** Converte Timestamp do Firestore ou string em ISO string segura. */
 export function timestampToIso(value: unknown): string {
@@ -68,6 +98,7 @@ export function timestampToIso(value: unknown): string {
 
 /** Verifica conectividade inicial com o Firestore no boot do app. */
 export async function testConnection(): Promise<void> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {

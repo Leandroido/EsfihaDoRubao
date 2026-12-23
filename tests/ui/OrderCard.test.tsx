@@ -99,4 +99,22 @@ describe('OrderCard', () => {
     await user.click(screen.getByRole('button', { name: /Excluir pedido #2010-05/i }));
     expect(onRequestDelete).toHaveBeenCalledWith(ORDER);
   });
+
+  it('exibe Editar em preparo e Reabrir e editar em pedido concluído para admin', async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn();
+    const { rerender } = render(
+      <OrderCard order={ORDER} onPrint={vi.fn()} onChangeStatus={vi.fn()} onEdit={onEdit} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(onEdit).toHaveBeenCalledWith(ORDER);
+
+    const doneOrder: Order = { ...ORDER, status: 'concluido' };
+    rerender(<OrderCard order={doneOrder} canReopen={false} onPrint={vi.fn()} onChangeStatus={vi.fn()} onEdit={onEdit} />);
+    expect(screen.queryByRole('button', { name: /Reabrir e editar/i })).not.toBeInTheDocument();
+
+    rerender(<OrderCard order={doneOrder} canReopen onPrint={vi.fn()} onChangeStatus={vi.fn()} onEdit={onEdit} />);
+    await user.click(screen.getByRole('button', { name: /Reabrir e editar/i }));
+    expect(onEdit).toHaveBeenCalledWith(doneOrder);
+  });
 });
