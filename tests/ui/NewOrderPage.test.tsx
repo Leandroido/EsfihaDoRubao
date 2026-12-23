@@ -139,6 +139,7 @@ describe('NewOrderPage', () => {
     await user.click(screen.getByRole('button', { name: 'Dinheiro' }));
     expect(screen.getByLabelText(/Precisa de troco para\?/i)).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Pix' }));
-    expect(screen.getByRole('button', { name: /Copiar resumo para WhatsApp/i })).toBeInTheDocument();
+    expect(screen.queryByText('Resumo para WhatsApp')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copiar resumo do pedido/i })).toBeInTheDocument();
   });
 });

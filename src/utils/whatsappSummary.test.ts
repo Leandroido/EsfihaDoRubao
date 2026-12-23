@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { buildWhatsappOrderSummary } from './whatsappSummary';
+import { buildWhatsappOrderSummary, detectPixKeyType } from './whatsappSummary';
 
 describe('whatsappSummary', () => {
-  it('inclui agradecimento, conferência, resumo, forma de pagamento, chave Pix e valor quando pagamento é Pix', () => {
+  it('inclui agradecimento, conferência, resumo sem asteriscos e aviso com tipo da chave Pix', () => {
     const text = buildWhatsappOrderSummary({
       orderNumber: '2010-05',
       customerName: 'Pedro',
@@ -20,13 +20,14 @@ describe('whatsappSummary', () => {
       changeForCents: null,
       changeDueCents: 0,
       notes: 'Tocar campainha',
-      pixKey: '12345678900',
+      pixKey: '12.345.678/0001-95',
       pixMerchantName: 'Esfiha do Rubao',
     });
 
     expect(text).toContain('Obrigado pelo seu pedido na Esfiha do Rubão!');
     expect(text).toContain('Por favor, confira os dados do seu pedido abaixo:');
-    expect(text).toContain('*Resumo do pedido #2010-05*');
+    expect(text).toContain('Resumo do pedido #2010-05');
+    expect(text).not.toContain('*');
     expect(text).toContain('Cliente: Pedro');
     expect(text).toContain('Entrega: Av. Brasil, 100 - Vila Nova - Casa 2');
     expect(text).toMatch(/- 2x Esfiha Queijo — R\$\s*14,00/);
@@ -35,13 +36,14 @@ describe('whatsappSummary', () => {
     expect(text).toMatch(/Taxa de entrega: R\$\s*6,00/);
     expect(text).toMatch(/Desconto: -R\$\s*2,00/);
     expect(text).toContain('Obs. geral: Tocar campainha');
-    expect(text).toMatch(/\*Valor total:\* R\$\s*18,00/);
-    expect(text).toContain('*Forma de pagamento:* Pix');
-    expect(text).toContain('*Chave Pix:* 12345678900');
-    expect(text).toContain('*Recebedor:* Esfiha do Rubao');
+    expect(text).toMatch(/Valor total: R\$\s*18,00/);
+    expect(text).toContain('Forma de pagamento: Pix');
+    expect(text).not.toContain('12.345.678/0001-95');
+    expect(text).toContain('Recebedor: Esfiha do Rubao');
+    expect(text.endsWith('Segue chave pix a seguir, CNPJ')).toBe(true);
   });
 
-  it('omite chave Pix e informa troco quando pagamento é Dinheiro em retirada', () => {
+  it('omite aviso de chave Pix e informa troco quando pagamento é Dinheiro em retirada', () => {
     const text = buildWhatsappOrderSummary({
       customerName: 'Ana',
       fulfillmentType: 'retirada',
@@ -56,13 +58,14 @@ describe('whatsappSummary', () => {
       pixKey: '12345678900',
     });
 
-    expect(text).toContain('*Resumo do pedido*');
+    expect(text).toContain('Resumo do pedido');
+    expect(text).not.toContain('*');
     expect(text).toContain('Modalidade: Retirada no balcão');
-    expect(text).toMatch(/\*Forma de pagamento:\* Dinheiro \(troco para R\$\s*50,00 · levar R\$\s*30,50\)/);
-    expect(text).not.toContain('Chave Pix');
+    expect(text).toMatch(/Forma de pagamento: Dinheiro \(troco para R\$\s*50,00 · levar R\$\s*30,50\)/);
+    expect(text).not.toContain('Segue chave pix');
   });
 
-  it('omite chave Pix para cartão mesmo com pixKey configurada', () => {
+  it('omite aviso de chave Pix para cartão mesmo com pixKey configurada', () => {
     const text = buildWhatsappOrderSummary({
       fulfillmentType: 'retirada',
       address: { street: '', number: '', neighborhood: '', complement: '' },
@@ -76,7 +79,21 @@ describe('whatsappSummary', () => {
       pixKey: 'chave-qualquer',
     });
 
-    expect(text).toContain('*Forma de pagamento:* Cartão de Crédito');
-    expect(text).not.toContain('Chave Pix');
+    expect(text).toContain('Forma de pagamento: Cartão de Crédito');
+    expect(text).not.toContain('*');
+    expect(text).not.toContain('Segue chave pix');
+  });
+
+  it('detecta corretamente os tipos de chave Pix', () => {
+    expect(detectPixKeyType('12.345.678/0001-95')).toBe('CNPJ');
+    expect(detectPixKeyType('12345678000195')).toBe('CNPJ');
+    expect(detectPixKeyType('123.456.789-00')).toBe('CPF');
+    expect(detectPixKeyType('12345678900')).toBe('CPF');
+    expect(detectPixKeyType('(12) 99999-8888')).toBe('Telefone');
+    expect(detectPixKeyType('+5512999998888')).toBe('Telefone');
+    expect(detectPixKeyType('12999998888')).toBe('Telefone');
+    expect(detectPixKeyType('contato@esfihadorubao.com.br')).toBe('E-mail');
+    expect(detectPixKeyType('123e4567-e89b-12d3-a456-426614174000')).toBe('Chave aleatória');
+    expect(detectPixKeyType('   ')).toBeNull();
   });
 });

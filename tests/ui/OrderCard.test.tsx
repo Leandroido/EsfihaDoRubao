@@ -36,7 +36,7 @@ const SETTINGS: StoreSettings = {
 };
 
 describe('OrderCard', () => {
-  it('aciona reimpressão, avanço de status, Maps e copia resumo para WhatsApp com chave Pix', async () => {
+  it('aciona reimpressão, avanço de status, Maps, copia resumo sem chave Pix e copia chave Pix separada', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
@@ -47,7 +47,7 @@ describe('OrderCard', () => {
     await user.click(screen.getByRole('button', { name: /Reimprimir pedido #2010-05/i }));
     await user.click(screen.getByRole('button', { name: /Imprimir Comanda/i }));
     await user.click(screen.getByRole('button', { name: /Saiu para entrega/i }));
-    await user.click(screen.getByRole('button', { name: /Copiar resumo para WhatsApp/i }));
+    await user.click(screen.getByRole('button', { name: /Copiar resumo do pedido/i }));
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const copiedText = writeText.mock.calls[0][0] as string;
@@ -55,9 +55,15 @@ describe('OrderCard', () => {
     expect(copiedText).toContain('confira os dados do seu pedido');
     expect(copiedText).toContain('2x Esfiha Queijo');
     expect(copiedText).toContain('Pix');
-    expect(copiedText).toContain('12345678900');
+    expect(copiedText).not.toContain('*');
+    expect(copiedText).not.toContain('12345678900');
     expect(copiedText).toContain('Esfiha do Rubao');
+    expect(copiedText).toContain('Segue chave pix a seguir, CPF');
     expect(copiedText).toMatch(/20,00/);
+
+    await user.click(screen.getByRole('button', { name: /Copiar chave PIX/i }));
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenNthCalledWith(2, '12345678900');
 
     const mapsLink = screen.getByRole('link', { name: /Abrir no Maps/i });
     expect(mapsLink).toHaveAttribute('href', expect.stringContaining('https://www.google.com/maps/search/?api=1&query='));
@@ -76,7 +82,8 @@ describe('OrderCard', () => {
       />,
     );
     expect(screen.getByText('Retirada no balcão')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Copiar resumo para WhatsApp/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copiar resumo do pedido/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copiar chave PIX/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Abrir no Maps/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Saiu para entrega/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Entrega R\$/)).not.toBeInTheDocument();

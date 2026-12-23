@@ -11,6 +11,7 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import appletConfig from '../../firebase-applet-config.json';
+import { recordErrorLog } from './errorLogService';
 
 interface EnvFirebaseValues {
   VITE_FIREBASE_API_KEY?: string;
@@ -67,7 +68,7 @@ function createFirestoreInstance(firebaseApp: ReturnType<typeof initializeApp>):
     return initializeFirestore(
       firebaseApp,
       {
-        experimentalAutoDetectLongPolling: true,
+        experimentalForceLongPolling: true,
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
@@ -103,7 +104,11 @@ export async function testConnection(): Promise<void> {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Verifique a configuração do Firebase.');
+      recordErrorLog({
+        source: 'firestore',
+        message: 'Não foi possível alcançar o Firestore na inicialização (operando offline).',
+        details: error.message,
+      });
     }
   }
 }
