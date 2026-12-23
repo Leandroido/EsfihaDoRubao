@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import type { Product } from '@/src/types/catalog';
+import type { Order } from '@/src/types/order';
+import { buildSalesPeriodReport } from './reportMath';
+
+const PRODUCTS: Product[] = [
+  {
+    id: 'p1', name: 'Esfiha Carne', category: 'esfiha_salgada', priceCents: 650, costCents: 250,
+    ingredients: [{ ingredientId: 'i1', ingredientName: 'Carne', unit: 'g', quantity: 50, unitCostCents: 5, totalCostCents: 250 }],
+    active: true, ownerId: 'u1', createdAt: '', updatedAt: '',
+  },
+  {
+    id: 'p2', name: 'Refrigerante Lata', category: 'bebida', priceCents: 700, costCents: 0,
+    ingredients: [], active: true, ownerId: 'u1', createdAt: '', updatedAt: '',
+  },
+];
+
+const BASE_ORDER: Omit<Order, 'id' | 'orderNumber' | 'operationDate' | 'status'> = {
+  fulfillmentType: 'delivery',
+  items: [
+    { productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: '' },
+    { productId: 'p2', productName: 'Refrigerante Lata', unitPriceCents: 700, quantity: 1, notes: '' },
+  ],
+  customerName: 'Ana', customerPhone: '', address: { street: 'A', number: '1', neighborhood: 'Centro', complement: '' },
+  subtotalCents: 2000, deliveryFeeCents: 500, totalCents: 2500, paymentMethod: 'pix', changeForCents: null, changeDueCents: 0,
+  notes: '', ownerId: 'u1', createdAt: '2026-12-20T18:00:00.000Z', updatedAt: '2026-12-20T18:00:00.000Z',
+};
+
+describe('reportMath', () => {
+  it('agrega vendas, custo de ingredientes, lucro, dias e ranking de itens ignorando cancelados', () => {
+    const orders: Order[] = [
+      { ...BASE_ORDER, id: 'o1', orderNumber: '1800-01', operationDate: '2026-12-20', status: 'concluido' },
+      { ...BASE_ORDER, id: 'o2', orderNumber: '1900-01', operationDate: '2026-12-21', status: 'em_preparo', fulfillmentType: 'retirada', deliveryFeeCents: 0, totalCents: 2000, paymentMethod: 'dinheiro' },
+      { ...BASE_ORDER, id: 'o3', orderNumber: '2000-01', operationDate: '2026-12-21', status: 'cancelado' },
+    ];
+
+    const report = buildSalesPeriodReport(orders, PRODUCTS, '2026-12-20', '2026-12-21');
+
+    expect(report.ordersCount).toBe(2);
+    expect(report.canceledCount).toBe(1);
+    expect(report.deliveryCount).toBe(1);
+    expect(report.pickupCount).toBe(1);
+    expect(report.totalRevenueCents).toBe(4500);
+    expect(report.itemsRevenueCents).toBe(4000);
+    expect(report.deliveryFeeCents).toBe(500);
+    expect(report.totalCostCents).toBe(1000);
+    expect(report.totalProfitCents).toBe(1600);
+    expect(report.itemsWithCostQty).toBe(4);
+    expect(report.totalItemsQty).toBe(6);
+    expect(report.paymentTotals.pix).toBe(2500);
+    expect(report.paymentTotals.dinheiro).toBe(2000);
+    expect(report.dailyRows[0].dateIso).toBe('2026-12-21');
+    expect(report.soldItems[0]).toMatchObject({ productName: 'Esfiha Carne', quantity: 4, revenueCents: 2600, costCents: 1000, profitCents: 1600, hasCost: true });
+    expect(report.soldItems[1]).toMatchObject({ productName: 'Refrigerante Lata', quantity: 2, revenueCents: 1400, costCents: null, profitCents: null, hasCost: false });
+  });
+});

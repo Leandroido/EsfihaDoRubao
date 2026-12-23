@@ -1,11 +1,34 @@
-<div align="center">
+# Esfiha do Rubão
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+## 1. Visão Geral
+Aplicativo **PWA** (instalável no PC e no celular) focado no registro manual, organização da fila do dia e impressão térmica rápida (58mm/80mm) de pedidos de delivery, com identidade visual baseada na logo oficial **Esfiha do Rubão** (`#B73116` e `#FFDE00`). O acesso é restrito a contas **Google** previamente convidadas pelo administrador.
 
-  <h1>Built with AI Studio</h2>
+## 2. Como Rodar e Testar
+- **Instalar dependências:** `npm install`
+- **Desenvolvimento (porta 3000):** `npm run dev`
+- **Build de produção:** `npm run build`
+- **Checagem de tipos:** `npm run lint`
+- **Testes automatizados:** `npm run test:run`
+- **Cobertura de testes:** `npm run test:coverage`
+- **Verificação de segredos:** `npm run check:secrets`
+- **Lint das regras Firestore:** `npm run lint:rules`
+- **Validação completa (lint + lint:rules + segredos + testes + build):** `npm run check`
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+### Configuração do Firebase (`.env` / `firebase-applet-config.json`)
+No Google AI Studio, o Firebase já é carregado automaticamente de `firebase-applet-config.json` (não é necessário cadastrar chaves na aba Secrets). Para uso local/externo, o arquivo `.env` usa as 6 variáveis essenciais (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_STORAGE_BUCKET`, `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_FIREBASE_APP_ID`).
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## 3. Arquitetura e Pastas
+- `src/types/`: contratos TypeScript estritos (`auth.ts`, `backup.ts`, `catalog.ts`, `order.ts`, `report.ts`, `settings.ts`).
+- `src/utils/`: cálculos puros em centavos, conversões de unidades (`unitConversion.ts`), códigos e busca de produtos (`productCode.ts`), datas, formatação, relatórios (`reportMath.ts`), resumo para WhatsApp (`whatsappSummary.ts`), backup JSON (`backupSerializer.ts`, `backupSanitizers.ts`, `backupOrderSanitizer.ts`), mappers (`orderMapper.ts`, `productMapper.ts`, `ingredientMapper.ts`, `purchaseNoteMapper.ts`, `unitMapper.ts`) e validação.
+- `src/services/`: integração Firebase isolada (`firebaseConfig.ts`, `authService.ts`, `invitedUsersService.ts`, `ingredientService.ts`, `measurementUnitService.ts`, `unitConversionService.ts`, `purchaseNoteService.ts`, `productService.ts`, `deliveryZoneService.ts`, `storeSettingsService.ts`, `orderService.ts`, `orderReportService.ts`, `backupService.ts`).
+- `src/context/`: autenticação Google e verificação de convite (`AuthContext.tsx`).
+- `src/hooks/`: estado de tela, múltiplas abas de rascunho em `localStorage` (`useOrderTabs.ts`), fila, catálogo, unidades/conversões (`useMeasurementUnits.ts`), notas de compra (`usePurchaseNotes.ts`), relatórios (`useSalesReport.ts`), configurações Pix (`useStoreSettings.ts`), convidados, impressão e PWA.
+- `src/components/` e `src/pages/`: UI limpa baseada nas cores da marca, lançamento rápido com múltiplas abas, edição unitária/brinde/desconto/troco e Delivery ou Retirada, cadastros de produtos (simples/compostos), ingredientes (simples/compostos), unidades/conversões (`CatalogUnitsTab`), notas de compra e histórico (`CatalogPurchaseNotesTab`, `IngredientPriceHistoryModal`), relatórios por período (`ReportsPage`), configurações e convidados (`SettingsPage`, `InvitedUsersTab`), bloqueio (`UnauthorizedPage`) e comanda térmica (`ReceiptPrintView`).
 
-</div>
+## 4. Fluxo Principal de Dados
+`Login Google -> Checagem em /invitedUsers -> Cadastros compartilhados (products / ingredients / measurementUnits / unitConversions / deliveryZones) -> Lançamento Rápido em abas (useOrderTabs + localStorage) -> Firestore (orders com snapshot) -> Fila do Dia -> Impressão Térmica (window.print())`.
+
+## 5. Pontos de Atenção
+- Todos os valores monetários são inteiros em centavos (`*Cents`).
+- Login restrito exclusivamente a `google.com` com `email_verified == true` e presença ativa em `/invitedUsers` (sem e-mails hardcoded no código ou nas regras; o administrador inicial configurado via `VITE_DEFAULT_ADMIN_EMAIL` é registrado automaticamente no Firestore na primeira entrada e protegido por `isPrimaryOwner`).
+- Pedidos em estado terminal (`concluido` / `cancelado`) não podem ser reabertos; pedidos `em_preparo` podem ter dados editados com validação estrita e a exclusão de registros operacionais é restrita a administradores (`isAdmin()`).

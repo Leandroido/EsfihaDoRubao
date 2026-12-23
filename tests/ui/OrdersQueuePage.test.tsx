@@ -1,0 +1,59 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { Order } from '@/src/types/order';
+
+const { deleteOrderMock } = vi.hoisted(() => ({
+  deleteOrderMock: vi.fn(async () => undefined),
+}));
+
+const SAMPLE_ORDER: Order = {
+  id: 'o1',
+  orderNumber: '2015-00',
+  operationDate: '2026-12-21',
+  status: 'em_preparo',
+  fulfillmentType: 'retirada',
+  items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: '' }],
+  customerName: 'Ana',
+  customerPhone: '',
+  address: { street: '', number: '', neighborhood: '', complement: '' },
+  subtotalCents: 1300,
+  deliveryFeeCents: 0,
+  totalCents: 1300,
+  paymentMethod: 'pix',
+  changeForCents: null,
+  changeDueCents: 0,
+  notes: '',
+  ownerId: 'u1',
+  createdAt: '2026-12-21T23:15:00.000Z',
+  updatedAt: '2026-12-21T23:15:00.000Z',
+};
+
+vi.mock('@/src/services/orderService', () => ({
+  subscribeOrdersByDate: vi.fn((_o: string, _d: string, onData: (orders: Order[]) => void) => {
+    onData([SAMPLE_ORDER]);
+    return vi.fn();
+  }),
+  updateOrderStatus: vi.fn(async () => undefined),
+  deleteOrder: deleteOrderMock,
+}));
+
+import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
+
+describe('OrdersQueuePage', () => {
+  it('permite que admin abra confirmação e exclua o pedido', async () => {
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: /Excluir pedido #2015-00/i }));
+    expect(screen.getByRole('dialog', { name: /Excluir pedido #2015-00/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Excluir pedido' }));
+    expect(deleteOrderMock).toHaveBeenCalledWith('o1');
+  });
+
+  it('oculta botão de exclusão para atendente comum', () => {
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
+  });
+});

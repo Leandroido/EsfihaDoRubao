@@ -1,0 +1,21 @@
+node_modules/
+build/
+dist/
+dev-dist/
+coverage/
+.firebase/
+.DS_Store
+*.log
+
+# Variáveis de ambiente e segredos locais
+.env
+.env*
+!.env.example
+
+# Chaves privadas e credenciais administrativas
+*.pem
+*.key
+*.p12
+*.pfx
+*service-account*.json
+*firebase-adminsdk*.json

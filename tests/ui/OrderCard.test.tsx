@@ -1,0 +1,102 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { OrderCard } from '@/src/components/OrderCard';
+import type { Order } from '@/src/types/order';
+import type { StoreSettings } from '@/src/types/settings';
+
+const ORDER: Order = {
+  id: 'o2',
+  orderNumber: '2010-05',
+  operationDate: '2026-12-21',
+  status: 'em_preparo',
+  fulfillmentType: 'delivery',
+  items: [{ productId: 'p1', productName: 'Esfiha Queijo', unitPriceCents: 700, quantity: 2, notes: '' }],
+  customerName: 'Pedro',
+  customerPhone: '',
+  address: { street: 'Av. Brasil', number: '100', neighborhood: 'Vila Nova', complement: '', city: 'Caraguatatuba', state: 'SP' },
+  subtotalCents: 1400,
+  deliveryFeeCents: 600,
+  totalCents: 2000,
+  paymentMethod: 'pix',
+  changeForCents: null,
+  changeDueCents: 0,
+  notes: '',
+  ownerId: 'u1',
+  createdAt: '2026-12-21T23:10:05.000Z',
+  updatedAt: '2026-12-21T23:10:05.000Z',
+};
+
+const SETTINGS: StoreSettings = {
+  pixKey: '12345678900',
+  pixMerchantName: 'Esfiha do Rubao',
+  pixMerchantCity: 'Caraguatatuba',
+  updatedBy: 'u1',
+  updatedAt: '2026-12-21T00:00:00.000Z',
+};
+
+describe('OrderCard', () => {
+  it('aciona reimpressão, avanço de status, Maps e copia resumo para WhatsApp com chave Pix', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    const onPrint = vi.fn();
+    const onChangeStatus = vi.fn();
+
+    render(<OrderCard order={ORDER} storeSettings={SETTINGS} onPrint={onPrint} onChangeStatus={onChangeStatus} />);
+    await user.click(screen.getByRole('button', { name: /Reimprimir pedido #2010-05/i }));
+    await user.click(screen.getByRole('button', { name: /Imprimir Comanda/i }));
+    await user.click(screen.getByRole('button', { name: /Saiu para entrega/i }));
+    await user.click(screen.getByRole('button', { name: /Copiar resumo para WhatsApp/i }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copiedText = writeText.mock.calls[0][0] as string;
+    expect(copiedText).toContain('Obrigado pelo seu pedido');
+    expect(copiedText).toContain('confira os dados do seu pedido');
+    expect(copiedText).toContain('2x Esfiha Queijo');
+    expect(copiedText).toContain('Pix');
+    expect(copiedText).toContain('12345678900');
+    expect(copiedText).toContain('Esfiha do Rubao');
+    expect(copiedText).toMatch(/20,00/);
+
+    const mapsLink = screen.getByRole('link', { name: /Abrir no Maps/i });
+    expect(mapsLink).toHaveAttribute('href', expect.stringContaining('https://www.google.com/maps/search/?api=1&query='));
+    expect(mapsLink).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(onPrint).toHaveBeenCalledTimes(2);
+    expect(onChangeStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega');
+  });
+
+  it('exibe Retirada no balcão, botão de WhatsApp e oculta Maps em pedidos de retirada', () => {
+    render(
+      <OrderCard
+        order={{ ...ORDER, fulfillmentType: 'retirada', deliveryFeeCents: 0, totalCents: 1400, paymentMethod: 'cartao_debito' }}
+        storeSettings={SETTINGS}
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('Retirada no balcão')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Copiar resumo para WhatsApp/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Abrir no Maps/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Saiu para entrega/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Entrega R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
+  });
+
+  it('exibe botão de excluir quando canDelete é verdadeiro e chama onRequestDelete', async () => {
+    const user = userEvent.setup();
+    const onRequestDelete = vi.fn();
+    render(
+      <OrderCard
+        order={ORDER}
+        storeSettings={SETTINGS}
+        canDelete
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+        onRequestDelete={onRequestDelete}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /Excluir pedido #2010-05/i }));
+    expect(onRequestDelete).toHaveBeenCalledWith(ORDER);
+  });
+});

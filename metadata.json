@@ -1,0 +1,6 @@
+{
+  "name": "EsfihaDoRubão",
+  "description": "Sistema PWA para registro manual, organização da fila e impressão térmica rápida de pedidos de delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

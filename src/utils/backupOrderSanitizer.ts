@@ -1,0 +1,60 @@
+import { sanitizeText } from './validation';
+
+const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
+const UNIT_REGEX = /^[a-zA-Z0-9_-]{1,12}$/;
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+const PAYMENTS = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
+const STATUSES = ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'];
+
+export const str = (v: unknown, max: number): string => sanitizeText(typeof v === 'string' ? v : '', max);
+export const int = (v: unknown, min = 0, max = 1_000_000): number =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, Math.trunc(v))) : min;
+export const num = (v: unknown, max = 100_000): number =>
+  typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(max, v) : 1;
+export const validId = (id: unknown): id is string => typeof id === 'string' && ID_REGEX.test(id);
+export const validUnit = (u: unknown): string => (typeof u === 'string' && UNIT_REGEX.test(u) ? u : 'un');
+export const validDate = (d: unknown): string => (typeof d === 'string' && DATE_REGEX.test(d) ? d : '2026-01-01');
+
+/** Sanitiza pedido mantendo apenas campos permitidos nas regras (status inicial em_preparo). */
+export function sanitizeOrderRecord(
+  r: Record<string, unknown>,
+  ownerId: string,
+): { payload: Record<string, unknown>; targetStatus: string } | null {
+  const items = Array.isArray(r.items)
+    ? r.items.slice(0, 40).filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object')).map((i) => ({
+        productId: str(i.productId, 128), productName: str(i.productName, 80) || 'Item', unitPriceCents: int(i.unitPriceCents),
+        quantity: int(i.quantity, 1, 999), notes: str(i.notes, 120), ...(typeof i.isGift === 'boolean' ? { isGift: i.isGift } : {}),
+      }))
+    : [];
+  if (items.length === 0) return null;
+  const fulfillmentType = r.fulfillmentType === 'retirada' ? 'retirada' : 'delivery';
+  const rawAddr = (r.address && typeof r.address === 'object' ? r.address : {}) as Record<string, unknown>;
+  const address: Record<string, unknown> = {
+    street: str(rawAddr.street, 120) || (fulfillmentType === 'delivery' ? 'N/I' : ''),
+    number: str(rawAddr.number, 20) || (fulfillmentType === 'delivery' ? 'S/N' : ''),
+    neighborhood: str(rawAddr.neighborhood, 80) || (fulfillmentType === 'delivery' ? 'Centro' : ''),
+    complement: str(rawAddr.complement, 120),
+    ...(typeof rawAddr.cep === 'string' && rawAddr.cep.trim() ? { cep: str(rawAddr.cep, 9) } : {}),
+    ...(typeof rawAddr.city === 'string' && rawAddr.city.trim() ? { city: str(rawAddr.city, 80) } : {}),
+    ...(typeof rawAddr.state === 'string' && rawAddr.state.trim() ? { state: str(rawAddr.state, 2) } : {}),
+  };
+  const subtotalCents = items.reduce((acc, item) => acc + Number(item.unitPriceCents) * Number(item.quantity), 0);
+  const deliveryFeeCents = fulfillmentType === 'retirada' ? 0 : int(r.deliveryFeeCents);
+  const discountCents = Math.min(subtotalCents + deliveryFeeCents, int(r.discountCents));
+  const totalCents = Math.max(0, subtotalCents + deliveryFeeCents - discountCents);
+  const paymentMethod = typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) ? r.paymentMethod : 'pix';
+  const rawChange =
+    paymentMethod === 'dinheiro' && typeof r.changeForCents === 'number' && r.changeForCents >= totalCents
+      ? int(r.changeForCents, totalCents, 10_000_000)
+      : null;
+  const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
+  return {
+    targetStatus,
+    payload: {
+      orderNumber: str(r.orderNumber, 20) || 'IMPORT', operationDate: validDate(r.operationDate), status: 'em_preparo',
+      fulfillmentType, items, customerName: str(r.customerName, 80), customerPhone: str(r.customerPhone, 30), address,
+      subtotalCents, deliveryFeeCents, ...(discountCents > 0 ? { discountCents } : {}), totalCents, paymentMethod,
+      changeForCents: rawChange, changeDueCents: rawChange === null ? 0 : rawChange - totalCents, notes: str(r.notes, 300), ownerId,
+    },
+  };
+}

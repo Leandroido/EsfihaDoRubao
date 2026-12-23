@@ -1,0 +1,45 @@
+{
+  "name": "esfiha-do-rubao",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "lint:rules": "eslint firestore.rules",
+    "test": "vitest",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "check:secrets": "node -e \"const fs=require('fs'),p=require('path');const rx=/(AIza[0-9A-Za-z_-]{35}|BEGIN (RSA |EC )?PRIVATE KEY|ghp_[0-9A-Za-z]{36}|github_pat_[0-9A-Za-z_]{20,}|sk-[0-9A-Za-z_-]{20,})/;const walk=(d)=>fs.existsSync(d)?fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.name==='node_modules'||e.name==='dist'||e.name==='.git'?[]:e.isDirectory()?walk(p.join(d,e.name)):[p.join(d,e.name)]):[];const hits=[...walk('src'),...walk('tests')].filter(f=>rx.test(fs.readFileSync(f,'utf8')));if(hits.length){console.error('Possíveis segredos em:',hits);process.exit(1);}console.log('OK: nenhum segredo encontrado em src/ e tests/');\"",
+    "check": "npm run lint && npm run lint:rules && npm run check:secrets && npm run test:run && npm run build"
+  },
+  "dependencies": {
+    "firebase": "^13.5.1",
+    "lucide-react": "^0.546.0",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
+    "@tailwindcss/vite": "^4.3.3",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "jsdom": "^31.3.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.0",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,528 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Safety net global: nega tudo por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isGoogleVerified() {
+      return isSignedIn() &&
+        request.auth.token.email is string &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function userEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailKey(email) {
+      return email is string && email.size() >= 5 && email.size() <= 120 &&
+        email.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isValidUnitCode(code) {
+      return code is string && code.size() >= 1 && code.size() <= 12 &&
+        code.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isGoogleVerified() &&
+        exists(/databases/$(database)/documents/invitedUsers/$(userEmail())) &&
+        get(/databases/$(database)/documents/invitedUsers/$(userEmail())).data.active == true &&
+        get(/databases/$(database)/documents/invitedUsers/$(userEmail())).data.role == 'admin';
+    }
+
+    function isAuthorized() {
+      return isGoogleVerified() &&
+        exists(/databases/$(database)/documents/invitedUsers/$(userEmail())) &&
+        get(/databases/$(database)/documents/invitedUsers/$(userEmail())).data.active == true;
+    }
+
+    function isValidInvitedUser(data, inviteEmail) {
+      return data.email is string && data.email == inviteEmail && isValidEmailKey(data.email) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.role in ['admin', 'atendente'] &&
+        data.active is bool &&
+        (!('isPrimaryOwner' in data) || data.isPrimaryOwner is bool) &&
+        data.invitedBy is string && isValidId(data.invitedBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProductIngredient(item) {
+      return item is map &&
+        item.keys().hasAll(['ingredientId', 'ingredientName', 'unit', 'quantity', 'unitCostCents', 'totalCostCents']) &&
+        item.keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'quantity', 'unitCostCents', 'totalCostCents']) &&
+        item.ingredientId is string && item.ingredientId.size() <= 128 &&
+        item.ingredientName is string && item.ingredientName.size() >= 1 && item.ingredientName.size() <= 80 &&
+        isValidUnitCode(item.unit) &&
+        (item.quantity is int || item.quantity is float) && item.quantity > 0 && item.quantity <= 100000 &&
+        item.unitCostCents is int && item.unitCostCents >= 0 && item.unitCostCents <= 1000000 &&
+        item.totalCostCents is int && item.totalCostCents >= 0 && item.totalCostCents <= 10000000;
+    }
+
+    function isValidIngredient(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        isValidUnitCode(data.unit) &&
+        data.costCents is int && data.costCents >= 0 && data.costCents <= 1000000 &&
+        (!('isComposite' in data) || data.isComposite is bool) &&
+        (!('yieldQuantity' in data) || ((data.yieldQuantity is int || data.yieldQuantity is float) && data.yieldQuantity > 0 && data.yieldQuantity <= 100000)) &&
+        (!('components' in data) || (
+          data.components is list && data.components.size() <= 40 &&
+          (data.components.size() == 0 || isValidProductIngredient(data.components[0]))
+        )) &&
+        (!('isComposite' in data) || !data.isComposite || (
+          'components' in data && data.components is list && data.components.size() >= 1 &&
+          'yieldQuantity' in data && (data.yieldQuantity is int || data.yieldQuantity is float) && data.yieldQuantity > 0
+        )) &&
+        data.active is bool &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPurchaseNoteItem(item) {
+      return item is map &&
+        item.keys().hasAll(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'isNew']) &&
+        item.keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'isNew']) &&
+        item.ingredientId is string && isValidId(item.ingredientId) &&
+        item.ingredientName is string && item.ingredientName.size() >= 1 && item.ingredientName.size() <= 80 &&
+        isValidUnitCode(item.unit) &&
+        (item.previousCostCents == null || (item.previousCostCents is int && item.previousCostCents >= 0 && item.previousCostCents <= 1000000)) &&
+        item.newCostCents is int && item.newCostCents >= 0 && item.newCostCents <= 1000000 &&
+        item.isNew is bool;
+    }
+
+    function isValidPurchaseNote(data) {
+      return data.noteDate is string && data.noteDate.size() == 10 &&
+        data.noteDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.supplier is string && data.supplier.size() <= 80 &&
+        data.notes is string && data.notes.size() <= 200 &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 60 &&
+        isValidPurchaseNoteItem(data.items[0]) &&
+        data.itemsCount is int && data.itemsCount == data.items.size() &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPriceHistoryEntry(data) {
+      return data.ingredientId is string && isValidId(data.ingredientId) &&
+        data.ingredientName is string && data.ingredientName.size() >= 1 && data.ingredientName.size() <= 80 &&
+        isValidUnitCode(data.unit) &&
+        (data.previousCostCents == null || (data.previousCostCents is int && data.previousCostCents >= 0 && data.previousCostCents <= 1000000)) &&
+        data.newCostCents is int && data.newCostCents >= 0 && data.newCostCents <= 1000000 &&
+        data.source in ['nota_compra', 'manual'] &&
+        (data.noteId == null || (data.noteId is string && isValidId(data.noteId))) &&
+        data.supplier is string && data.supplier.size() <= 80 &&
+        data.noteDate is string && data.noteDate.size() == 10 &&
+        data.noteDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProductComponent(item) {
+      return item is map &&
+        item.keys().hasAll(['productId', 'productName', 'quantity', 'unitCostCents', 'totalCostCents']) &&
+        item.keys().hasOnly(['productId', 'productName', 'quantity', 'unitCostCents', 'totalCostCents']) &&
+        item.productId is string && isValidId(item.productId) &&
+        item.productName is string && item.productName.size() >= 1 && item.productName.size() <= 80 &&
+        (item.quantity is int || item.quantity is float) && item.quantity > 0 && item.quantity <= 999 &&
+        item.unitCostCents is int && item.unitCostCents >= 0 && item.unitCostCents <= 1000000 &&
+        item.totalCostCents is int && item.totalCostCents >= 0 && item.totalCostCents <= 10000000;
+    }
+
+    function isValidProduct(data) {
+      return (!('code' in data) || (data.code is string && data.code.size() <= 20)) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.category in ['esfiha_salgada', 'esfiha_doce', 'bebida', 'combo', 'outros'] &&
+        data.priceCents is int && data.priceCents > 0 && data.priceCents <= 1000000 &&
+        (!('costCents' in data) || data.costCents == null || (data.costCents is int && data.costCents >= 0 && data.costCents <= 10000000)) &&
+        (!('ingredients' in data) || (
+          data.ingredients is list && data.ingredients.size() <= 40 &&
+          (data.ingredients.size() == 0 || isValidProductIngredient(data.ingredients[0]))
+        )) &&
+        (!('isComposite' in data) || data.isComposite is bool) &&
+        (!('components' in data) || (
+          data.components is list && data.components.size() <= 40 &&
+          (data.components.size() == 0 || isValidProductComponent(data.components[0]))
+        )) &&
+        (!('isComposite' in data) || !data.isComposite || ('components' in data && data.components is list && data.components.size() >= 1)) &&
+        data.active is bool &&
+        (!('unavailable' in data) || data.unavailable is bool) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryZone(data) {
+      return data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+        data.feeCents is int && data.feeCents >= 0 && data.feeCents <= 1000000 &&
+        data.active is bool &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStoreSettings(data) {
+      return data.pixKey is string && data.pixKey.size() <= 120 &&
+        data.pixMerchantName is string && data.pixMerchantName.size() <= 25 &&
+        data.pixMerchantCity is string && data.pixMerchantCity.size() <= 15 &&
+        data.updatedBy is string && isValidId(data.updatedBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMeasurementUnit(data) {
+      return isValidUnitCode(data.code) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.active is bool &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUnitConversion(data) {
+      return isValidUnitCode(data.fromUnit) &&
+        isValidUnitCode(data.toUnit) &&
+        data.fromUnit != data.toUnit &&
+        (data.factor is int || data.factor is float) && data.factor > 0 && data.factor <= 1000000 &&
+        data.active is bool &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAddress(addr, isPickup) {
+      return addr is map &&
+        addr.keys().hasAll(['street', 'number', 'neighborhood', 'complement']) &&
+        addr.keys().hasOnly(['street', 'number', 'neighborhood', 'complement', 'cep', 'city', 'state']) &&
+        addr.street is string && (isPickup || addr.street.size() >= 1) && addr.street.size() <= 120 &&
+        addr.number is string && (isPickup || addr.number.size() >= 1) && addr.number.size() <= 20 &&
+        addr.neighborhood is string && (isPickup || addr.neighborhood.size() >= 1) && addr.neighborhood.size() <= 80 &&
+        addr.complement is string && addr.complement.size() <= 120 &&
+        (!('cep' in addr) || (addr.cep is string && addr.cep.size() <= 9)) &&
+        (!('city' in addr) || (addr.city is string && addr.city.size() <= 80)) &&
+        (!('state' in addr) || (addr.state is string && addr.state.size() <= 2));
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasAll(['productId', 'productName', 'unitPriceCents', 'quantity', 'notes']) &&
+        item.keys().hasOnly(['productId', 'productName', 'unitPriceCents', 'quantity', 'notes', 'isGift']) &&
+        item.productId is string && item.productId.size() <= 128 &&
+        item.productName is string && item.productName.size() >= 1 && item.productName.size() <= 80 &&
+        item.quantity is int && item.quantity > 0 && item.quantity <= 999 &&
+        item.unitPriceCents is int && item.unitPriceCents >= 0 && item.unitPriceCents <= 1000000 &&
+        item.notes is string && item.notes.size() <= 120 &&
+        (!('isGift' in item) || item.isGift is bool);
+    }
+
+    function isValidPaymentAndChange(data) {
+      return (
+        data.paymentMethod == 'dinheiro' &&
+        (
+          (data.changeForCents == null && data.changeDueCents == 0) ||
+          (data.changeForCents is int && data.changeForCents >= data.totalCents && data.changeForCents <= 10000000 &&
+            data.changeDueCents == data.changeForCents - data.totalCents)
+        )
+      ) || (
+        data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito'] &&
+        data.changeForCents == null &&
+        data.changeDueCents == 0
+      );
+    }
+
+    function isPickupOrder(data) {
+      return data.fulfillmentType == 'retirada';
+    }
+
+    function isValidOrder(data) {
+      return data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 20 &&
+        data.operationDate is string && data.operationDate.size() == 10 &&
+        data.operationDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.status in ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'] &&
+        data.fulfillmentType in ['delivery', 'retirada'] &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 40 &&
+        isValidOrderItem(data.items[0]) &&
+        data.customerName is string && data.customerName.size() <= 80 &&
+        data.customerPhone is string && data.customerPhone.size() <= 30 &&
+        isValidAddress(data.address, isPickupOrder(data)) &&
+        data.subtotalCents is int && data.subtotalCents >= 0 && data.subtotalCents <= 10000000 &&
+        data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
+        (!isPickupOrder(data) || data.deliveryFeeCents == 0) &&
+        (!('discountCents' in data) || (data.discountCents is int && data.discountCents >= 0 && data.discountCents <= data.subtotalCents + data.deliveryFeeCents)) &&
+        data.totalCents is int && data.totalCents >= 0 &&
+        (
+          (!('discountCents' in data) && data.totalCents == data.subtotalCents + data.deliveryFeeCents) ||
+          (('discountCents' in data) && data.totalCents == data.subtotalCents + data.deliveryFeeCents - data.discountCents)
+        ) &&
+        isValidPaymentAndChange(data) &&
+        data.notes is string && data.notes.size() <= 300 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderTransition(oldStatus, newStatus) {
+      return (oldStatus == 'em_preparo' && newStatus in ['saiu_para_entrega', 'concluido', 'cancelado']) ||
+        (oldStatus == 'saiu_para_entrega' && newStatus in ['concluido', 'cancelado']);
+    }
+
+    match /invitedUsers/{inviteEmail} {
+      allow get: if isValidEmailKey(inviteEmail) && (isAdmin() || (isGoogleVerified() && inviteEmail == userEmail()));
+      allow list: if isAdmin();
+      allow create: if isValidEmailKey(inviteEmail) &&
+        isValidInvitedUser(incoming(), inviteEmail) &&
+        incoming().invitedBy == request.auth.uid &&
+        incoming().keys().hasAll(['email', 'name', 'role', 'active', 'invitedBy', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['email', 'name', 'role', 'active', 'isPrimaryOwner', 'invitedBy', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && (!('isPrimaryOwner' in incoming()) || incoming().isPrimaryOwner == false)) ||
+          (isGoogleVerified() && inviteEmail == userEmail() &&
+            !exists(/databases/$(database)/documents/settings/primaryOwner) &&
+            incoming().role == 'admin' && incoming().active == true && incoming().isPrimaryOwner == true &&
+            existsAfter(/databases/$(database)/documents/settings/primaryOwner))
+        );
+      allow update: if isAdmin() && isValidEmailKey(inviteEmail) &&
+        isValidInvitedUser(incoming(), inviteEmail) &&
+        (!('isPrimaryOwner' in existing()) || !existing().isPrimaryOwner || (incoming().role == 'admin' && incoming().active == true)) &&
+        (inviteEmail != userEmail() || incoming().active == true) &&
+        incoming().email == existing().email &&
+        incoming().invitedBy == existing().invitedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidEmailKey(inviteEmail) &&
+        inviteEmail != userEmail() &&
+        (!('isPrimaryOwner' in existing()) || !existing().isPrimaryOwner);
+    }
+
+    match /ingredients/{ingredientId} {
+      allow get: if isValidId(ingredientId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(ingredientId) &&
+        isValidIngredient(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['name', 'unit', 'costCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'unit', 'costCents', 'isComposite', 'yieldQuantity', 'components', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidId(ingredientId) &&
+        isValidIngredient(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'costCents', 'isComposite', 'yieldQuantity', 'components', 'active', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['costCents', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['costCents', 'components', 'updatedAt'])
+        );
+      allow delete: if isValidId(ingredientId) && isAdmin();
+    }
+
+    match /measurementUnits/{unitId} {
+      allow get: if isValidId(unitId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(unitId) &&
+        isValidMeasurementUnit(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['code', 'name', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['code', 'name', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidId(unitId) &&
+        isValidMeasurementUnit(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'active', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])
+        );
+      allow delete: if isValidId(unitId) && isAdmin();
+    }
+
+    match /unitConversions/{conversionId} {
+      allow get: if isValidId(conversionId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(conversionId) &&
+        isValidUnitConversion(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['fromUnit', 'toUnit', 'factor', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['fromUnit', 'toUnit', 'factor', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidId(conversionId) &&
+        isValidUnitConversion(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['fromUnit', 'toUnit', 'factor', 'active', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])
+        );
+      allow delete: if isValidId(conversionId) && isAdmin();
+    }
+
+    match /purchaseNotes/{noteId} {
+      allow get: if isValidId(noteId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(noteId) &&
+        isValidPurchaseNote(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['noteDate', 'supplier', 'notes', 'items', 'itemsCount', 'ownerId', 'createdAt']) &&
+        incoming().keys().hasOnly(['noteDate', 'supplier', 'notes', 'items', 'itemsCount', 'ownerId', 'createdAt']) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(noteId) && isAdmin();
+    }
+
+    match /ingredientPriceHistory/{entryId} {
+      allow get: if isValidId(entryId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(entryId) &&
+        isValidPriceHistoryEntry(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'source', 'noteId', 'supplier', 'noteDate', 'ownerId', 'createdAt']) &&
+        incoming().keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'source', 'noteId', 'supplier', 'noteDate', 'ownerId', 'createdAt']) &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(productId) &&
+        isValidProduct(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['name', 'category', 'priceCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidId(productId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isValidProduct(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'updatedAt'])) ||
+          (incoming().active is bool &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])) ||
+          (incoming().unavailable is bool &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['unavailable', 'updatedAt']))
+        );
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /deliveryZones/{zoneId} {
+      allow get: if isValidId(zoneId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(zoneId) &&
+        isValidDeliveryZone(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['neighborhood', 'feeCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['neighborhood', 'feeCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidId(zoneId) &&
+        isValidDeliveryZone(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['neighborhood', 'feeCents', 'active', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])
+        );
+      allow delete: if isValidId(zoneId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if (settingId == 'store' && isAuthorized()) || (settingId == 'primaryOwner' && isAdmin());
+      allow list: if isAdmin();
+      allow create: if (
+        settingId == 'store' && isAdmin() &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().keys().hasAll(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'updatedBy', 'updatedAt']) &&
+        incoming().keys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'updatedBy', 'updatedAt']) &&
+        incoming().updatedAt == request.time
+      ) || (
+        settingId == 'primaryOwner' && isGoogleVerified() &&
+        !exists(/databases/$(database)/documents/settings/primaryOwner) &&
+        incoming().keys().hasAll(['ownerUid', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerUid', 'createdAt', 'updatedAt']) &&
+        incoming().ownerUid is string && isValidId(incoming().ownerUid) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/invitedUsers/$(userEmail()))
+      );
+      allow update: if settingId == 'store' && isAdmin() &&
+        isValidStoreSettings(incoming()) &&
+        incoming().updatedBy == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'orderNumber', 'operationDate', 'status', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
+          'address', 'subtotalCents', 'deliveryFeeCents', 'totalCents', 'paymentMethod',
+          'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'orderNumber', 'operationDate', 'status', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
+          'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'totalCents', 'paymentMethod',
+          'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().status == 'em_preparo' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().operationDate == existing().operationDate &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isValidOrderTransition(existing().status, incoming().status) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'em_preparo' && incoming().status == 'em_preparo' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fulfillmentType', 'items', 'customerName', 'customerPhone', 'address',
+              'subtotalCents', 'deliveryFeeCents', 'discountCents', 'totalCents',
+              'paymentMethod', 'changeForCents', 'changeDueCents', 'notes', 'updatedAt'
+            ]))
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+  }
+}

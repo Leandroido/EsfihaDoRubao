@@ -1,0 +1,94 @@
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DeliveryZone, Product } from '@/src/types/catalog';
+import { ORDER_TABS_STORAGE_KEY } from '@/src/utils/orderTabsHelpers';
+import { useOrderTabs } from './useOrderTabs';
+
+vi.mock('@/src/services/orderService', () => ({
+  createOrder: vi.fn(async (_ownerId: string, input: Record<string, unknown>) => ({
+    ...input,
+    id: 'ord-1',
+    orderNumber: '1900-00',
+    operationDate: '2026-12-21',
+    status: 'em_preparo',
+    subtotalCents: 1300,
+    totalCents: 2000,
+    changeDueCents: 0,
+    ownerId: 'u1',
+    createdAt: '2026-12-21T22:00:00.000Z',
+    updatedAt: '2026-12-21T22:00:00.000Z',
+  })),
+}));
+
+const PRODUCT: Product = {
+  id: 'p1', name: 'Esfiha Carne', category: 'esfiha_salgada', priceCents: 650,
+  active: true, ownerId: 'u1', createdAt: '', updatedAt: '',
+};
+const ZONES: DeliveryZone[] = [
+  { id: 'z1', neighborhood: 'Centro', feeCents: 700, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+];
+
+describe('useOrderTabs', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('mantém rascunhos separados por aba, persiste em localStorage e fecha a aba ao salvar pedido', async () => {
+    const { result } = renderHook(() => useOrderTabs('u1', ZONES));
+    expect(result.current.tabs).toHaveLength(0);
+
+    act(() => { result.current.openTab('Pedro'); });
+    act(() => {
+      result.current.addProduct(PRODUCT);
+      result.current.addProduct(PRODUCT);
+      result.current.selectZone('z1');
+      result.current.updateAddress('street', 'Rua A');
+      result.current.updateAddress('number', '10');
+      result.current.setPaymentMethod('dinheiro');
+      result.current.updateField('changeForText', '50,00');
+    });
+
+    act(() => { result.current.openTab(''); });
+    expect(result.current.tabs).toHaveLength(2);
+    expect(result.current.activeTab?.fallbackLabel).toBe('Pedido 2');
+    expect(result.current.draft.items).toHaveLength(0);
+
+    const saved = JSON.parse(localStorage.getItem(ORDER_TABS_STORAGE_KEY) ?? '{}');
+    expect(saved.tabs).toHaveLength(2);
+
+    const pedroTabId = result.current.tabs[0].id;
+    act(() => { result.current.selectTab(pedroTabId); });
+    expect(result.current.totals.totalCents).toBe(2000);
+    expect(result.current.totals.changeDueCents).toBe(3000);
+
+    let created = null;
+    await act(async () => { created = await result.current.submitOrder(); });
+    expect(created).not.toBeNull();
+    expect(result.current.tabs).toHaveLength(1);
+    expect(result.current.activeTab?.fallbackLabel).toBe('Pedido 2');
+  });
+
+  it('permite editar valor unitário, alternar brinde, desconto e limpar mantendo nome da aba', () => {
+    const { result } = renderHook(() => useOrderTabs('u1', ZONES));
+    act(() => { result.current.openTab('Maria'); });
+    act(() => {
+      result.current.addProduct(PRODUCT);
+      result.current.updateItemUnitPrice('p1', 500);
+    });
+    expect(result.current.totals.subtotalCents).toBe(500);
+
+    act(() => { result.current.toggleItemGift('p1'); });
+    expect(result.current.draft.items[0].isGift).toBe(true);
+    expect(result.current.draft.items[0].unitPriceCents).toBe(0);
+
+    act(() => {
+      result.current.toggleItemGift('p1');
+      result.current.updateField('discountText', '1,50');
+    });
+    expect(result.current.totals.totalCents).toBe(500);
+
+    act(() => { result.current.resetDraft(); });
+    expect(result.current.draft.items).toHaveLength(0);
+    expect(result.current.draft.customerName).toBe('Maria');
+  });
+});

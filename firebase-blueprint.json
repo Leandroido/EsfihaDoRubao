@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "InvitedUser": {
+      "title": "InvitedUser",
+      "description": "Usuário Google convidado autorizado a operar o sistema da loja.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "E-mail Google em letras minúsculas.",
+          "pattern": "^[a-zA-Z0-9._%+\\-]+@[a-zA-Z0-9.\\-]+\\.[a-zA-Z]{2,}$",
+          "maxLength": 120
+        },
+        "name": {
+          "type": "string",
+          "description": "Nome identificador do colaborador.",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "role": { "type": "string", "enum": ["admin", "atendente"] },
+        "active": { "type": "boolean" },
+        "isPrimaryOwner": { "type": "boolean", "description": "Blindagem opcional que protege o proprietário principal contra exclusão, desativação ou perda de admin." },
+        "invitedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "active", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Ingrediente simples ou composto cadastrado com preço de custo unitário em centavos.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "unit": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "minLength": 1, "maxLength": 12 },
+        "costCents": { "type": "integer" },
+        "isComposite": { "type": "boolean" },
+        "yieldQuantity": { "type": "number" },
+        "components": { "type": "array" },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "unit", "costCents", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "PurchaseNote": {
+      "title": "PurchaseNote",
+      "description": "Lançamento de nota de compra para atualização em lote dos custos de ingredientes.",
+      "type": "object",
+      "properties": {
+        "noteDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "supplier": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 200 },
+        "items": { "type": "array" },
+        "itemsCount": { "type": "integer" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["noteDate", "supplier", "notes", "items", "itemsCount", "ownerId", "createdAt"]
+    },
+    "IngredientPriceHistoryEntry": {
+      "title": "IngredientPriceHistoryEntry",
+      "description": "Registro imutável do histórico de alterações de custo de um ingrediente.",
+      "type": "object",
+      "properties": {
+        "ingredientId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ingredientName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unit": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "minLength": 1, "maxLength": 12 },
+        "previousCostCents": { "type": ["integer", "null"] },
+        "newCostCents": { "type": "integer" },
+        "source": { "type": "string", "enum": ["nota_compra", "manual"] },
+        "noteId": { "type": ["string", "null"], "maxLength": 128 },
+        "supplier": { "type": "string", "maxLength": 80 },
+        "noteDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ingredientId", "ingredientName", "unit", "previousCostCents", "newCostCents",
+        "source", "noteId", "supplier", "noteDate", "ownerId", "createdAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Item do cardápio com preço de venda e custo opcional de ingredientes em centavos.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 20, "description": "Código curto opcional para busca rápida do item no cardápio." },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "category": { "type": "string", "enum": ["esfiha_salgada", "esfiha_doce", "bebida", "combo", "outros"] },
+        "priceCents": { "type": "integer" },
+        "costCents": { "type": ["integer", "null"] },
+        "ingredients": { "type": "array" },
+        "isComposite": { "type": "boolean" },
+        "components": { "type": "array" },
+        "active": { "type": "boolean" },
+        "unavailable": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "category", "priceCents", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "DeliveryZone": {
+      "title": "DeliveryZone",
+      "description": "Taxa de entrega cadastrada por bairro ou região.",
+      "type": "object",
+      "properties": {
+        "neighborhood": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "feeCents": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["neighborhood", "feeCents", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Configurações compartilhadas da loja para geração de Pix Copia e Cola.",
+      "type": "object",
+      "properties": {
+        "pixKey": { "type": "string", "maxLength": 120 },
+        "pixMerchantName": { "type": "string", "maxLength": 25 },
+        "pixMerchantCity": { "type": "string", "maxLength": 15 },
+        "updatedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pixKey", "pixMerchantName", "pixMerchantCity", "updatedBy", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Pedido manual de delivery com snapshot dos itens vendidos.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "operationDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "status": { "type": "string", "enum": ["em_preparo", "saiu_para_entrega", "concluido", "cancelado"] },
+        "fulfillmentType": { "type": "string", "enum": ["delivery", "retirada"] },
+        "items": { "type": "array" },
+        "customerName": { "type": "string", "maxLength": 80 },
+        "customerPhone": { "type": "string", "maxLength": 30 },
+        "address": { "type": "object" },
+        "subtotalCents": { "type": "integer" },
+        "deliveryFeeCents": { "type": "integer" },
+        "discountCents": { "type": "integer" },
+        "totalCents": { "type": "integer" },
+        "paymentMethod": { "type": "string", "enum": ["pix", "dinheiro", "cartao_credito", "cartao_debito"] },
+        "changeForCents": { "type": ["integer", "null"] },
+        "changeDueCents": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber", "operationDate", "status", "fulfillmentType", "items", "customerName", "customerPhone",
+        "address", "subtotalCents", "deliveryFeeCents", "totalCents", "paymentMethod",
+        "changeForCents", "changeDueCents", "notes", "ownerId", "createdAt", "updatedAt"
+      ]
+    },
+    "MeasurementUnit": {
+      "title": "MeasurementUnit",
+      "description": "Unidade de medida cadastrada para ingredientes e conversões (ex.: kg, g, cx).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "minLength": 1, "maxLength": 12 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "UnitConversion": {
+      "title": "UnitConversion",
+      "description": "Fator de conversão entre duas unidades de medida (ex.: 1 kg = 1000 g).",
+      "type": "object",
+      "properties": {
+        "fromUnit": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "minLength": 1, "maxLength": 12 },
+        "toUnit": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "minLength": 1, "maxLength": 12 },
+        "factor": { "type": "number" },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fromUnit", "toUnit", "factor", "active", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/invitedUsers/{inviteEmail}": {
+      "schema": { "$ref": "#/entities/InvitedUser" },
+      "description": "Lista de contas Google convidadas pelo administrador."
+    },
+    "/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "Cadastro compartilhado de ingredientes e custos unitários."
+    },
+    "/purchaseNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/PurchaseNote" },
+      "description": "Histórico imutável de notas de compra para atualização de preços."
+    },
+    "/ingredientPriceHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/IngredientPriceHistoryEntry" },
+      "description": "Histórico imutável de preços dos ingredientes."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catálogo compartilhado de produtos da loja."
+    },
+    "/deliveryZones/{zoneId}": {
+      "schema": { "$ref": "#/entities/DeliveryZone" },
+      "description": "Taxas de entrega compartilhadas por bairro/região."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Configurações da loja (documento 'store' para dados Pix)."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Fila compartilhada de pedidos registrados com snapshot de preços."
+    },
+    "/measurementUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/MeasurementUnit" },
+      "description": "Unidades de medida compartilhadas para ingredientes e receitas."
+    },
+    "/unitConversions/{conversionId}": {
+      "schema": { "$ref": "#/entities/UnitConversion" },
+      "description": "Regras de conversão entre unidades de medida (ex.: 1 kg = 1000 g)."
+    }
+  }
+}

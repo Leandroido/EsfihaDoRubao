@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import type { BackupPayload } from '@/src/types/backup';
+import { getBackupCounts, parseBackupJson, serializeFirestoreValue } from './backupSerializer';
+
+describe('backupSerializer', () => {
+  it('serializa objetos com toDate (Timestamp) recursivamente', () => {
+    const fakeDate = new Date('2026-12-20T12:00:00.000Z');
+    const result = serializeFirestoreValue({
+      name: 'Teste',
+      createdAt: { toDate: () => fakeDate },
+      nested: [{ updatedAt: { toDate: () => fakeDate } }, null, 42],
+    });
+
+    expect(result).toEqual({
+      name: 'Teste',
+      createdAt: '2026-12-20T12:00:00.000Z',
+      nested: [{ updatedAt: '2026-12-20T12:00:00.000Z' }, null, 42],
+    });
+  });
+
+  it('faz parse de JSON válido e calcula contagens por coleção', () => {
+    const raw = JSON.stringify({
+      format: 'esfiha-do-rubao-backup',
+      version: 1,
+      exportedAt: '2026-12-21T10:00:00.000Z',
+      data: {
+        measurementUnits: [{ id: 'un', code: 'un', name: 'Unidade' }],
+        unitConversions: [],
+        ingredients: [{ id: 'ing-1', name: 'Farinha' }, { id: '' }],
+        products: [{ id: 'p-1', name: 'Carne' }],
+        deliveryZones: [],
+        purchaseNotes: [],
+        ingredientPriceHistory: [],
+        orders: [],
+        storeSettings: { pixKey: '123' },
+        invitedUsers: [],
+      },
+    });
+
+    const { payload, error } = parseBackupJson(raw);
+    expect(error).toBeNull();
+    expect(payload).not.toBeNull();
+
+    const counts = getBackupCounts(payload as BackupPayload);
+    expect(counts.measurementUnits).toBe(1);
+    expect(counts.ingredients).toBe(1);
+    expect(counts.products).toBe(1);
+    expect(counts.storeSettings).toBe(1);
+    expect(counts.orders).toBe(0);
+  });
+
+  it('rejeita JSON malformado ou formato inválido', () => {
+    expect(parseBackupJson('{invalido').error).toMatch(/ler o arquivo JSON/i);
+    expect(parseBackupJson(JSON.stringify({ format: 'outro', version: 1, data: {} })).error).toMatch(/inválido/i);
+    expect(parseBackupJson(JSON.stringify({ format: 'esfiha-do-rubao-backup', version: 2, data: {} })).payload).toBeNull();
+  });
+});

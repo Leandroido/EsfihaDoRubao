@@ -1,0 +1,85 @@
+import { useState, type FormEvent } from 'react';
+import { SalesReportSection } from '@/src/components/SalesReportSection';
+import { SoldItemsReportSection } from '@/src/components/SoldItemsReportSection';
+import { useSalesReport } from '@/src/hooks/useSalesReport';
+import type { Product } from '@/src/types/catalog';
+import { getLocalDateIso, getMonthStartIso, shiftLocalDateIso } from '@/src/utils/date';
+
+interface ReportsPageProps {
+  ownerId: string;
+  products: Product[];
+}
+
+type ReportTab = 'vendas' | 'itens';
+
+/** Página de relatórios gerenciais por período: vendas com lucro e ranking de itens vendidos. */
+export function ReportsPage({ ownerId, products }: ReportsPageProps) {
+  const { startDate, setStartDate, endDate, setEndDate, loading, error, truncated, report, generateReport } =
+    useSalesReport(ownerId, products);
+  const [activeReport, setActiveReport] = useState<ReportTab>('vendas');
+
+  const todayIso = getLocalDateIso();
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void generateReport();
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-6xl min-w-0 px-3 py-4 sm:px-6 sm:py-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Relatórios</h1>
+        {report.canceledCount > 0 && (
+          <span className="text-xs font-medium text-[#5C534E]">
+            {report.canceledCount} pedido(s) cancelado(s) ignorado(s)
+          </span>
+        )}
+      </div>
+
+      <form onSubmit={handleSubmit} className="mb-4 rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-4">
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-[140px] flex-1 sm:flex-none">
+            <label htmlFor="report-start" className="mb-1 block text-xs font-semibold text-[#5C534E]">Data inicial</label>
+            <input id="report-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="min-h-[42px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm font-medium text-[#1E1916] focus:border-[#B73116] focus:bg-white focus:outline-none" />
+          </div>
+          <div className="min-w-[140px] flex-1 sm:flex-none">
+            <label htmlFor="report-end" className="mb-1 block text-xs font-semibold text-[#5C534E]">Data final</label>
+            <input id="report-end" type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} className="min-h-[42px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm font-medium text-[#1E1916] focus:border-[#B73116] focus:bg-white focus:outline-none" />
+          </div>
+          <button type="submit" disabled={loading} className="min-h-[42px] rounded-xl bg-[#B73116] px-4 text-xs font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60">
+            {loading ? 'Gerando...' : 'Gerar relatório'}
+          </button>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => void generateReport(todayIso, todayIso)} className="min-h-[38px] rounded-lg border border-[#E6E2DC] px-2.5 text-xs font-semibold text-[#5C534E] hover:bg-[#F5F5F4]">Hoje</button>
+            <button type="button" onClick={() => void generateReport(shiftLocalDateIso(todayIso, -6), todayIso)} className="min-h-[38px] rounded-lg border border-[#E6E2DC] px-2.5 text-xs font-semibold text-[#5C534E] hover:bg-[#F5F5F4]">7 dias</button>
+            <button type="button" onClick={() => void generateReport(getMonthStartIso(), todayIso)} className="min-h-[38px] rounded-lg border border-[#E6E2DC] px-2.5 text-xs font-semibold text-[#5C534E] hover:bg-[#F5F5F4]">Este mês</button>
+          </div>
+        </div>
+      </form>
+
+      <div className="mb-4 flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#EAE8E1] p-1">
+        <button type="button" onClick={() => setActiveReport('vendas')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'vendas' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>
+          Vendas por período
+        </button>
+        <button type="button" onClick={() => setActiveReport('itens')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'itens' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>
+          Itens vendidos
+        </button>
+      </div>
+
+      {error && <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{error}</p>}
+      {truncated && (
+        <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
+          O período atingiu o limite de 1.000 pedidos por consulta. Reduza o intervalo de datas para resultados completos.
+        </p>
+      )}
+
+      {loading ? (
+        <p className="py-16 text-center text-sm text-[#5C534E]">Gerando relatório...</p>
+      ) : activeReport === 'vendas' ? (
+        <SalesReportSection report={report} />
+      ) : (
+        <SoldItemsReportSection report={report} />
+      )}
+    </div>
+  );
+}

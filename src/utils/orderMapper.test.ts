@@ -1,0 +1,89 @@
+import { describe, expect, it } from 'vitest';
+import { buildOrderPayload, mapFirestoreDocToOrder } from './orderMapper';
+
+describe('orderMapper', () => {
+  it('monta payload sanitizado com snapshot de preço e troco correto', () => {
+    const payload = buildOrderPayload(
+      'u1',
+      {
+        fulfillmentType: 'delivery',
+        items: [{ productId: 'p1', productName: ' Carne ', unitPriceCents: 650, quantity: 2, notes: ' sem cebola ' }],
+        customerName: ' Ana ',
+        customerPhone: '',
+        address: { street: ' Rua A ', number: '10', neighborhood: ' Centro ', complement: '' },
+        deliveryFeeCents: 500,
+        paymentMethod: 'dinheiro',
+        changeForCents: 2000,
+        notes: ' rapido ',
+      },
+      new Date(2026, 11, 21, 19, 30, 5),
+    );
+    expect(payload.orderNumber).toBe('1930-05');
+    expect(payload.subtotalCents).toBe(1300);
+    expect(payload.totalCents).toBe(1800);
+    expect(payload.changeDueCents).toBe(200);
+    expect(payload.items[0].productName).toBe('Carne');
+    expect(payload.items[0].notes).toBe('sem cebola');
+  });
+
+  it('mapeia documento do Firestore para tipo Order', () => {
+    const order = mapFirestoreDocToOrder(
+      'ord-1',
+      { orderNumber: '1930-05', status: 'em_preparo', totalCents: 1800, items: [], address: { street: 'R', number: '1', neighborhood: 'C', complement: '' }, paymentMethod: 'pix', ownerId: 'u1' },
+      '2026-12-21',
+      () => '2026-12-21T22:30:05.000Z',
+    );
+    expect(order.id).toBe('ord-1');
+    expect(order.operationDate).toBe('2026-12-21');
+    expect(order.changeForCents).toBeNull();
+    expect(order.fulfillmentType).toBe('delivery');
+  });
+
+  it('zera taxa e limpa endereço ao montar payload de retirada', () => {
+    const payload = buildOrderPayload(
+      'u1',
+      {
+        fulfillmentType: 'retirada',
+        items: [{ productId: 'p1', productName: 'Queijo', unitPriceCents: 700, quantity: 2, notes: '' }],
+        customerName: 'Lucas',
+        customerPhone: '',
+        address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
+        deliveryFeeCents: 900,
+        paymentMethod: 'pix',
+        changeForCents: null,
+        notes: '',
+      },
+      new Date(2026, 11, 21, 20, 0, 0),
+    );
+    expect(payload.fulfillmentType).toBe('retirada');
+    expect(payload.deliveryFeeCents).toBe(0);
+    expect(payload.totalCents).toBe(1400);
+    expect(payload.address).toEqual({ street: '', number: '', neighborhood: '', complement: '' });
+  });
+
+  it('preserva item brinde (0 centavos) e desconto no total ao montar payload', () => {
+    const payload = buildOrderPayload(
+      'u1',
+      {
+        fulfillmentType: 'retirada',
+        items: [
+          { productId: 'p1', productName: 'Carne', unitPriceCents: 650, quantity: 2, notes: '' },
+          { productId: 'p2', productName: 'Esfiha Doce', unitPriceCents: 0, originalUnitPriceCents: 900, isGift: true, quantity: 1, notes: '' },
+        ],
+        customerName: 'Pedro',
+        customerPhone: '',
+        address: { street: '', number: '', neighborhood: '', complement: '' },
+        deliveryFeeCents: 0,
+        discountCents: 300,
+        paymentMethod: 'pix',
+        changeForCents: null,
+        notes: '',
+      },
+      new Date(2026, 11, 21, 20, 10, 0),
+    );
+    expect(payload.items[1]).toEqual({ productId: 'p2', productName: 'Esfiha Doce', unitPriceCents: 0, isGift: true, quantity: 1, notes: '' });
+    expect(payload.subtotalCents).toBe(1300);
+    expect(payload.discountCents).toBe(300);
+    expect(payload.totalCents).toBe(1000);
+  });
+});

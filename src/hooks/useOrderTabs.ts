@@ -1,0 +1,110 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { DeliveryZone, Product } from '@/src/types/catalog';
+import type { FulfillmentType, Order, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
+import { createOrder } from '@/src/services/orderService';
+import { parseReaisToCents } from '@/src/utils/currency';
+import {
+  addProductToItems, decrementProductInItems, EMPTY_ORDER_DRAFT, setProductQuantityInItems,
+  toggleItemGiftInItems, updateItemNoteInItems, updateItemUnitPriceInItems,
+} from '@/src/utils/orderDraftHelpers';
+import { buildOrderTotals } from '@/src/utils/orderMath';
+import {
+  appendOrderTab, closeOrderTab, getNextOrderTabSequence, loadOrderTabsState,
+  ORDER_TABS_STORAGE_KEY, saveOrderTabsState, updateOrderTabDraft,
+} from '@/src/utils/orderTabsHelpers';
+import { validateOrderInput } from '@/src/utils/validation';
+
+/** Gerencia múltiplas abas de rascunho de pedido persistidas em localStorage e envio ao Firestore. */
+export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[]) {
+  const [state, setState] = useState(() => loadOrderTabsState(ORDER_TABS_STORAGE_KEY));
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { saveOrderTabsState(state, ORDER_TABS_STORAGE_KEY); }, [state]);
+
+  const activeTab = useMemo(
+    () => state.tabs.find((tab) => tab.id === state.activeTabId) ?? state.tabs[0] ?? null,
+    [state.tabs, state.activeTabId],
+  );
+  const draft = activeTab?.draft ?? EMPTY_ORDER_DRAFT;
+  const activeTabId = activeTab?.id ?? null;
+
+  const deliveryFeeCents = useMemo(() => {
+    if (draft.fulfillmentType === 'retirada') return 0;
+    if (draft.selectedZoneId && draft.selectedZoneId !== 'custom') return zones.find((z) => z.id === draft.selectedZoneId)?.feeCents ?? 0;
+    return parseReaisToCents(draft.customFeeText) ?? 0;
+  }, [draft.fulfillmentType, draft.selectedZoneId, draft.customFeeText, zones]);
+
+  const changeForCents = useMemo(
+    () => (draft.paymentMethod === 'dinheiro' ? parseReaisToCents(draft.changeForText) : null),
+    [draft.paymentMethod, draft.changeForText],
+  );
+  const discountCents = useMemo(() => parseReaisToCents(draft.discountText) ?? 0, [draft.discountText]);
+  const totals = useMemo(
+    () => buildOrderTotals(draft.items, deliveryFeeCents, draft.paymentMethod, changeForCents, discountCents),
+    [draft.items, deliveryFeeCents, draft.paymentMethod, changeForCents, discountCents],
+  );
+
+  const patchActive = (updater: (current: OrderDraft) => OrderDraft) => {
+    setError(null);
+    setState((prev) => {
+      const targetId = prev.activeTabId ?? prev.tabs[0]?.id;
+      return targetId ? updateOrderTabDraft(prev, targetId, updater) : prev;
+    });
+  };
+
+  const openTab = (customerName: string) => { setError(null); setState((prev) => appendOrderTab(prev, customerName)); };
+  const selectTab = (tabId: string) => { setError(null); setState((prev) => ({ ...prev, activeTabId: tabId })); };
+  const closeTab = (tabId: string) => { setError(null); setState((prev) => closeOrderTab(prev, tabId)); };
+
+  const addProduct = (product: Product) => patchActive((p) => ({ ...p, items: addProductToItems(p.items, product) }));
+  const decrementProduct = (productId: string) => patchActive((p) => ({ ...p, items: decrementProductInItems(p.items, productId) }));
+  const setProductQuantity = (productId: string, quantity: number) => patchActive((p) => ({ ...p, items: setProductQuantityInItems(p.items, productId, quantity) }));
+  const updateItemUnitPrice = (productId: string, unitPriceCents: number) => patchActive((p) => ({ ...p, items: updateItemUnitPriceInItems(p.items, productId, unitPriceCents) }));
+  const toggleItemGift = (productId: string, fallbackPriceCents?: number) => patchActive((p) => ({ ...p, items: toggleItemGiftInItems(p.items, productId, fallbackPriceCents) }));
+  const updateItemNotes = (productId: string, notes: string) => patchActive((p) => ({ ...p, items: updateItemNoteInItems(p.items, productId, notes) }));
+  const updateField = <K extends keyof OrderDraft>(field: K, value: OrderDraft[K]) => patchActive((p) => ({ ...p, [field]: value }));
+  const updateAddress = <K extends keyof OrderAddress>(field: K, value: string) => patchActive((p) => ({ ...p, address: { ...p.address, [field]: value } }));
+  const selectZone = (zoneId: string) => {
+    const zone = zones.find((z) => z.id === zoneId);
+    patchActive((p) => ({ ...p, selectedZoneId: zoneId, address: zone ? { ...p.address, neighborhood: zone.neighborhood } : p.address }));
+  };
+  const setFulfillmentType = (fulfillmentType: FulfillmentType) => patchActive((p) => ({ ...p, fulfillmentType }));
+  const setPaymentMethod = (method: PaymentMethod) => patchActive((p) => ({ ...p, paymentMethod: method, changeForText: method === 'dinheiro' ? p.changeForText : '' }));
+  const resetDraft = () => patchActive((p) => ({ ...EMPTY_ORDER_DRAFT, customerName: p.customerName, address: { ...EMPTY_ORDER_DRAFT.address } }));
+
+  const submitOrder = async (): Promise<Order | null> => {
+    if (!ownerId) { setError('Você precisa estar autenticado para registrar pedidos.'); return null; }
+    if (!activeTab) return null;
+    const targetTabId = activeTab.id;
+    const rawDiscountCents = draft.discountText.trim() ? parseReaisToCents(draft.discountText) : 0;
+    if (rawDiscountCents === null) { setError('Informe um desconto válido.'); return null; }
+    const payload = {
+      fulfillmentType: draft.fulfillmentType, items: draft.items,
+      customerName: draft.customerName, customerPhone: draft.customerPhone,
+      address: draft.address, deliveryFeeCents, discountCents: rawDiscountCents,
+      paymentMethod: draft.paymentMethod, changeForCents, notes: draft.notes,
+    };
+    const validationError = validateOrderInput(payload);
+    if (validationError) { setError(validationError); return null; }
+    setSubmitting(true); setError(null);
+    try {
+      const created = await createOrder(ownerId, payload);
+      setState((prev) => closeOrderTab(prev, targetTabId));
+      return created;
+    } catch {
+      setError('Não foi possível salvar o pedido. Verifique sua conexão.');
+      return null;
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return {
+    tabs: state.tabs, activeTab, activeTabId, nextSequence: getNextOrderTabSequence(state),
+    draft, totals, deliveryFeeCents, changeForCents, submitting, error,
+    openTab, selectTab, closeTab, addProduct, decrementProduct, setProductQuantity,
+    updateItemUnitPrice, toggleItemGift, updateItemNotes, updateField, updateAddress,
+    selectZone, setFulfillmentType, setPaymentMethod, resetDraft, submitOrder,
+  };
+}

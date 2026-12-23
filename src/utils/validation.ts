@@ -1,0 +1,98 @@
+import type { DeliveryZoneInput, IngredientInput, ProductInput } from '@/src/types/catalog';
+import type { OrderInput } from '@/src/types/order';
+import type { StoreSettingsInput } from '@/src/types/settings';
+import { buildOrderTotals } from './orderMath';
+
+/** Limites de tamanho sincronizados com firebase-blueprint.json e firestore.rules. */
+export const VALIDATION_LIMITS = {
+  productCodeMax: 20,
+  productNameMax: 80,
+  ingredientNameMax: 80,
+  neighborhoodMax: 80,
+  customerNameMax: 80,
+  customerPhoneMax: 30,
+  streetMax: 120,
+  numberMax: 20,
+  complementMax: 120,
+  notesMax: 300,
+  itemNotesMax: 120,
+  maxItemsPerOrder: 40,
+  maxIngredientsPerProduct: 40,
+  maxComponentsPerProduct: 40,
+  maxPriceCents: 1_000_000,
+  pixKeyMax: 120,
+  pixMerchantNameMax: 25,
+  pixMerchantCityMax: 15,
+} as const;
+
+/** Normaliza e trunca texto para respeitar os limites do schema. */
+export function sanitizeText(value: string, maxLength: number): string {
+  return value.trim().slice(0, maxLength);
+}
+
+/** Valida os dados de cadastro/edição de ingrediente (simples ou composto). */
+export function validateIngredientInput(input: IngredientInput): string | null {
+  const name = input.name.trim();
+  if (name.length < 2) return 'Informe o nome do ingrediente (mínimo 2 caracteres).';
+  if (name.length > VALIDATION_LIMITS.ingredientNameMax) return 'Nome do ingrediente muito longo.';
+  if (input.isComposite) {
+    if (!input.components || input.components.length === 0) return 'Adicione ao menos um ingrediente para formar o insumo composto.';
+    if (input.components.length > VALIDATION_LIMITS.maxIngredientsPerProduct) return 'Limite máximo de 40 insumos por ingrediente composto.';
+    if (!input.yieldQuantity || !Number.isFinite(input.yieldQuantity) || input.yieldQuantity <= 0 || input.yieldQuantity > 100_000) {
+      return 'Informe o rendimento válido do ingrediente composto.';
+    }
+  }
+  if (!Number.isInteger(input.costCents) || input.costCents < 0) return 'Informe um preço de custo válido.';
+  if (input.costCents > VALIDATION_LIMITS.maxPriceCents) return 'Preço acima do limite permitido.';
+  return null;
+}
+
+/** Valida os dados de cadastro/edição de produto. Retorna mensagem de erro ou null. */
+export function validateProductInput(input: ProductInput): string | null {
+  if (input.code && input.code.trim().length > VALIDATION_LIMITS.productCodeMax) return 'Código do produto deve ter até 20 caracteres.';
+  const name = input.name.trim();
+  if (name.length < 2) return 'Informe o nome do produto (mínimo 2 caracteres).';
+  if (name.length > VALIDATION_LIMITS.productNameMax) return 'Nome do produto muito longo.';
+  if (!Number.isInteger(input.priceCents) || input.priceCents <= 0) return 'Informe um preço válido maior que zero.';
+  if (input.priceCents > VALIDATION_LIMITS.maxPriceCents) return 'Preço acima do limite permitido.';
+  if (input.ingredients && input.ingredients.length > VALIDATION_LIMITS.maxIngredientsPerProduct) return 'Limite máximo de 40 ingredientes por produto.';
+  if (input.isComposite && (!input.components || input.components.length === 0)) return 'Adicione ao menos um produto para formar o item composto.';
+  if (input.components && input.components.length > VALIDATION_LIMITS.maxComponentsPerProduct) return 'Limite máximo de 40 itens por produto composto.';
+  return null;
+}
+
+/** Valida os dados de cadastro/edição de taxa de entrega. */
+export function validateDeliveryZoneInput(input: DeliveryZoneInput): string | null {
+  const neighborhood = input.neighborhood.trim();
+  if (neighborhood.length < 2) return 'Informe o nome do bairro (mínimo 2 caracteres).';
+  if (neighborhood.length > VALIDATION_LIMITS.neighborhoodMax) return 'Nome do bairro muito longo.';
+  if (!Number.isInteger(input.feeCents) || input.feeCents < 0) return 'Taxa de entrega não pode ser negativa.';
+  if (input.feeCents > VALIDATION_LIMITS.maxPriceCents) return 'Taxa acima do limite permitido.';
+  return null;
+}
+
+/** Valida as configurações Pix da loja. */
+export function validateStoreSettingsInput(input: StoreSettingsInput): string | null {
+  if (input.pixKey.trim().length > VALIDATION_LIMITS.pixKeyMax) return 'Chave Pix muito longa.';
+  if (input.pixMerchantName.trim().length > VALIDATION_LIMITS.pixMerchantNameMax) return 'Nome do recebedor deve ter até 25 caracteres.';
+  if (input.pixMerchantCity.trim().length > VALIDATION_LIMITS.pixMerchantCityMax) return 'Cidade do recebedor deve ter até 15 caracteres.';
+  return null;
+}
+
+/** Valida o pedido completo antes de gravar no Firestore. */
+export function validateOrderInput(input: OrderInput): string | null {
+  if (input.items.length === 0) return 'Adicione ao menos um item ao pedido.';
+  if (input.items.length > VALIDATION_LIMITS.maxItemsPerOrder) return 'Limite de itens por pedido atingido.';
+  const invalid = input.items.find((i) => !Number.isInteger(i.quantity) || i.quantity <= 0 || !Number.isInteger(i.unitPriceCents) || i.unitPriceCents < 0);
+  if (invalid) return 'Todos os itens devem ter quantidade válida e preço não negativo.';
+  const isPickup = input.fulfillmentType === 'retirada';
+  if (!isPickup && (!input.address.street.trim() || !input.address.number.trim() || !input.address.neighborhood.trim())) return 'Preencha rua, número e bairro para entrega.';
+  const feeCents = isPickup ? 0 : input.deliveryFeeCents;
+  if (!Number.isInteger(feeCents) || feeCents < 0) return 'Taxa de entrega inválida.';
+  const discount = input.discountCents ?? 0;
+  if (!Number.isInteger(discount) || discount < 0) return 'Desconto inválido.';
+  const { subtotalCents, totalCents } = buildOrderTotals(input.items, feeCents, input.paymentMethod, input.changeForCents, discount);
+  if (discount > subtotalCents + feeCents) return 'Desconto não pode ser maior que o total do pedido.';
+  if (input.paymentMethod === 'dinheiro' && input.changeForCents !== null && input.changeForCents < totalCents) return 'O valor "Troco para" deve ser maior ou igual ao total do pedido.';
+  return null;
+}
