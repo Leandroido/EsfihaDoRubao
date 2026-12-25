@@ -15,6 +15,7 @@ export const EMPTY_ORDER_DRAFT: OrderDraft = {
   changeForText: '',
   discountText: '',
   notes: '',
+  customerDeliveryNotes: '',
 };
 
 /** Incrementa ou adiciona produto como snapshot no rascunho do pedido. */

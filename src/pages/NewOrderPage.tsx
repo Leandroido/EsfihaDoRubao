@@ -5,9 +5,11 @@ import { DraftCartPanel } from '@/src/components/DraftCartPanel';
 import { NewOrderTabPrompt } from '@/src/components/NewOrderTabPrompt';
 import { OrderCheckoutForm } from '@/src/components/OrderCheckoutForm';
 import { OrderTabsBar } from '@/src/components/OrderTabsBar';
+import { ZeroFeeConfirmModal } from '@/src/components/ZeroFeeConfirmModal';
 import { useOrderTabs } from '@/src/hooks/useOrderTabs';
 import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
-import type { Order, OrderDraftTab, OrderItem } from '@/src/types/order';
+import type { CustomerLookupResult } from '@/src/types/customer';
+import type { Order, OrderDraftTab, OrderInput, OrderItem } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { loadPendingFeeZoneIds, savePendingFeeZoneIds } from '@/src/utils/zoneLookup';
 
@@ -19,7 +21,8 @@ interface NewOrderPageProps {
   focusSignal?: number;
   editOrderRequest?: { order: Order; seq: number } | null;
   onConsumeEditRequest?: () => void;
-  onLookupCustomerByPhone?: (phone: string) => Promise<Order | null>;
+  onLookupCustomerByPhone?: (phone: string) => Promise<CustomerLookupResult | null>;
+  onUpsertCustomer?: (ownerId: string, input: OrderInput, deliveryNotes?: string) => Promise<void>;
   onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
   onCreateZoneInline?: (input: DeliveryZoneInput) => Promise<{ id?: string; error?: string }>;
   onOrderCreated: (order: Order, shouldPrint: boolean) => void;
@@ -35,6 +38,7 @@ export function NewOrderPage({
   editOrderRequest = null,
   onConsumeEditRequest,
   onLookupCustomerByPhone,
+  onUpsertCustomer,
   onSaveZone,
   onCreateZoneInline,
   onOrderCreated,
@@ -43,15 +47,22 @@ export function NewOrderPage({
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [newTabModalOpen, setNewTabModalOpen] = useState(false);
   const [pendingCloseTab, setPendingCloseTab] = useState<OrderDraftTab | null>(null);
+  const [zeroFeeConfirmOpen, setZeroFeeConfirmOpen] = useState(false);
   const [focusQty, setFocusQty] = useState<{ productId: string; seq: number } | null>(null);
   const [clearSearchSignal, setClearSearchSignal] = useState(0);
   const [pendingFeeZoneIds, setPendingFeeZoneIds] = useState<string[]>(() => loadPendingFeeZoneIds());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const deliveryFirstFieldRef = useRef<HTMLInputElement>(null);
+  const zoneFocusRef = useRef<(() => void) | null>(null);
   const lastEditSeqRef = useRef<number>(0);
-  const orderTabs = useOrderTabs(ownerId, zones);
+  const orderTabs = useOrderTabs(ownerId, zones, onUpsertCustomer);
   const hasActiveTab = orderTabs.activeTab !== null;
   const editingOrder = orderTabs.activeTab?.editingOrder;
+  const isSelectedZonePending = Boolean(
+    orderTabs.draft.selectedZoneId &&
+    orderTabs.draft.selectedZoneId !== 'custom' &&
+    pendingFeeZoneIds.includes(orderTabs.draft.selectedZoneId),
+  );
 
   const markZoneFeePending = (zoneId: string) => {
     setPendingFeeZoneIds((prev) => {
@@ -92,10 +103,10 @@ export function NewOrderPage({
     return () => { window.cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, [focusSignal, hasActiveTab, orderTabs.activeTabId, newTabModalOpen, pendingCloseTab]);
 
-  const handleOpenTab = (customerName: string, customerPhone = '', matchedOrder?: Order | null) => {
+  const handleOpenTab = (customerName: string, customerPhone = '', matchedCustomer?: CustomerLookupResult | null) => {
     setSuccessMsg(null);
     setNewTabModalOpen(false);
-    orderTabs.openTab(customerName, customerPhone, matchedOrder);
+    orderTabs.openTab(customerName, customerPhone, matchedCustomer);
   };
   const handleRequestCloseTab = (tab: OrderDraftTab) => (tab.draft.items.length > 0 ? setPendingCloseTab(tab) : orderTabs.closeTab(tab.id));
   const handleConfirmCloseTab = (tabId: string) => { orderTabs.closeTab(tabId); setPendingCloseTab(null); };
@@ -116,8 +127,17 @@ export function NewOrderPage({
     };
     orderTabs.addProduct(product);
   };
-  const handleSubmit = async () => {
+  const handleSubmit = async (skipZeroFeeCheck = false) => {
     setSuccessMsg(null);
+    const shouldConfirmZeroFee =
+      !skipZeroFeeCheck &&
+      orderTabs.draft.fulfillmentType === 'delivery' &&
+      orderTabs.draft.items.length > 0 &&
+      orderTabs.deliveryFeeCents === 0;
+    if (shouldConfirmZeroFee) {
+      setZeroFeeConfirmOpen(true);
+      return;
+    }
     const wasEditing = Boolean(editingOrder);
     const saved = await orderTabs.submitOrder();
     if (!saved) return;
@@ -128,6 +148,29 @@ export function NewOrderPage({
     );
     onOrderCreated(saved, printOnSave);
   };
+  const handleCancelZeroFee = () => {
+    setZeroFeeConfirmOpen(false);
+    window.setTimeout(() => zoneFocusRef.current?.(), 0);
+  };
+  const handleConfirmZeroFee = () => {
+    setZeroFeeConfirmOpen(false);
+    void handleSubmit(true);
+  };
+
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  useEffect(() => {
+    if (!hasActiveTab || newTabModalOpen || pendingCloseTab || zeroFeeConfirmOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        event.preventDefault();
+        void handleSubmitRef.current(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [hasActiveTab, newTabModalOpen, pendingCloseTab, zeroFeeConfirmOpen]);
 
   return (
     <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-5">
@@ -175,6 +218,7 @@ export function NewOrderPage({
               submitLabel={editingOrder ? 'Salvar alterações' : undefined}
               error={orderTabs.error}
               pendingFeeZoneIds={pendingFeeZoneIds}
+              zoneFocusRef={zoneFocusRef}
               onUpdateField={orderTabs.updateField} onUpdateAddress={orderTabs.updateAddress}
               onSelectZone={orderTabs.selectZone} onSetFulfillmentType={orderTabs.setFulfillmentType}
               onSetPaymentMethod={orderTabs.setPaymentMethod} onTogglePrintOnSave={setPrintOnSave}
@@ -185,7 +229,7 @@ export function NewOrderPage({
               onClearZoneFeePending={clearZoneFeePending}
               onSaveZone={onSaveZone}
               onCreateZoneInline={onCreateZoneInline}
-              onSubmit={() => void handleSubmit()}
+              onSubmit={() => void handleSubmit(false)}
             />
           </div>
         </div>
@@ -200,6 +244,13 @@ export function NewOrderPage({
         />
       )}
       {pendingCloseTab && <CloseOrderTabModal tab={pendingCloseTab} onCancel={() => setPendingCloseTab(null)} onConfirm={handleConfirmCloseTab} />}
+      <ZeroFeeConfirmModal
+        open={zeroFeeConfirmOpen}
+        neighborhood={orderTabs.draft.address.neighborhood}
+        isPendingZone={isSelectedZonePending}
+        onCancel={handleCancelZeroFee}
+        onConfirm={handleConfirmZeroFee}
+      />
     </div>
   );
 }

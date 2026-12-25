@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent, type RefObject } from 'react';
 import { ChevronDown, Pencil, Plus, Search } from 'lucide-react';
 import type { DeliveryZone } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
@@ -10,6 +10,7 @@ interface SearchableZoneSelectProps {
   neighborhoodValue?: string;
   isFeePending?: boolean;
   pendingFeeZoneIds?: readonly string[];
+  inputRef?: RefObject<HTMLInputElement | null>;
   onSelectZone: (zoneId: string, neighborhoodOverride?: string) => void;
   onEditZone?: (zone: DeliveryZone) => void;
   onCreateZone?: (initialName: string) => void;
@@ -22,6 +23,7 @@ export function SearchableZoneSelect({
   neighborhoodValue = '',
   isFeePending = false,
   pendingFeeZoneIds,
+  inputRef,
   onSelectZone,
   onEditZone,
   onCreateZone,
@@ -127,6 +129,7 @@ export function SearchableZoneSelect({
     <div className="relative flex-1 min-w-0">
       <Search className={`pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 ${effectiveFeePending ? 'text-red-500' : 'text-[#78716C]'}`} />
       <input
+        ref={inputRef}
         type="text"
         role="combobox"
         aria-expanded={open}

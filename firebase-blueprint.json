@@ -188,6 +188,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["fromUnit", "toUnit", "factor", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Cadastro persistente de cliente indexado pelos dígitos do telefone, com endereço e observação fixa de entrega.",
+      "type": "object",
+      "properties": {
+        "phoneKey": { "type": "string", "pattern": "^[0-9]{8,15}$", "minLength": 8, "maxLength": 15 },
+        "phone": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "name": { "type": "string", "maxLength": 80 },
+        "address": { "type": "object" },
+        "deliveryFeeCents": { "type": "integer" },
+        "deliveryNotes": { "type": "string", "maxLength": 300 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["phoneKey", "phone", "name", "address", "deliveryFeeCents", "deliveryNotes", "ownerId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -222,6 +239,10 @@
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Fila compartilhada de pedidos registrados com snapshot de preços."
+    },
+    "/customers/{phoneKey}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Cadastro compartilhado de clientes indexado pelos dígitos do telefone."
     },
     "/measurementUnits/{unitId}": {
       "schema": { "$ref": "#/entities/MeasurementUnit" },

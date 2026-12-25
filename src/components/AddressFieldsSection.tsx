@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { AlertCircle, Check, Loader2, MapPin, Pencil } from 'lucide-react';
 import { useAddressLookup } from '@/src/hooks/useAddressLookup';
 import type { AddressSuggestion } from '@/src/services/addressLookupService';
@@ -16,6 +16,7 @@ interface AddressFieldsSectionProps {
   selectedZoneId: string;
   customFeeText: string;
   pendingFeeZoneIds?: readonly string[];
+  zoneFocusRef?: RefObject<(() => void) | null>;
   onUpdateAddress: <K extends keyof OrderAddress>(field: K, value: string) => void;
   onSelectZone: (zoneId: string, neighborhoodOverride?: string) => void;
   onUpdateCustomFee: (value: string) => void;
@@ -37,8 +38,21 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
     selectedZoneId && selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(selectedZoneId),
   );
   const numberInputRef = useRef<HTMLInputElement>(null);
+  const zoneComboboxRef = useRef<HTMLInputElement>(null);
   const pendingFeeInputRef = useRef<HTMLInputElement>(null);
   const creatingZoneRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!props.zoneFocusRef) return;
+    props.zoneFocusRef.current = () => {
+      const target = isFeePending && pendingFeeInputRef.current ? pendingFeeInputRef.current : zoneComboboxRef.current;
+      target?.focus();
+      target?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    };
+    return () => {
+      if (props.zoneFocusRef) props.zoneFocusRef.current = null;
+    };
+  }, [props.zoneFocusRef, isFeePending]);
   const [zoneModal, setZoneModal] = useState<{ open: boolean; editingZone: DeliveryZone | null; initialName: string }>({
     open: false,
     editingZone: null,
@@ -228,6 +242,7 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
             neighborhoodValue={address.neighborhood}
             isFeePending={isFeePending}
             pendingFeeZoneIds={pendingFeeZoneIds}
+            inputRef={zoneComboboxRef}
             onSelectZone={(zoneId, neighborhoodOverride) => {
               setInlineFeeError(null);
               props.onSelectZone(zoneId, neighborhoodOverride);

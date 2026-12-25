@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Printer, Store, Truck, UserCheck, X } from 'lucide-react';
 import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
-import type { FulfillmentType, Order, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
+import type { CustomerLookupResult } from '@/src/types/customer';
+import type { FulfillmentType, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { formatCents } from '@/src/utils/currency';
 import { normalizePhoneDigits } from '@/src/utils/customerLookup';
@@ -24,6 +25,7 @@ interface OrderCheckoutFormProps {
   submitLabel?: string;
   error: string | null;
   pendingFeeZoneIds?: readonly string[];
+  zoneFocusRef?: RefObject<(() => void) | null>;
   onUpdateField: <K extends keyof OrderDraft>(field: K, value: OrderDraft[K]) => void;
   onUpdateAddress: <K extends keyof OrderAddress>(field: K, value: string) => void;
   onSelectZone: (zoneId: string, neighborhoodOverride?: string) => void;
@@ -31,8 +33,8 @@ interface OrderCheckoutFormProps {
   onSetPaymentMethod: (method: PaymentMethod) => void;
   onTogglePrintOnSave: (checked: boolean) => void;
   onShiftTabToSearch?: () => void;
-  onLookupCustomerByPhone?: (phone: string) => Promise<Order | null>;
-  onApplyCustomerOrder?: (order: Order) => void;
+  onLookupCustomerByPhone?: (phone: string) => Promise<CustomerLookupResult | null>;
+  onApplyCustomerOrder?: (match: CustomerLookupResult) => void;
   onMarkZoneFeePending?: (zoneId: string) => void;
   onClearZoneFeePending?: (zoneId: string) => void;
   onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
@@ -53,7 +55,7 @@ const FULFILLMENT_OPTIONS: { type: FulfillmentType; Icon: typeof Truck }[] = [
 export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
   const { draft, zones, totals, storeSettings, deliveryFirstFieldRef, printOnSave, submitting, submitLabel, error } = props;
   const [cashFocusTrigger, setCashFocusTrigger] = useState(0);
-  const [customerMatch, setCustomerMatch] = useState<Order | null>(null);
+  const [customerMatch, setCustomerMatch] = useState<CustomerLookupResult | null>(null);
   const [autoFilledNotice, setAutoFilledNotice] = useState<string | null>(null);
   const lookupTimerRef = useRef<number | null>(null);
   const lookupSeqRef = useRef(0);
@@ -173,10 +175,17 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
 
         {customerMatch && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E2DC] bg-[#FDF2EE] px-3 py-2 text-xs">
-            <span className="min-w-0 flex-1 text-[#1E1916]">
-              Cliente encontrado: <strong>{customerMatch.customerName || 'Sem nome'}</strong>
-              {customerMatch.address.street && ` · ${customerMatch.address.street}${customerMatch.address.number ? `, ${customerMatch.address.number}` : ''}`}
-            </span>
+            <div className="min-w-0 flex-1 text-[#1E1916]">
+              <p>
+                Cliente encontrado: <strong>{customerMatch.customerName || 'Sem nome'}</strong>
+                {customerMatch.address.street && ` · ${customerMatch.address.street}${customerMatch.address.number ? `, ${customerMatch.address.number}` : ''}`}
+              </p>
+              {customerMatch.deliveryNotes && (
+                <p className="mt-0.5 font-medium text-amber-800">
+                  Obs. fixa: {customerMatch.deliveryNotes}
+                </p>
+              )}
+            </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <button
                 type="button"
@@ -196,6 +205,30 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
             </div>
           </div>
         )}
+
+        {(normalizePhoneDigits(draft.customerPhone).length >= 8 || Boolean(draft.customerDeliveryNotes?.trim())) && (
+          <div>
+            <label
+              htmlFor="customer-fixed-notes"
+              className="mb-1 block text-xs font-semibold text-[#5C534E]"
+            >
+              Observação fixa do cliente (salva para próximos pedidos)
+            </label>
+            <input
+              id="customer-fixed-notes"
+              type="text"
+              maxLength={300}
+              value={draft.customerDeliveryNotes ?? ''}
+              onChange={(e) => props.onUpdateField('customerDeliveryNotes', e.target.value)}
+              placeholder="Ex.: Portão azul, interfone quebrado..."
+              className={`min-h-[40px] w-full rounded-xl border px-3 text-xs text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none ${
+                draft.customerDeliveryNotes?.trim()
+                  ? 'border-amber-300 bg-amber-50/70 font-medium text-amber-950'
+                  : 'border-[#E6E2DC] bg-[#FAF9F6]'
+              }`}
+            />
+          </div>
+        )}
       </div>
 
       {isPickup ? (
@@ -210,6 +243,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
           selectedZoneId={draft.selectedZoneId}
           customFeeText={draft.customFeeText}
           pendingFeeZoneIds={props.pendingFeeZoneIds}
+          zoneFocusRef={props.zoneFocusRef}
           onUpdateAddress={props.onUpdateAddress}
           onSelectZone={props.onSelectZone}
           onUpdateCustomFee={(value) => props.onUpdateField('customFeeText', value)}
@@ -256,8 +290,13 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
 
       {error && <p role="alert" className="rounded-xl bg-[#FDF2EE] px-3 py-2 text-sm font-medium text-[#962610]">{error}</p>}
 
-      <button type="button" disabled={submitting} onClick={props.onSubmit} className="min-h-[48px] w-full rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60">
-        {submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(totals.totalCents)}`}
+      <button type="button" disabled={submitting} onClick={props.onSubmit} className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60">
+        <span>{submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(totals.totalCents)}`}</span>
+        {!submitting && (
+          <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white sm:inline">
+            Ctrl+Enter
+          </kbd>
+        )}
       </button>
     </section>
   );

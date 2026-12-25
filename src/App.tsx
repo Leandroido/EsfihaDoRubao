@@ -17,7 +17,7 @@ import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
 import { ReportsPage } from '@/src/pages/ReportsPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { UnauthorizedPage } from '@/src/pages/UnauthorizedPage';
-import { findLatestOrderByPhone } from '@/src/services/orderService';
+import { lookupCustomerByPhone, upsertCustomerFromOrder } from '@/src/services/customerService';
 import type { Order } from '@/src/types/order';
 
 /** Shell principal autenticado e restrito a contas Google convidadas. */
@@ -76,7 +76,8 @@ function AuthenticatedApp() {
             focusSignal={searchFocusSignal}
             editOrderRequest={editOrderRequest}
             onConsumeEditRequest={() => setEditOrderRequest(null)}
-            onLookupCustomerByPhone={findLatestOrderByPhone}
+            onLookupCustomerByPhone={lookupCustomerByPhone}
+            onUpsertCustomer={upsertCustomerFromOrder}
             onSaveZone={catalog.saveZone}
             onCreateZoneInline={catalog.createZoneInline}
             onOrderCreated={handleOrderCreated}

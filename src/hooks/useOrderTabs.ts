@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { DeliveryZone, Product } from '@/src/types/catalog';
-import type { FulfillmentType, Order, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
+import type { CustomerLookupResult } from '@/src/types/customer';
+import type { FulfillmentType, Order, OrderAddress, OrderDraft, OrderInput, PaymentMethod } from '@/src/types/order';
 import { createOrder, updateOrder } from '@/src/services/orderService';
 import { formatCentsToInput, parseReaisToCents } from '@/src/utils/currency';
 import {
@@ -16,7 +17,11 @@ import { validateOrderInput } from '@/src/utils/validation';
 import { findZoneByNeighborhood } from '@/src/utils/zoneLookup';
 
 /** Gerencia múltiplas abas de rascunho de pedido persistidas em localStorage e envio/edição no Firestore. */
-export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[]) {
+export function useOrderTabs(
+  ownerId: string | undefined,
+  zones: DeliveryZone[],
+  onUpsertCustomer?: (ownerId: string, input: OrderInput, deliveryNotes?: string) => Promise<void>,
+) {
   const [state, setState] = useState(() => loadOrderTabsState(ORDER_TABS_STORAGE_KEY));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,33 +59,41 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
     });
   };
 
-  const openTab = (customerName: string, customerPhone = '', matchedOrder?: Order | null) => {
-    setError(null);
-    let draftOverrides: Partial<OrderDraft> | undefined;
-    if (matchedOrder) {
-      const matchedZone = findZoneByNeighborhood(zones, matchedOrder.address.neighborhood);
-      draftOverrides = {
-        customerName: customerName.trim() || matchedOrder.customerName,
-        customerPhone: customerPhone.trim() || matchedOrder.customerPhone,
-        address: {
-          cep: matchedOrder.address.cep ?? '',
-          city: matchedOrder.address.city ?? '',
-          state: matchedOrder.address.state ?? '',
-          street: matchedOrder.address.street ?? '',
-          number: matchedOrder.address.number ?? '',
-          neighborhood: matchedZone ? matchedZone.neighborhood : (matchedOrder.address.neighborhood ?? ''),
-          complement: matchedOrder.address.complement ?? '',
-        },
-        selectedZoneId: matchedZone
-          ? matchedZone.id
-          : matchedOrder.deliveryFeeCents > 0
-            ? 'custom'
-            : '',
-        customFeeText: !matchedZone && matchedOrder.deliveryFeeCents > 0
-          ? formatCentsToInput(matchedOrder.deliveryFeeCents)
+  const buildCustomerDraftOverrides = (
+    customerName: string,
+    customerPhone: string,
+    matched: CustomerLookupResult,
+  ): Partial<OrderDraft> => {
+    const matchedZone = findZoneByNeighborhood(zones, matched.address.neighborhood);
+    return {
+      customerName: customerName.trim() || matched.customerName,
+      customerPhone: customerPhone.trim() || matched.customerPhone,
+      customerDeliveryNotes: matched.deliveryNotes ?? '',
+      address: {
+        cep: matched.address.cep ?? '',
+        city: matched.address.city ?? '',
+        state: matched.address.state ?? '',
+        street: matched.address.street ?? '',
+        number: matched.address.number ?? '',
+        neighborhood: matchedZone ? matchedZone.neighborhood : (matched.address.neighborhood ?? ''),
+        complement: matched.address.complement ?? '',
+      },
+      selectedZoneId: matchedZone
+        ? matchedZone.id
+        : matched.deliveryFeeCents > 0
+          ? 'custom'
           : '',
-      };
-    }
+      customFeeText: !matchedZone && matched.deliveryFeeCents > 0
+        ? formatCentsToInput(matched.deliveryFeeCents)
+        : '',
+    };
+  };
+
+  const openTab = (customerName: string, customerPhone = '', matchedCustomer?: CustomerLookupResult | null) => {
+    setError(null);
+    const draftOverrides = matchedCustomer
+      ? buildCustomerDraftOverrides(customerName, customerPhone, matchedCustomer)
+      : undefined;
     setState((prev) => appendOrderTab(prev, customerName, customerPhone, draftOverrides));
   };
   const openEditTab = (order: Order) => { setError(null); setState((prev) => appendOrderEditTab(prev, order, zones)); };
@@ -106,28 +119,10 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
         : p.address,
     }));
   };
-  const applyCustomerOrder = (order: Order) => {
-    const matchedZone = findZoneByNeighborhood(zones, order.address.neighborhood);
+  const applyCustomerOrder = (matched: CustomerLookupResult) => {
     patchActive((p) => ({
       ...p,
-      customerName: order.customerName || p.customerName,
-      address: {
-        cep: order.address.cep ?? '',
-        city: order.address.city ?? '',
-        state: order.address.state ?? '',
-        street: order.address.street ?? '',
-        number: order.address.number ?? '',
-        neighborhood: matchedZone ? matchedZone.neighborhood : (order.address.neighborhood ?? ''),
-        complement: order.address.complement ?? '',
-      },
-      selectedZoneId: matchedZone
-        ? matchedZone.id
-        : order.deliveryFeeCents > 0
-          ? 'custom'
-          : '',
-      customFeeText: !matchedZone && order.deliveryFeeCents > 0
-        ? formatCentsToInput(order.deliveryFeeCents)
-        : '',
+      ...buildCustomerDraftOverrides('', p.customerPhone, matched),
     }));
   };
   const setFulfillmentType = (fulfillmentType: FulfillmentType) => patchActive((p) => ({ ...p, fulfillmentType }));
@@ -154,6 +149,9 @@ export function useOrderTabs(ownerId: string | undefined, zones: DeliveryZone[])
       const saved = editingMeta
         ? await updateOrder(editingMeta, payload)
         : await createOrder(ownerId, payload);
+      if (onUpsertCustomer) {
+        void onUpsertCustomer(ownerId, payload, draft.customerDeliveryNotes);
+      }
       setState((prev) => closeOrderTab(prev, targetTabId));
       return saved;
     } catch {

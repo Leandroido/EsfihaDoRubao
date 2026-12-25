@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, UserCheck, UserRound } from 'lucide-react';
 import { useAutoFocus } from '@/src/hooks/useAutoFocus';
-import type { Order } from '@/src/types/order';
+import type { CustomerLookupResult } from '@/src/types/customer';
 import { normalizePhoneDigits } from '@/src/utils/customerLookup';
 
 interface NewOrderTabPromptProps {
   variant: 'inline' | 'modal';
   nextNumber: number;
-  onLookupCustomerByPhone?: (phone: string) => Promise<Order | null>;
-  onConfirm: (customerName: string, customerPhone?: string, matchedOrder?: Order | null) => void;
+  onLookupCustomerByPhone?: (phone: string) => Promise<CustomerLookupResult | null>;
+  onConfirm: (customerName: string, customerPhone?: string, matchedCustomer?: CustomerLookupResult | null) => void;
   onCancel?: () => void;
 }
 
@@ -22,7 +22,7 @@ export function NewOrderTabPrompt({
 }: NewOrderTabPromptProps) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
-  const [customerMatch, setCustomerMatch] = useState<Order | null>(null);
+  const [customerMatch, setCustomerMatch] = useState<CustomerLookupResult | null>(null);
   const nameInputRef = useAutoFocus<HTMLInputElement>(true);
   const lookupTimerRef = useRef<number | null>(null);
   const lookupSeqRef = useRef(0);
@@ -125,13 +125,20 @@ export function NewOrderTabPrompt({
         </div>
 
         {customerMatch && (
-          <p role="status" className="flex items-start gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+          <div role="status" className="flex items-start gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
             <UserCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              Cliente encontrado: <strong>{customerMatch.customerName || 'Sem nome'}</strong>
-              {customerMatch.address.street && ` · ${customerMatch.address.street}${customerMatch.address.number ? `, ${customerMatch.address.number}` : ''}`}
-            </span>
-          </p>
+            <div className="min-w-0">
+              <p>
+                Cliente encontrado: <strong>{customerMatch.customerName || 'Sem nome'}</strong>
+                {customerMatch.address.street && ` · ${customerMatch.address.street}${customerMatch.address.number ? `, ${customerMatch.address.number}` : ''}`}
+              </p>
+              {customerMatch.deliveryNotes && (
+                <p className="mt-0.5 text-amber-800">
+                  Obs. fixa: <strong>{customerMatch.deliveryNotes}</strong>
+                </p>
+              )}
+            </div>
+          </div>
         )}
       </div>
 

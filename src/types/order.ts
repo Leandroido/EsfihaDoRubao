@@ -94,6 +94,7 @@ export interface OrderDraft {
   changeForText: string;
   discountText: string;
   notes: string;
+  customerDeliveryNotes?: string;
 }
 
 /** Metadados do pedido existente aberto em uma aba para edição. */

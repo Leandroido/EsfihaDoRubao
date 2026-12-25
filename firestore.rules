@@ -36,6 +36,11 @@ service cloud.firestore {
         code.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidPhoneKey(phoneKey) {
+      return phoneKey is string && phoneKey.size() >= 8 && phoneKey.size() <= 15 &&
+        phoneKey.matches('^[0-9]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -286,6 +291,18 @@ service cloud.firestore {
         (oldStatus == 'saiu_para_entrega' && newStatus in ['concluido', 'cancelado']);
     }
 
+    function isValidCustomer(data, phoneKey) {
+      return data.phoneKey is string && data.phoneKey == phoneKey && isValidPhoneKey(data.phoneKey) &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 30 &&
+        data.name is string && data.name.size() <= 80 &&
+        isValidAddress(data.address, true) &&
+        data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
+        data.deliveryNotes is string && data.deliveryNotes.size() <= 300 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /invitedUsers/{inviteEmail} {
       allow get: if isValidEmailKey(inviteEmail) && (isAdmin() || (isGoogleVerified() && inviteEmail == userEmail()));
       allow list: if isAdmin();
@@ -527,6 +544,34 @@ service cloud.firestore {
             ]))
         );
       allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /customers/{phoneKey} {
+      allow get: if isValidPhoneKey(phoneKey) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidPhoneKey(phoneKey) &&
+        isValidCustomer(incoming(), phoneKey) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll([
+          'phoneKey', 'phone', 'name', 'address', 'deliveryFeeCents',
+          'deliveryNotes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'phoneKey', 'phone', 'name', 'address', 'deliveryFeeCents',
+          'deliveryNotes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAuthorized() && isValidPhoneKey(phoneKey) &&
+        isValidCustomer(incoming(), phoneKey) &&
+        incoming().phoneKey == existing().phoneKey &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'phone', 'name', 'address', 'deliveryFeeCents', 'deliveryNotes', 'updatedAt'
+        ]);
+      allow delete: if isValidPhoneKey(phoneKey) && isAdmin();
     }
   }
 }

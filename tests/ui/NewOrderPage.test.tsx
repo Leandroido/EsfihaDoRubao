@@ -206,15 +206,9 @@ describe('NewOrderPage', () => {
     expect(screen.getByText(/Abrir novo pedido/i)).toBeInTheDocument();
   });
 
-  it('autocompleta nome, endereço e taxa ao digitar telefone em aba vazia', async () => {
+  it('autocompleta nome, endereço, observação fixa e taxa ao digitar telefone em aba vazia', async () => {
     const user = userEvent.setup();
     const lookupMock = vi.fn(async () => ({
-      id: 'ord-prev',
-      orderNumber: '1850-00',
-      operationDate: '2026-12-20',
-      status: 'em_preparo' as const,
-      fulfillmentType: 'delivery' as const,
-      items: [],
       customerName: 'Mariana Souza',
       customerPhone: '(12) 99123-4567',
       address: {
@@ -226,16 +220,9 @@ describe('NewOrderPage', () => {
         neighborhood: 'Centro',
         complement: 'Apto 3',
       },
-      subtotalCents: 2000,
       deliveryFeeCents: 600,
-      totalCents: 2600,
-      paymentMethod: 'pix' as const,
-      changeForCents: null,
-      changeDueCents: 0,
-      notes: '',
-      ownerId: 'u1',
-      createdAt: '2026-12-20T20:00:00.000Z',
-      updatedAt: '2026-12-20T20:00:00.000Z',
+      deliveryNotes: 'Portão azul',
+      source: 'customer' as const,
     }));
 
     render(
@@ -257,17 +244,12 @@ describe('NewOrderPage', () => {
     expect(screen.getByLabelText('Rua ou Avenida')).toHaveValue('Rua das Acácias');
     expect(screen.getByLabelText('Número')).toHaveValue('42');
     expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue('Centro — R$\u00A06,00');
+    expect(screen.getByLabelText(/Observação fixa do cliente/i)).toHaveValue('Portão azul');
   });
 
-  it('mostra campo telefone na abertura do pedido e já abre a aba preenchida ao encontrar cliente', async () => {
+  it('mostra campo telefone na abertura do pedido e já abre a aba preenchida com observação fixa ao encontrar cliente', async () => {
     const user = userEvent.setup();
     const lookupMock = vi.fn(async () => ({
-      id: 'ord-open-prev',
-      orderNumber: '1880-00',
-      operationDate: '2026-12-21',
-      status: 'em_preparo' as const,
-      fulfillmentType: 'delivery' as const,
-      items: [],
       customerName: 'Ricardo Lima',
       customerPhone: '(12) 98888-7777',
       address: {
@@ -279,17 +261,11 @@ describe('NewOrderPage', () => {
         neighborhood: 'Centro',
         complement: '',
       },
-      subtotalCents: 1500,
       deliveryFeeCents: 600,
-      totalCents: 2100,
-      paymentMethod: 'pix' as const,
-      changeForCents: null,
-      changeDueCents: 0,
-      notes: '',
-      ownerId: 'u1',
-      createdAt: '2026-12-21T20:00:00.000Z',
-      updatedAt: '2026-12-21T20:00:00.000Z',
+      deliveryNotes: 'Interfone quebrado',
+      source: 'customer' as const,
     }));
+    const upsertMock = vi.fn(async () => undefined);
 
     render(
       <NewOrderPage
@@ -298,6 +274,7 @@ describe('NewOrderPage', () => {
         zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
         storeSettings={null}
         onLookupCustomerByPhone={lookupMock}
+        onUpsertCustomer={upsertMock}
         onOrderCreated={vi.fn()}
       />,
     );
@@ -306,6 +283,7 @@ describe('NewOrderPage', () => {
     await user.type(phoneInput, '(12) 98888-7777');
 
     expect(await screen.findByText(/Cliente encontrado:/i)).toBeInTheDocument();
+    expect(screen.getByText(/Interfone quebrado/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Nome do cliente \(opcional\)/i)).toHaveValue('Ricardo Lima');
 
     await user.click(screen.getByRole('button', { name: /Abrir pedido/i }));
@@ -314,5 +292,54 @@ describe('NewOrderPage', () => {
     expect(screen.getByLabelText('Telefone')).toHaveValue('(12) 98888-7777');
     expect(screen.getByLabelText('Rua ou Avenida')).toHaveValue('Av. Brasil');
     expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue('Centro — R$\u00A06,00');
+    expect(screen.getByLabelText(/Observação fixa do cliente/i)).toHaveValue('Interfone quebrado');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(upsertMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({ customerPhone: '(12) 98888-7777', customerName: 'Ricardo Lima' }),
+      'Interfone quebrado',
+    );
+  });
+
+  it('pergunta antes de finalizar delivery com taxa zero, foca bairro/taxa ao clicar em Não e aceita Ctrl+Enter', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 0, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
+        storeSettings={null}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, 'Teste Taxa Zero');
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.type(screen.getByLabelText('Rua ou Avenida'), 'Rua A');
+    await user.type(screen.getByLabelText('Número'), '10');
+    const zoneCombobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    await user.click(zoneCombobox);
+    await user.click(screen.getByRole('button', { name: /^Centro/i }));
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(screen.getByRole('dialog', { name: /Finalizar com taxa R\$ 0,00\?/i })).toBeInTheDocument();
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Não' }));
+    expect(screen.queryByRole('dialog', { name: /Finalizar com taxa R\$ 0,00\?/i })).not.toBeInTheDocument();
+    await new Promise((resolve) => window.setTimeout(resolve, 20));
+    expect(zoneCombobox).toHaveFocus();
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await user.click(screen.getByRole('button', { name: 'Sim, finalizar' }));
+    expect(createOrderMock).toHaveBeenCalledTimes(1);
   });
 });
