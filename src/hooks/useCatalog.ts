@@ -61,6 +61,18 @@ export function useCatalog(ownerId: string | undefined) {
     } catch { return 'Erro ao salvar taxa de entrega. Tente novamente.'; }
   };
 
+  const createZoneInline = async (input: DeliveryZoneInput): Promise<{ id?: string; error?: string }> => {
+    if (!ownerId) return { error: 'Usuário não autenticado.' };
+    const err = validateDeliveryZoneInput(input);
+    if (err) return { error: err };
+    try {
+      const id = await createDeliveryZone(ownerId, input);
+      return { id };
+    } catch {
+      return { error: 'Erro ao cadastrar bairro.' };
+    }
+  };
+
   const setZoneActive = async (id: string, active: boolean) => {
     try { await toggleDeliveryZoneActive(id, active); } catch { setError('Erro ao atualizar taxa.'); }
   };
@@ -91,7 +103,7 @@ export function useCatalog(ownerId: string | undefined) {
 
   return {
     products, zones, ingredients, loading, error,
-    saveProduct, generateMissingProductCodes, setProductActive, setProductUnavailable, saveZone, setZoneActive,
+    saveProduct, generateMissingProductCodes, setProductActive, setProductUnavailable, saveZone, createZoneInline, setZoneActive,
     saveIngredient, createIngredientInline, setIngredientActive,
   };
 }

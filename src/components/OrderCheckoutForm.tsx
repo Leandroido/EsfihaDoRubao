@@ -1,9 +1,10 @@
-import { useState, type RefObject } from 'react';
-import { Printer, Store, Truck } from 'lucide-react';
-import type { DeliveryZone } from '@/src/types/catalog';
-import type { FulfillmentType, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { Printer, Store, Truck, UserCheck, X } from 'lucide-react';
+import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
+import type { FulfillmentType, Order, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { formatCents } from '@/src/utils/currency';
+import { normalizePhoneDigits } from '@/src/utils/customerLookup';
 import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 import type { OrderTotals } from '@/src/utils/orderMath';
 import { buildDraftWhatsappSummaryInput } from '@/src/utils/whatsappSummary';
@@ -22,13 +23,20 @@ interface OrderCheckoutFormProps {
   submitting: boolean;
   submitLabel?: string;
   error: string | null;
+  pendingFeeZoneIds?: readonly string[];
   onUpdateField: <K extends keyof OrderDraft>(field: K, value: OrderDraft[K]) => void;
   onUpdateAddress: <K extends keyof OrderAddress>(field: K, value: string) => void;
-  onSelectZone: (zoneId: string) => void;
+  onSelectZone: (zoneId: string, neighborhoodOverride?: string) => void;
   onSetFulfillmentType: (type: FulfillmentType) => void;
   onSetPaymentMethod: (method: PaymentMethod) => void;
   onTogglePrintOnSave: (checked: boolean) => void;
   onShiftTabToSearch?: () => void;
+  onLookupCustomerByPhone?: (phone: string) => Promise<Order | null>;
+  onApplyCustomerOrder?: (order: Order) => void;
+  onMarkZoneFeePending?: (zoneId: string) => void;
+  onClearZoneFeePending?: (zoneId: string) => void;
+  onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
+  onCreateZoneInline?: (input: DeliveryZoneInput) => Promise<{ id?: string; error?: string }>;
   onSubmit: () => void;
 }
 
@@ -45,7 +53,67 @@ const FULFILLMENT_OPTIONS: { type: FulfillmentType; Icon: typeof Truck }[] = [
 export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
   const { draft, zones, totals, storeSettings, deliveryFirstFieldRef, printOnSave, submitting, submitLabel, error } = props;
   const [cashFocusTrigger, setCashFocusTrigger] = useState(0);
+  const [customerMatch, setCustomerMatch] = useState<Order | null>(null);
+  const [autoFilledNotice, setAutoFilledNotice] = useState<string | null>(null);
+  const lookupTimerRef = useRef<number | null>(null);
+  const lookupSeqRef = useRef(0);
+  const lastAppliedPhoneRef = useRef<string | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+
   const isPickup = draft.fulfillmentType === 'retirada';
+
+  useEffect(() => () => {
+    if (lookupTimerRef.current !== null) window.clearTimeout(lookupTimerRef.current);
+  }, []);
+
+  const handlePhoneChange = (value: string) => {
+    props.onUpdateField('customerPhone', value);
+    setAutoFilledNotice(null);
+    if (lookupTimerRef.current !== null) {
+      window.clearTimeout(lookupTimerRef.current);
+      lookupTimerRef.current = null;
+    }
+
+    const digits = normalizePhoneDigits(value);
+    if (!props.onLookupCustomerByPhone || !props.onApplyCustomerOrder || digits.length < 8) {
+      setCustomerMatch(null);
+      if (digits.length < 8) lastAppliedPhoneRef.current = null;
+      return;
+    }
+
+    const seq = ++lookupSeqRef.current;
+    lookupTimerRef.current = window.setTimeout(async () => {
+      try {
+        const match = await props.onLookupCustomerByPhone!(value);
+        if (seq !== lookupSeqRef.current) return;
+        if (!match) {
+          setCustomerMatch(null);
+          return;
+        }
+        const current = draftRef.current;
+        const canAutoFill = !current.customerName.trim() && !current.address.street.trim();
+        if (canAutoFill && lastAppliedPhoneRef.current !== digits) {
+          lastAppliedPhoneRef.current = digits;
+          props.onApplyCustomerOrder!(match);
+          setCustomerMatch(null);
+          setAutoFilledNotice(`Dados preenchidos do último pedido de ${match.customerName || 'cliente'}.`);
+        } else if (lastAppliedPhoneRef.current !== digits) {
+          setCustomerMatch(match);
+        }
+      } catch {
+        if (seq === lookupSeqRef.current) setCustomerMatch(null);
+      }
+    }, 350);
+  };
+
+  const handleAcceptCustomerMatch = () => {
+    if (!customerMatch || !props.onApplyCustomerOrder) return;
+    lastAppliedPhoneRef.current = normalizePhoneDigits(draft.customerPhone);
+    props.onApplyCustomerOrder(customerMatch);
+    setAutoFilledNotice(`Dados preenchidos do último pedido de ${customerMatch.customerName || 'cliente'}.`);
+    setCustomerMatch(null);
+  };
 
   const handleSelectPayment = (method: PaymentMethod) => {
     props.onSetPaymentMethod(method);
@@ -68,23 +136,66 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
         })}
       </div>
 
-      <div className="grid gap-2.5 sm:grid-cols-2">
-        <input
-          ref={deliveryFirstFieldRef}
-          type="text"
-          maxLength={80}
-          value={draft.customerName}
-          onChange={(e) => props.onUpdateField('customerName', e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Tab' && e.shiftKey && props.onShiftTabToSearch) {
-              e.preventDefault();
-              props.onShiftTabToSearch();
-            }
-          }}
-          placeholder="Nome do cliente (opcional)"
-          className={INPUT_CLASS}
-        />
-        <input type="tel" maxLength={30} value={draft.customerPhone} onChange={(e) => props.onUpdateField('customerPhone', e.target.value)} placeholder="Telefone (opcional)" className={INPUT_CLASS} />
+      <div className="space-y-2">
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          <input
+            ref={deliveryFirstFieldRef}
+            type="text"
+            maxLength={80}
+            value={draft.customerName}
+            onChange={(e) => props.onUpdateField('customerName', e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Tab' && e.shiftKey && props.onShiftTabToSearch) {
+                e.preventDefault();
+                props.onShiftTabToSearch();
+              }
+            }}
+            placeholder="Nome do cliente (opcional)"
+            className={INPUT_CLASS}
+          />
+          <input
+            type="tel"
+            maxLength={30}
+            value={draft.customerPhone}
+            onChange={(e) => handlePhoneChange(e.target.value)}
+            placeholder="Telefone (opcional)"
+            aria-label="Telefone"
+            className={INPUT_CLASS}
+          />
+        </div>
+
+        {autoFilledNotice && (
+          <p role="status" className="flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+            <UserCheck className="h-3.5 w-3.5 shrink-0" />
+            <span>{autoFilledNotice}</span>
+          </p>
+        )}
+
+        {customerMatch && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E6E2DC] bg-[#FDF2EE] px-3 py-2 text-xs">
+            <span className="min-w-0 flex-1 text-[#1E1916]">
+              Cliente encontrado: <strong>{customerMatch.customerName || 'Sem nome'}</strong>
+              {customerMatch.address.street && ` · ${customerMatch.address.street}${customerMatch.address.number ? `, ${customerMatch.address.number}` : ''}`}
+            </span>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleAcceptCustomerMatch}
+                className="min-h-[32px] rounded-lg bg-[#B73116] px-2.5 text-xs font-semibold text-white hover:bg-[#962610]"
+              >
+                Preencher
+              </button>
+              <button
+                type="button"
+                aria-label="Dispensar sugestão de cliente"
+                onClick={() => setCustomerMatch(null)}
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#5C534E] hover:bg-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {isPickup ? (
@@ -98,9 +209,14 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
           zones={zones}
           selectedZoneId={draft.selectedZoneId}
           customFeeText={draft.customFeeText}
+          pendingFeeZoneIds={props.pendingFeeZoneIds}
           onUpdateAddress={props.onUpdateAddress}
           onSelectZone={props.onSelectZone}
           onUpdateCustomFee={(value) => props.onUpdateField('customFeeText', value)}
+          onMarkZoneFeePending={props.onMarkZoneFeePending}
+          onClearZoneFeePending={props.onClearZoneFeePending}
+          onSaveZone={props.onSaveZone}
+          onCreateZoneInline={props.onCreateZoneInline}
         />
       )}
 

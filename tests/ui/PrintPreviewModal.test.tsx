@@ -41,4 +41,45 @@ describe('PrintPreviewModal', () => {
     await user.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+  it('permite ajustar a margem esquerda, a área útil e o tamanho da fonte da comanda na prévia', async () => {
+    const user = userEvent.setup();
+    const onChangeLeftMargin = vi.fn();
+    const onChangeContentWidth = vi.fn();
+    const onChangeFontSize = vi.fn();
+
+    render(
+      <PrintPreviewModal
+        order={ORDER}
+        open
+        width="58mm"
+        leftMarginMm={2}
+        contentWidthMm={44}
+        contentWidthBounds={{ min: 38, max: 52 }}
+        fontSizePx={10}
+        fontSizeBounds={{ min: 8, max: 16 }}
+        onChangeWidth={vi.fn()}
+        onChangeLeftMargin={onChangeLeftMargin}
+        onChangeContentWidth={onChangeContentWidth}
+        onChangeFontSize={onChangeFontSize}
+        onPrint={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('2mm')).toBeInTheDocument();
+    expect(screen.getByText('44mm')).toBeInTheDocument();
+    expect(screen.getByText('10px')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Aumentar margem esquerda/i }));
+    expect(onChangeLeftMargin).toHaveBeenCalledWith(3);
+    await user.click(screen.getByRole('button', { name: /Diminuir margem esquerda/i }));
+    expect(onChangeLeftMargin).toHaveBeenCalledWith(1);
+    await user.click(screen.getByRole('button', { name: /Diminuir área útil/i }));
+    expect(onChangeContentWidth).toHaveBeenCalledWith(43);
+    await user.click(screen.getByRole('button', { name: /Aumentar área útil/i }));
+    expect(onChangeContentWidth).toHaveBeenCalledWith(45);
+    await user.click(screen.getByRole('button', { name: /Aumentar tamanho da fonte/i }));
+    expect(onChangeFontSize).toHaveBeenCalledWith(11);
+    await user.click(screen.getByRole('button', { name: /Diminuir tamanho da fonte/i }));
+    expect(onChangeFontSize).toHaveBeenCalledWith(9);
+  });
 });

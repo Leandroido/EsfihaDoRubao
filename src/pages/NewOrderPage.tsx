@@ -6,9 +6,10 @@ import { NewOrderTabPrompt } from '@/src/components/NewOrderTabPrompt';
 import { OrderCheckoutForm } from '@/src/components/OrderCheckoutForm';
 import { OrderTabsBar } from '@/src/components/OrderTabsBar';
 import { useOrderTabs } from '@/src/hooks/useOrderTabs';
-import type { DeliveryZone, Product } from '@/src/types/catalog';
+import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
 import type { Order, OrderDraftTab, OrderItem } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
+import { loadPendingFeeZoneIds, savePendingFeeZoneIds } from '@/src/utils/zoneLookup';
 
 interface NewOrderPageProps {
   ownerId: string;
@@ -17,6 +18,10 @@ interface NewOrderPageProps {
   storeSettings: StoreSettings | null;
   focusSignal?: number;
   editOrderRequest?: { order: Order; seq: number } | null;
+  onConsumeEditRequest?: () => void;
+  onLookupCustomerByPhone?: (phone: string) => Promise<Order | null>;
+  onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
+  onCreateZoneInline?: (input: DeliveryZoneInput) => Promise<{ id?: string; error?: string }>;
   onOrderCreated: (order: Order, shouldPrint: boolean) => void;
 }
 
@@ -28,6 +33,10 @@ export function NewOrderPage({
   storeSettings,
   focusSignal = 0,
   editOrderRequest = null,
+  onConsumeEditRequest,
+  onLookupCustomerByPhone,
+  onSaveZone,
+  onCreateZoneInline,
   onOrderCreated,
 }: NewOrderPageProps) {
   const [printOnSave, setPrintOnSave] = useState(true);
@@ -36,6 +45,7 @@ export function NewOrderPage({
   const [pendingCloseTab, setPendingCloseTab] = useState<OrderDraftTab | null>(null);
   const [focusQty, setFocusQty] = useState<{ productId: string; seq: number } | null>(null);
   const [clearSearchSignal, setClearSearchSignal] = useState(0);
+  const [pendingFeeZoneIds, setPendingFeeZoneIds] = useState<string[]>(() => loadPendingFeeZoneIds());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const deliveryFirstFieldRef = useRef<HTMLInputElement>(null);
   const lastEditSeqRef = useRef<number>(0);
@@ -43,11 +53,30 @@ export function NewOrderPage({
   const hasActiveTab = orderTabs.activeTab !== null;
   const editingOrder = orderTabs.activeTab?.editingOrder;
 
+  const markZoneFeePending = (zoneId: string) => {
+    setPendingFeeZoneIds((prev) => {
+      if (prev.includes(zoneId)) return prev;
+      const next = [...prev, zoneId];
+      savePendingFeeZoneIds(next);
+      return next;
+    });
+  };
+
+  const clearZoneFeePending = (zoneId: string) => {
+    setPendingFeeZoneIds((prev) => {
+      if (!prev.includes(zoneId)) return prev;
+      const next = prev.filter((id) => id !== zoneId);
+      savePendingFeeZoneIds(next);
+      return next;
+    });
+  };
+
   useEffect(() => {
     if (!editOrderRequest || editOrderRequest.seq === lastEditSeqRef.current) return;
     lastEditSeqRef.current = editOrderRequest.seq;
     setSuccessMsg(null);
     orderTabs.openEditTab(editOrderRequest.order);
+    onConsumeEditRequest?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editOrderRequest]);
 
@@ -63,7 +92,11 @@ export function NewOrderPage({
     return () => { window.cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, [focusSignal, hasActiveTab, orderTabs.activeTabId, newTabModalOpen, pendingCloseTab]);
 
-  const handleOpenTab = (customerName: string) => { setSuccessMsg(null); setNewTabModalOpen(false); orderTabs.openTab(customerName); };
+  const handleOpenTab = (customerName: string, customerPhone = '', matchedOrder?: Order | null) => {
+    setSuccessMsg(null);
+    setNewTabModalOpen(false);
+    orderTabs.openTab(customerName, customerPhone, matchedOrder);
+  };
   const handleRequestCloseTab = (tab: OrderDraftTab) => (tab.draft.items.length > 0 ? setPendingCloseTab(tab) : orderTabs.closeTab(tab.id));
   const handleConfirmCloseTab = (tabId: string) => { orderTabs.closeTab(tabId); setPendingCloseTab(null); };
   const handleAddAndFocusQty = (product: Product) => {
@@ -112,7 +145,12 @@ export function NewOrderPage({
         />
       )}
       {!hasActiveTab ? (
-        <NewOrderTabPrompt variant="inline" nextNumber={orderTabs.nextSequence} onConfirm={handleOpenTab} />
+        <NewOrderTabPrompt
+          variant="inline"
+          nextNumber={orderTabs.nextSequence}
+          onLookupCustomerByPhone={onLookupCustomerByPhone}
+          onConfirm={handleOpenTab}
+        />
       ) : (
         <div className="grid w-full min-w-0 items-start gap-4 lg:grid-cols-12 lg:gap-5">
           <div className="min-w-0 lg:col-span-7">
@@ -136,15 +174,31 @@ export function NewOrderPage({
               submitting={orderTabs.submitting}
               submitLabel={editingOrder ? 'Salvar alterações' : undefined}
               error={orderTabs.error}
+              pendingFeeZoneIds={pendingFeeZoneIds}
               onUpdateField={orderTabs.updateField} onUpdateAddress={orderTabs.updateAddress}
               onSelectZone={orderTabs.selectZone} onSetFulfillmentType={orderTabs.setFulfillmentType}
               onSetPaymentMethod={orderTabs.setPaymentMethod} onTogglePrintOnSave={setPrintOnSave}
-              onShiftTabToSearch={focusSearch} onSubmit={() => void handleSubmit()}
+              onShiftTabToSearch={focusSearch}
+              onLookupCustomerByPhone={onLookupCustomerByPhone}
+              onApplyCustomerOrder={orderTabs.applyCustomerOrder}
+              onMarkZoneFeePending={markZoneFeePending}
+              onClearZoneFeePending={clearZoneFeePending}
+              onSaveZone={onSaveZone}
+              onCreateZoneInline={onCreateZoneInline}
+              onSubmit={() => void handleSubmit()}
             />
           </div>
         </div>
       )}
-      {newTabModalOpen && <NewOrderTabPrompt variant="modal" nextNumber={orderTabs.nextSequence} onConfirm={handleOpenTab} onCancel={() => setNewTabModalOpen(false)} />}
+      {newTabModalOpen && (
+        <NewOrderTabPrompt
+          variant="modal"
+          nextNumber={orderTabs.nextSequence}
+          onLookupCustomerByPhone={onLookupCustomerByPhone}
+          onConfirm={handleOpenTab}
+          onCancel={() => setNewTabModalOpen(false)}
+        />
+      )}
       {pendingCloseTab && <CloseOrderTabModal tab={pendingCloseTab} onCancel={() => setPendingCloseTab(null)} onConfirm={handleConfirmCloseTab} />}
     </div>
   );

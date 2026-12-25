@@ -3,8 +3,10 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDocs,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -13,11 +15,18 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { EditingOrderMeta, Order, OrderInput, OrderStatus } from '@/src/types/order';
+import { findLatestCustomerOrderByPhone, normalizePhoneDigits } from '@/src/utils/customerLookup';
 import { buildOrderPayload, mapFirestoreDocToOrder } from '@/src/utils/orderMapper';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
 
 const COLLECTION_NAME = 'orders';
+const PHONE_CACHE_TTL_MS = 60_000;
+let cachedRecentOrders: { items: Order[]; fetchedAt: number } | null = null;
+
+function invalidateRecentOrdersCache(): void {
+  cachedRecentOrders = null;
+}
 
 function isClientOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
@@ -78,6 +87,7 @@ export async function createOrder(ownerId: string, input: OrderInput): Promise<O
 
   try {
     const ref = await addDoc(collection(db, COLLECTION_NAME), data);
+    invalidateRecentOrdersCache();
     return { ...payload, id: ref.id, createdAt: now.toISOString(), updatedAt: now.toISOString() };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, COLLECTION_NAME);
@@ -130,6 +140,7 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
 
   try {
     await promise;
+    invalidateRecentOrdersCache();
     return updatedOrder;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${meta.id}`);
@@ -160,7 +171,29 @@ export async function updateOrderStatus(orderId: string, status: OrderStatus): P
 export async function deleteOrder(orderId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, COLLECTION_NAME, orderId));
+    invalidateRecentOrdersCache();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_NAME}/${orderId}`);
+  }
+}
+
+/** Busca o pedido mais recente correspondente ao telefone informado para autocompletar dados do cliente. */
+export async function findLatestOrderByPhone(rawPhone: string): Promise<Order | null> {
+  if (normalizePhoneDigits(rawPhone).length < 8) return null;
+  try {
+    const now = Date.now();
+    if (!cachedRecentOrders || now - cachedRecentOrders.fetchedAt > PHONE_CACHE_TTL_MS) {
+      const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'), limit(250));
+      const snap = await getDocs(q);
+      const items = snap.docs.map((d) => {
+        const data = d.data();
+        const opDate = String(data.operationDate ?? '');
+        return mapFirestoreDocToOrder(d.id, data, opDate, timestampToIso);
+      });
+      cachedRecentOrders = { items, fetchedAt: now };
+    }
+    return findLatestCustomerOrderByPhone(cachedRecentOrders.items, rawPhone);
+  } catch {
+    return null;
   }
 }

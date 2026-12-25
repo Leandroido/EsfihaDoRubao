@@ -72,5 +72,10 @@ describe('ReceiptPrintView', () => {
     expect(screen.queryByText('ENTREGA')).not.toBeInTheDocument();
     expect(screen.queryByText('Taxa de entrega')).not.toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /QR Code/i })).not.toBeInTheDocument();
+    const article = screen.getByRole('article', { name: /Comanda térmica do pedido/i });
+    expect(article).toHaveClass('receipt-paper-58');
+    expect(article.style.getPropertyValue('--receipt-width')).toBe('44mm');
+    expect(article.style.getPropertyValue('--receipt-left-margin')).toBe('2mm');
+    expect(article.style.getPropertyValue('--receipt-font-size')).toBe('10px');
   });
 });

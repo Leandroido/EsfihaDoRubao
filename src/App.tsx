@@ -17,6 +17,7 @@ import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
 import { ReportsPage } from '@/src/pages/ReportsPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { UnauthorizedPage } from '@/src/pages/UnauthorizedPage';
+import { findLatestOrderByPhone } from '@/src/services/orderService';
 import type { Order } from '@/src/types/order';
 
 /** Shell principal autenticado e restrito a contas Google convidadas. */
@@ -61,7 +62,7 @@ function AuthenticatedApp() {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF9F6] text-[#1E1916]">
+    <div className="app-print-shell min-h-screen w-full max-w-full overflow-x-clip bg-[#FAF9F6] text-[#1E1916]">
       <OfflineBanner />
       <AppHeader activeTab={activeTab} isAdmin={isAdmin} onChangeTab={handleChangeTab} onLogout={() => void logout()} />
 
@@ -74,6 +75,10 @@ function AuthenticatedApp() {
             storeSettings={storeConfig.settings}
             focusSignal={searchFocusSignal}
             editOrderRequest={editOrderRequest}
+            onConsumeEditRequest={() => setEditOrderRequest(null)}
+            onLookupCustomerByPhone={findLatestOrderByPhone}
+            onSaveZone={catalog.saveZone}
+            onCreateZoneInline={catalog.createZoneInline}
             onOrderCreated={handleOrderCreated}
           />
         )}
@@ -133,11 +138,25 @@ function AuthenticatedApp() {
         order={printer.orderToPrint}
         open={printer.previewOpen}
         width={printer.receiptWidth}
+        leftMarginMm={printer.receiptLeftMarginMm}
+        contentWidthMm={printer.receiptContentWidthMm}
+        contentWidthBounds={printer.receiptContentWidthBounds}
+        fontSizePx={printer.receiptFontSizePx}
+        fontSizeBounds={printer.receiptFontSizeBounds}
         onChangeWidth={printer.setReceiptWidth}
+        onChangeLeftMargin={printer.setReceiptLeftMarginMm}
+        onChangeContentWidth={printer.setReceiptContentWidthMm}
+        onChangeFontSize={printer.setReceiptFontSizePx}
         onPrint={() => { if (printer.orderToPrint) printer.triggerBrowserPrint(printer.orderToPrint); }}
         onClose={handleClosePrintPreview}
       />
-      <ReceiptPrintView order={printer.orderToPrint} width={printer.receiptWidth} />
+      <ReceiptPrintView
+        order={printer.orderToPrint}
+        width={printer.receiptWidth}
+        leftMarginMm={printer.receiptLeftMarginMm}
+        contentWidthMm={printer.receiptContentWidthMm}
+        fontSizePx={printer.receiptFontSizePx}
+      />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Order, ReceiptWidth } from '@/src/types/order';
 import { buildGoogleMapsDirectionUrl } from '@/src/utils/addressUtils';
@@ -9,19 +10,33 @@ import { calculateItemSubtotalCents } from '@/src/utils/orderMath';
 interface ReceiptPrintViewProps {
   order: Order | null;
   width: ReceiptWidth;
+  leftMarginMm?: number;
+  contentWidthMm?: number;
+  fontSizePx?: number;
   preview?: boolean;
 }
 
 /**
  * Comanda limpa otimizada para bobina térmica (58mm/80mm) com QR Code offline do Google Maps.
  */
-export function ReceiptPrintView({ order, width, preview = false }: ReceiptPrintViewProps) {
+export function ReceiptPrintView({ order, width, leftMarginMm = 2, contentWidthMm, fontSizePx, preview = false }: ReceiptPrintViewProps) {
   if (!order) return null;
 
-  const widthClass = width === '58mm' ? 'receipt-paper-58 w-[58mm] text-[10px]' : 'receipt-paper-80 w-[80mm] text-[11px]';
+  const is58 = width === '58mm';
+  const effectiveWidthMm = contentWidthMm ?? (is58 ? 44 : 72);
+  const effectiveFontSizePx = fontSizePx ?? (is58 ? 10 : 11);
+  const widthClass = is58
+    ? 'receipt-paper-58 max-w-full box-border'
+    : 'receipt-paper-80 max-w-full box-border';
+  const previewPadding = is58 ? 'p-1.5' : 'p-2.5';
   const containerClass = preview
-    ? `${widthClass} mx-auto border border-dashed border-neutral-400 bg-white p-3 font-mono leading-snug text-black shadow-sm`
-    : `print-only hidden ${widthClass} bg-white font-mono leading-snug text-black`;
+    ? `${widthClass} mx-auto border border-dashed border-neutral-400 bg-white ${previewPadding} font-mono leading-snug text-black shadow-sm break-words [overflow-wrap:anywhere]`
+    : `print-only hidden ${widthClass} bg-white font-mono leading-snug text-black break-words [overflow-wrap:anywhere]`;
+  const receiptStyle = {
+    '--receipt-left-margin': `${leftMarginMm}mm`,
+    '--receipt-width': `${effectiveWidthMm}mm`,
+    '--receipt-font-size': `${effectiveFontSizePx}px`,
+  } as CSSProperties;
 
   const isPickup = order.fulfillmentType === 'retirada';
   const hasAddress = !isPickup && Boolean(order.address.street.trim() || order.address.neighborhood.trim());
@@ -31,10 +46,10 @@ export function ReceiptPrintView({ order, width, preview = false }: ReceiptPrint
     : '';
 
   return (
-    <article className={containerClass} aria-label="Comanda térmica do pedido">
+    <article className={containerClass} style={receiptStyle} aria-label="Comanda térmica do pedido">
       <div className="border-b border-dashed border-black pb-2 text-center">
-        <h2 className="text-sm font-bold tracking-tight">ESFIHA DO RUBÃO</h2>
-        <p className="text-[9px] tracking-wider">DESDE 1982</p>
+        <h2 className="text-[1.25em] font-bold tracking-tight">ESFIHA DO RUBÃO</h2>
+        <p className="text-[0.85em] tracking-wider">DESDE 1982</p>
         <p className="mt-0.5 font-semibold">Pedido #{order.orderNumber}</p>
         <p>{formatDateBr(order.operationDate)} · {formatTimeFromIso(order.createdAt)}</p>
       </div>
@@ -67,8 +82,8 @@ export function ReceiptPrintView({ order, width, preview = false }: ReceiptPrint
         <ul className="space-y-1">
           {order.items.map((item, idx) => (
             <li key={`${item.productId}-${idx}`}>
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-semibold">{item.quantity}x {item.productName}</span>
+              <div className="flex items-start justify-between gap-1.5">
+                <span className="min-w-0 flex-1 font-semibold">{item.quantity}x {item.productName}</span>
                 <span className="shrink-0 tabular-nums">
                   {item.isGift || item.unitPriceCents === 0 ? 'BRINDE' : formatCents(calculateItemSubtotalCents(item))}
                 </span>
@@ -80,25 +95,25 @@ export function ReceiptPrintView({ order, width, preview = false }: ReceiptPrint
       </div>
 
       <div className="space-y-0.5 border-b border-dashed border-black py-1.5">
-        <div className="flex justify-between">
+        <div className="flex justify-between gap-2">
           <span>Subtotal</span>
-          <span className="tabular-nums">{formatCents(order.subtotalCents)}</span>
+          <span className="shrink-0 tabular-nums">{formatCents(order.subtotalCents)}</span>
         </div>
         {!isPickup && (
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>Taxa de entrega</span>
-            <span className="tabular-nums">{formatCents(order.deliveryFeeCents)}</span>
+            <span className="shrink-0 tabular-nums">{formatCents(order.deliveryFeeCents)}</span>
           </div>
         )}
         {(order.discountCents ?? 0) > 0 && (
-          <div className="flex justify-between">
+          <div className="flex justify-between gap-2">
             <span>Desconto</span>
-            <span className="tabular-nums">-{formatCents(order.discountCents ?? 0)}</span>
+            <span className="shrink-0 tabular-nums">-{formatCents(order.discountCents ?? 0)}</span>
           </div>
         )}
-        <div className="flex justify-between pt-0.5 text-xs font-bold">
+        <div className="flex justify-between gap-2 pt-0.5 text-[1.15em] font-bold">
           <span>TOTAL</span>
-          <span className="tabular-nums">{formatCents(order.totalCents)}</span>
+          <span className="shrink-0 tabular-nums">{formatCents(order.totalCents)}</span>
         </div>
       </div>
 
@@ -121,14 +136,14 @@ export function ReceiptPrintView({ order, width, preview = false }: ReceiptPrint
         <div className="flex flex-col items-center border-t border-dashed border-black py-2 text-center">
           <QRCodeSVG
             value={mapsUrl}
-            size={110}
+            size={is58 ? 90 : 110}
             level="M"
             fgColor="#000000"
             bgColor="#FFFFFF"
             role="img"
             aria-label="QR Code para abrir rota no Google Maps"
           />
-          <p className="mt-1.5 text-[9px] font-semibold">Escaneie para abrir rota no Maps</p>
+          <p className="mt-1.5 text-[0.85em] font-semibold">Escaneie para abrir rota no Maps</p>
         </div>
       )}
 

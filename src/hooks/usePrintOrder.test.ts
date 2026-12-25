@@ -23,14 +23,30 @@ describe('usePrintOrder', () => {
     vi.unstubAllGlobals();
   });
 
-  it('salva largura da bobina e aciona window.print com o pedido selecionado', () => {
+  it('salva largura da bobina, área útil, margem esquerda e tamanho da fonte e aciona window.print com o pedido selecionado', () => {
     const { result } = renderHook(() => usePrintOrder());
+    expect(result.current.receiptLeftMarginMm).toBe(2);
+    expect(result.current.receiptContentWidthMm).toBe(72);
+    expect(result.current.receiptFontSizePx).toBe(11);
     act(() => {
       result.current.setReceiptWidth('58mm');
-      result.current.triggerBrowserPrint(SAMPLE_ORDER);
+      result.current.setReceiptLeftMarginMm(3);
     });
     expect(result.current.receiptWidth).toBe('58mm');
+    expect(result.current.receiptContentWidthMm).toBe(44);
+    expect(result.current.receiptFontSizePx).toBe(10);
+    act(() => {
+      result.current.setReceiptContentWidthMm(45);
+      result.current.setReceiptFontSizePx(12);
+      result.current.triggerBrowserPrint(SAMPLE_ORDER);
+    });
     expect(localStorage.getItem('esfihadorubao:receipt-width')).toBe('58mm');
+    expect(result.current.receiptLeftMarginMm).toBe(3);
+    expect(localStorage.getItem('esfihadorubao:receipt-left-margin-mm')).toBe('3');
+    expect(result.current.receiptContentWidthMm).toBe(45);
+    expect(localStorage.getItem('esfihadorubao:receipt-content-width-58mm')).toBe('45');
+    expect(result.current.receiptFontSizePx).toBe(12);
+    expect(localStorage.getItem('esfihadorubao:receipt-font-size-58mm')).toBe('12');
     act(() => {
       vi.advanceTimersByTime(100);
     });

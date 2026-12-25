@@ -23,14 +23,27 @@ export function getNextOrderTabSequence(state: OrderTabsState): number {
   return state.tabs.length === 0 ? 1 : Math.max(1, state.nextSequence);
 }
 
-/** Cria uma nova aba de rascunho com nome opcional e rótulo de fallback. */
-export function createOrderDraftTab(customerName: string, sequence: number): OrderDraftTab {
+/** Cria uma nova aba de rascunho com nome/telefone opcionais e rótulo de fallback. */
+export function createOrderDraftTab(
+  customerName: string,
+  sequence: number,
+  customerPhone = '',
+  draftOverrides?: Partial<OrderDraft>,
+): OrderDraftTab {
   const safeSeq = Math.max(1, Math.trunc(sequence));
   const id = `tab-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const resolvedName = customerName.trim() || draftOverrides?.customerName?.trim() || '';
+  const resolvedPhone = customerPhone.trim() || draftOverrides?.customerPhone?.trim() || '';
   return {
     id,
     fallbackLabel: `Pedido ${safeSeq}`,
-    draft: { ...EMPTY_ORDER_DRAFT, customerName: customerName.trim(), address: { ...EMPTY_ORDER_DRAFT.address } },
+    draft: {
+      ...EMPTY_ORDER_DRAFT,
+      ...draftOverrides,
+      customerName: resolvedName,
+      customerPhone: resolvedPhone,
+      address: { ...EMPTY_ORDER_DRAFT.address, ...(draftOverrides?.address ?? {}) },
+    },
   };
 }
 
@@ -113,9 +126,14 @@ export function appendOrderEditTab(
 }
 
 /** Abre uma nova aba de pedido e a torna ativa. */
-export function appendOrderTab(state: OrderTabsState, customerName: string): OrderTabsState {
+export function appendOrderTab(
+  state: OrderTabsState,
+  customerName: string,
+  customerPhone = '',
+  draftOverrides?: Partial<OrderDraft>,
+): OrderTabsState {
   const seq = getNextOrderTabSequence(state);
-  const tab = createOrderDraftTab(customerName, seq);
+  const tab = createOrderDraftTab(customerName, seq, customerPhone, draftOverrides);
   return { tabs: [...state.tabs, tab], activeTabId: tab.id, nextSequence: seq + 1 };
 }
 

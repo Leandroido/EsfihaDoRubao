@@ -8,17 +8,33 @@ interface PrintPreviewModalProps {
   order: Order | null;
   open: boolean;
   width: ReceiptWidth;
+  leftMarginMm?: number;
+  contentWidthMm?: number;
+  contentWidthBounds?: { min: number; max: number };
+  fontSizePx?: number;
+  fontSizeBounds?: { min: number; max: number };
   onChangeWidth: (width: ReceiptWidth) => void;
+  onChangeLeftMargin?: (mm: number) => void;
+  onChangeContentWidth?: (mm: number) => void;
+  onChangeFontSize?: (px: number) => void;
   onPrint: () => void;
   onClose: () => void;
 }
 
-/** Modal de prévia da comanda com alternância entre bobina 58mm/80mm, foco no botão Imprimir e atalho Esc. */
+/** Modal de prévia da comanda com alternância entre bobina 58mm/80mm, ajuste de largura útil, margem esquerda e fonte. */
 export function PrintPreviewModal({
   order,
   open,
   width,
+  leftMarginMm = 2,
+  contentWidthMm,
+  contentWidthBounds,
+  fontSizePx,
+  fontSizeBounds,
   onChangeWidth,
+  onChangeLeftMargin,
+  onChangeContentWidth,
+  onChangeFontSize,
   onPrint,
   onClose,
 }: PrintPreviewModalProps) {
@@ -55,26 +71,124 @@ export function PrintPreviewModal({
           </button>
         </div>
 
-        <div className="flex items-center justify-between border-b border-[#E6E2DC] px-5 py-3">
-          <span className="text-xs font-medium text-[#5C534E]">Largura do papel</span>
-          <div className="flex rounded-lg bg-[#F5F5F4] p-1">
-            {(['58mm', '80mm'] as const).map((option) => (
-              <button
-                key={option}
-                type="button"
-                onClick={() => onChangeWidth(option)}
-                className={`min-h-[32px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                  width === option ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'
-                }`}
-              >
-                {option}
-              </button>
-            ))}
+        <div className="space-y-2.5 border-b border-[#E6E2DC] px-5 py-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-[#5C534E]">Largura do papel</span>
+            <div className="flex rounded-lg bg-[#F5F5F4] p-1">
+              {(['58mm', '80mm'] as const).map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  onClick={() => onChangeWidth(option)}
+                  className={`min-h-[32px] rounded-md px-3 text-xs font-semibold transition-colors ${
+                    width === option ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'
+                  }`}
+                >
+                  {option}
+                </button>
+              ))}
+            </div>
           </div>
+
+          {(onChangeLeftMargin || onChangeContentWidth || onChangeFontSize) && (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {onChangeLeftMargin && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#5C534E]">Margem esq.</span>
+                  <div className="flex items-center gap-1 rounded-lg bg-[#F5F5F4] p-1">
+                    <button
+                      type="button"
+                      aria-label="Diminuir margem esquerda"
+                      disabled={leftMarginMm <= 0}
+                      onClick={() => onChangeLeftMargin(leftMarginMm - 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
+                    >
+                      -
+                    </button>
+                    <span className="min-w-[38px] text-center font-mono text-xs font-semibold tabular-nums text-[#1E1916]">
+                      {leftMarginMm}mm
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Aumentar margem esquerda"
+                      disabled={leftMarginMm >= 10}
+                      onClick={() => onChangeLeftMargin(leftMarginMm + 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+              {onChangeContentWidth && contentWidthMm !== undefined && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#5C534E]">Área útil</span>
+                  <div className="flex items-center gap-1 rounded-lg bg-[#F5F5F4] p-1">
+                    <button
+                      type="button"
+                      aria-label="Diminuir área útil"
+                      disabled={contentWidthMm <= (contentWidthBounds?.min ?? 38)}
+                      onClick={() => onChangeContentWidth(contentWidthMm - 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
+                    >
+                      -
+                    </button>
+                    <span className="min-w-[38px] text-center font-mono text-xs font-semibold tabular-nums text-[#1E1916]">
+                      {contentWidthMm}mm
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Aumentar área útil"
+                      disabled={contentWidthMm >= (contentWidthBounds?.max ?? 80)}
+                      onClick={() => onChangeContentWidth(contentWidthMm + 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+              {onChangeFontSize && fontSizePx !== undefined && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-[#5C534E]">Tamanho fonte</span>
+                  <div className="flex items-center gap-1 rounded-lg bg-[#F5F5F4] p-1">
+                    <button
+                      type="button"
+                      aria-label="Diminuir tamanho da fonte"
+                      disabled={fontSizePx <= (fontSizeBounds?.min ?? 8)}
+                      onClick={() => onChangeFontSize(fontSizePx - 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
+                    >
+                      -
+                    </button>
+                    <span className="min-w-[38px] text-center font-mono text-xs font-semibold tabular-nums text-[#1E1916]">
+                      {fontSizePx}px
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Aumentar tamanho da fonte"
+                      disabled={fontSizePx >= (fontSizeBounds?.max ?? 18)}
+                      onClick={() => onChangeFontSize(fontSizePx + 1)}
+                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="overflow-y-auto bg-[#FAF9F6] p-5">
-          <ReceiptPrintView order={order} width={width} preview />
+          <ReceiptPrintView
+            order={order}
+            width={width}
+            leftMarginMm={leftMarginMm}
+            contentWidthMm={contentWidthMm}
+            fontSizePx={fontSizePx}
+            preview
+          />
         </div>
 
         <div className="flex gap-2.5 border-t border-[#E6E2DC] p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">

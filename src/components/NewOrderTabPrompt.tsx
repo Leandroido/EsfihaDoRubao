@@ -1,24 +1,72 @@
-import { useState, type FormEvent } from 'react';
-import { Plus, UserRound } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Plus, UserCheck, UserRound } from 'lucide-react';
 import { useAutoFocus } from '@/src/hooks/useAutoFocus';
+import type { Order } from '@/src/types/order';
+import { normalizePhoneDigits } from '@/src/utils/customerLookup';
 
 interface NewOrderTabPromptProps {
   variant: 'inline' | 'modal';
   nextNumber: number;
-  onConfirm: (customerName: string) => void;
+  onLookupCustomerByPhone?: (phone: string) => Promise<Order | null>;
+  onConfirm: (customerName: string, customerPhone?: string, matchedOrder?: Order | null) => void;
   onCancel?: () => void;
 }
 
-/** Card inline ou modal para informar o nome do cliente ao abrir uma nova aba de pedido. */
-export function NewOrderTabPrompt({ variant, nextNumber, onConfirm, onCancel }: NewOrderTabPromptProps) {
+/** Card inline ou modal para informar nome e telefone do cliente ao abrir uma nova aba de pedido. */
+export function NewOrderTabPrompt({
+  variant,
+  nextNumber,
+  onLookupCustomerByPhone,
+  onConfirm,
+  onCancel,
+}: NewOrderTabPromptProps) {
   const [name, setName] = useState('');
-  const inputRef = useAutoFocus<HTMLInputElement>(true);
+  const [phone, setPhone] = useState('');
+  const [customerMatch, setCustomerMatch] = useState<Order | null>(null);
+  const nameInputRef = useAutoFocus<HTMLInputElement>(true);
+  const lookupTimerRef = useRef<number | null>(null);
+  const lookupSeqRef = useRef(0);
   const fallbackLabel = `Pedido ${nextNumber}`;
+
+  useEffect(() => () => {
+    if (lookupTimerRef.current !== null) window.clearTimeout(lookupTimerRef.current);
+  }, []);
+
+  const handlePhoneChange = (value: string) => {
+    setPhone(value);
+    if (lookupTimerRef.current !== null) {
+      window.clearTimeout(lookupTimerRef.current);
+      lookupTimerRef.current = null;
+    }
+
+    const digits = normalizePhoneDigits(value);
+    if (!onLookupCustomerByPhone || digits.length < 8) {
+      setCustomerMatch(null);
+      return;
+    }
+
+    const seq = ++lookupSeqRef.current;
+    lookupTimerRef.current = window.setTimeout(async () => {
+      try {
+        const match = await onLookupCustomerByPhone(value);
+        if (seq !== lookupSeqRef.current) return;
+        setCustomerMatch(match);
+        if (match && match.customerName.trim()) {
+          setName((prev) => (prev.trim() ? prev : match.customerName.trim()));
+        }
+      } catch {
+        if (seq === lookupSeqRef.current) setCustomerMatch(null);
+      }
+    }, 300);
+  };
 
   const handleSubmit = (event: FormEvent) => {
     event.preventDefault();
-    onConfirm(name.trim());
+    const resolvedName = name.trim() || customerMatch?.customerName.trim() || '';
+    onConfirm(resolvedName, phone.trim(), customerMatch);
     setName('');
+    setPhone('');
+    setCustomerMatch(null);
   };
 
   const formContent = (
@@ -37,24 +85,54 @@ export function NewOrderTabPrompt({ variant, nextNumber, onConfirm, onCancel }: 
         </div>
       </div>
 
-      <div>
-        <label htmlFor="new-order-tab-customer" className="mb-1.5 block text-xs font-semibold text-[#5C534E]">
-          Nome do cliente (opcional)
-        </label>
-        <input
-          id="new-order-tab-customer"
-          ref={inputRef}
-          autoFocus
-          type="text"
-          maxLength={80}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape' && onCancel) onCancel();
-          }}
-          placeholder={`Ex.: Maria (${fallbackLabel})`}
-          className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
-        />
+      <div className="space-y-3">
+        <div>
+          <label htmlFor="new-order-tab-customer" className="mb-1.5 block text-xs font-semibold text-[#5C534E]">
+            Nome do cliente (opcional)
+          </label>
+          <input
+            id="new-order-tab-customer"
+            ref={nameInputRef}
+            autoFocus
+            type="text"
+            maxLength={80}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && onCancel) onCancel();
+            }}
+            placeholder={`Ex.: Maria (${fallbackLabel})`}
+            className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="new-order-tab-phone" className="mb-1.5 block text-xs font-semibold text-[#5C534E]">
+            Telefone (opcional)
+          </label>
+          <input
+            id="new-order-tab-phone"
+            type="tel"
+            maxLength={30}
+            value={phone}
+            onChange={(e) => handlePhoneChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape' && onCancel) onCancel();
+            }}
+            placeholder="Ex.: (12) 99999-8888"
+            className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
+          />
+        </div>
+
+        {customerMatch && (
+          <p role="status" className="flex items-start gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+            <UserCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              Cliente encontrado: <strong>{customerMatch.customerName || 'Sem nome'}</strong>
+              {customerMatch.address.street && ` · ${customerMatch.address.street}${customerMatch.address.number ? `, ${customerMatch.address.number}` : ''}`}
+            </span>
+          </p>
+        )}
       </div>
 
       <div className="flex gap-2.5">

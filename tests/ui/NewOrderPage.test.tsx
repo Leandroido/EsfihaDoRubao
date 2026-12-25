@@ -142,4 +142,177 @@ describe('NewOrderPage', () => {
     expect(screen.queryByText('Resumo para WhatsApp')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Copiar resumo do pedido/i })).toBeInTheDocument();
   });
+
+  it('consome editOrderRequest e não reabre aba de edição excluída ao trocar de página e voltar', async () => {
+    const user = userEvent.setup();
+    let pendingRequest: { order: Parameters<NonNullable<Parameters<typeof NewOrderPage>[0]['onOrderCreated']>>[0]; seq: number } | null = {
+      order: {
+        id: 'ord-edit-1',
+        orderNumber: '2055-00',
+        operationDate: '2026-12-23',
+        status: 'em_preparo',
+        fulfillmentType: 'retirada',
+        items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 1, notes: '' }],
+        customerName: 'Carlos',
+        customerPhone: '',
+        address: { street: '', number: '', neighborhood: '', complement: '' },
+        subtotalCents: 650,
+        deliveryFeeCents: 0,
+        totalCents: 650,
+        paymentMethod: 'pix',
+        changeForCents: null,
+        changeDueCents: 0,
+        notes: '',
+        ownerId: 'u1',
+        createdAt: '2026-12-23T10:00:00.000Z',
+        updatedAt: '2026-12-23T10:00:00.000Z',
+      },
+      seq: 1,
+    };
+
+    const { unmount } = render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        editOrderRequest={pendingRequest}
+        onConsumeEditRequest={() => { pendingRequest = null; }}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    expect(pendingRequest).toBeNull();
+    expect(screen.getByRole('heading', { name: /Editando Pedido #2055-00/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Fechar aba #2055-00/i }));
+    await user.click(screen.getByRole('button', { name: 'Fechar aba' }));
+    expect(screen.queryByRole('heading', { name: /Editando Pedido #2055-00/i })).not.toBeInTheDocument();
+
+    unmount();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        editOrderRequest={pendingRequest}
+        onConsumeEditRequest={() => { pendingRequest = null; }}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole('heading', { name: /Editando Pedido #2055-00/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Abrir novo pedido/i)).toBeInTheDocument();
+  });
+
+  it('autocompleta nome, endereço e taxa ao digitar telefone em aba vazia', async () => {
+    const user = userEvent.setup();
+    const lookupMock = vi.fn(async () => ({
+      id: 'ord-prev',
+      orderNumber: '1850-00',
+      operationDate: '2026-12-20',
+      status: 'em_preparo' as const,
+      fulfillmentType: 'delivery' as const,
+      items: [],
+      customerName: 'Mariana Souza',
+      customerPhone: '(12) 99123-4567',
+      address: {
+        cep: '12200-000',
+        city: 'São José dos Campos',
+        state: 'SP',
+        street: 'Rua das Acácias',
+        number: '42',
+        neighborhood: 'Centro',
+        complement: 'Apto 3',
+      },
+      subtotalCents: 2000,
+      deliveryFeeCents: 600,
+      totalCents: 2600,
+      paymentMethod: 'pix' as const,
+      changeForCents: null,
+      changeDueCents: 0,
+      notes: '',
+      ownerId: 'u1',
+      createdAt: '2026-12-20T20:00:00.000Z',
+      updatedAt: '2026-12-20T20:00:00.000Z',
+    }));
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
+        storeSettings={null}
+        onLookupCustomerByPhone={lookupMock}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, '');
+    await user.type(screen.getByLabelText('Telefone'), '12991234567');
+
+    expect(await screen.findByText(/Dados preenchidos do último pedido de Mariana Souza/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Nome do cliente/i)).toHaveValue('Mariana Souza');
+    expect(screen.getByLabelText('Rua ou Avenida')).toHaveValue('Rua das Acácias');
+    expect(screen.getByLabelText('Número')).toHaveValue('42');
+    expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue('Centro — R$\u00A06,00');
+  });
+
+  it('mostra campo telefone na abertura do pedido e já abre a aba preenchida ao encontrar cliente', async () => {
+    const user = userEvent.setup();
+    const lookupMock = vi.fn(async () => ({
+      id: 'ord-open-prev',
+      orderNumber: '1880-00',
+      operationDate: '2026-12-21',
+      status: 'em_preparo' as const,
+      fulfillmentType: 'delivery' as const,
+      items: [],
+      customerName: 'Ricardo Lima',
+      customerPhone: '(12) 98888-7777',
+      address: {
+        cep: '12210-000',
+        city: 'São José dos Campos',
+        state: 'SP',
+        street: 'Av. Brasil',
+        number: '120',
+        neighborhood: 'Centro',
+        complement: '',
+      },
+      subtotalCents: 1500,
+      deliveryFeeCents: 600,
+      totalCents: 2100,
+      paymentMethod: 'pix' as const,
+      changeForCents: null,
+      changeDueCents: 0,
+      notes: '',
+      ownerId: 'u1',
+      createdAt: '2026-12-21T20:00:00.000Z',
+      updatedAt: '2026-12-21T20:00:00.000Z',
+    }));
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
+        storeSettings={null}
+        onLookupCustomerByPhone={lookupMock}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    const phoneInput = screen.getByLabelText(/Telefone \(opcional\)/i);
+    await user.type(phoneInput, '(12) 98888-7777');
+
+    expect(await screen.findByText(/Cliente encontrado:/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Nome do cliente \(opcional\)/i)).toHaveValue('Ricardo Lima');
+
+    await user.click(screen.getByRole('button', { name: /Abrir pedido/i }));
+
+    expect(screen.getByRole('tab', { name: 'Ricardo Lima' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByLabelText('Telefone')).toHaveValue('(12) 98888-7777');
+    expect(screen.getByLabelText('Rua ou Avenida')).toHaveValue('Av. Brasil');
+    expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue('Centro — R$\u00A06,00');
+  });
 });
