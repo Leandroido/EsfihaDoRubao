@@ -23,7 +23,7 @@ export function serializeFirestoreValue(value: unknown): unknown {
 /** Faz o parse e validação estrutural de um arquivo JSON de backup. */
 export function parseBackupJson(rawText: string): { payload: BackupPayload | null; error: string | null } {
   try {
-    const parsed = JSON.parse(rawText) as Partial<BackupPayload>;
+    const parsed = JSON.parse(rawText.replace(/^\uFEFF/, '').trim()) as Partial<BackupPayload>;
     if (!parsed || typeof parsed !== 'object' || parsed.format !== BACKUP_FORMAT || parsed.version !== 1 || !parsed.data || typeof parsed.data !== 'object') {
       return { payload: null, error: 'Arquivo JSON inválido ou não pertence ao backup Esfiha do Rubão.' };
     }
@@ -43,6 +43,9 @@ export function parseBackupJson(rawText: string): { payload: BackupPayload | nul
           ingredients: normalizeRecords(d.ingredients),
           products: normalizeRecords(d.products),
           deliveryZones: normalizeRecords(d.deliveryZones),
+          customers: normalizeRecords(d.customers),
+          expenseTypes: normalizeRecords(d.expenseTypes),
+          dailyExpenses: normalizeRecords(d.dailyExpenses),
           purchaseNotes: normalizeRecords(d.purchaseNotes),
           ingredientPriceHistory: normalizeRecords(d.ingredientPriceHistory),
           orders: normalizeRecords(d.orders),
@@ -64,6 +67,9 @@ export function getBackupCounts(payload: BackupPayload): BackupCounts {
     ingredients: payload.data.ingredients.length,
     products: payload.data.products.length,
     deliveryZones: payload.data.deliveryZones.length,
+    customers: payload.data.customers.length,
+    expenseTypes: payload.data.expenseTypes.length,
+    dailyExpenses: payload.data.dailyExpenses.length,
     purchaseNotes: payload.data.purchaseNotes.length,
     ingredientPriceHistory: payload.data.ingredientPriceHistory.length,
     orders: payload.data.orders.length,
@@ -76,11 +82,17 @@ export function getBackupCounts(payload: BackupPayload): BackupCounts {
 export function triggerJsonDownload(payload: BackupPayload, dateIso: string): void {
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `esfiha-do-rubao-backup-${dateIso}.json`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  const link = Object.assign(document.createElement('a'), { href: url, download: `esfiha-do-rubao-backup-${dateIso}.json` });
+  document.body.appendChild(link); link.click(); document.body.removeChild(link);
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+/** Lê o conteúdo texto de um arquivo selecionado com fallback via FileReader para compatibilidade mobile. */
+export async function readBackupFileText(file: File): Promise<string> {
+  if (typeof file.text === 'function') { try { return await file.text(); } catch { /* fallback abaixo */ } }
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(reader.error ?? new Error('Falha ao ler arquivo'));
+    reader.readAsText(file, 'utf-8');
+  });
 }

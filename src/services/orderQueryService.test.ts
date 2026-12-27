@@ -7,11 +7,13 @@ const { getDocsMock, onSnapshotMock } = vi.hoisted(() => ({
 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db: unknown, name: string) => ({ name })),
+  documentId: vi.fn(() => '__name__'),
   getDocs: getDocsMock,
   limit: vi.fn(),
   onSnapshot: onSnapshotMock,
   orderBy: vi.fn(),
   query: vi.fn((...args: unknown[]) => ({ args })),
+  startAfter: vi.fn(),
   where: vi.fn(),
 }));
 
@@ -56,34 +58,35 @@ describe('orderQueryService', () => {
     const onError = vi.fn();
     const unsub = subscribeOrdersByDate('u1', '2026-12-20', onData, onError);
 
-    expect(unsub).toBe(unsubscribeMock);
+    unsub();
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
     expect(onData).toHaveBeenCalledTimes(1);
     expect(onData.mock.calls[0][0].map((o: { id: string }) => o.id)).toEqual(['new', 'old']);
     expect(onError).toHaveBeenCalledWith(expect.any(Error));
   });
 
-  it('ignora telefone curto e reutiliza cache de pedidos recentes até invalidar', async () => {
+  it('ignora telefone curto, reutiliza cache e pagina lotes seguintes se não achar no primeiro', async () => {
     expect(await findLatestOrderByPhone('12345')).toBeNull();
     expect(getDocsMock).not.toHaveBeenCalled();
 
+    const makeDoc = (id: string, phone: string, name: string) => ({
+      id,
+      data: () => ({
+        operationDate: '2026-12-20',
+        orderNumber: '1900-01',
+        status: 'concluido',
+        customerName: name,
+        customerPhone: phone,
+        items: [],
+        address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
+        paymentMethod: 'pix',
+        createdAt: '2026-12-20T19:00:00.000Z',
+        updatedAt: '2026-12-20T19:00:00.000Z',
+      }),
+    });
+
     getDocsMock.mockResolvedValue({
-      docs: [
-        {
-          id: 'ord-1',
-          data: () => ({
-            operationDate: '2026-12-20',
-            orderNumber: '1900-01',
-            status: 'concluido',
-            customerName: 'Maria',
-            customerPhone: '(11) 99999-1111',
-            items: [],
-            address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
-            paymentMethod: 'pix',
-            createdAt: '2026-12-20T19:00:00.000Z',
-            updatedAt: '2026-12-20T19:00:00.000Z',
-          }),
-        },
-      ],
+      docs: [makeDoc('ord-1', '(11) 99999-1111', 'Maria')],
     });
 
     const first = await findLatestOrderByPhone('11999991111');
@@ -93,7 +96,13 @@ describe('orderQueryService', () => {
     expect(getDocsMock).toHaveBeenCalledTimes(1);
 
     invalidateRecentOrdersCache();
-    await findLatestOrderByPhone('11999991111');
-    expect(getDocsMock).toHaveBeenCalledTimes(2);
+    const firstFullChunk = Array.from({ length: 251 }, (_, i) => makeDoc(`other-${i}`, '12900000000', 'Outro'));
+    getDocsMock
+      .mockResolvedValueOnce({ docs: firstFullChunk })
+      .mockResolvedValueOnce({ docs: [makeDoc('ord-old', '(11) 98888-7777', 'Carlos')] });
+
+    const deepFound = await findLatestOrderByPhone('11988887777');
+    expect(deepFound?.id).toBe('ord-old');
+    expect(getDocsMock).toHaveBeenCalledTimes(3);
   });
 });

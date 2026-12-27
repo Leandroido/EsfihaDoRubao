@@ -1,22 +1,23 @@
-import {
-  collection,
-  getDocs,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-  type Unsubscribe,
-} from 'firebase/firestore';
+import { collection, orderBy, query, where, type QueryDocumentSnapshot, type Unsubscribe } from 'firebase/firestore';
 import type { Order } from '@/src/types/order';
 import { findLatestCustomerOrderByPhone, normalizePhoneDigits } from '@/src/utils/customerLookup';
 import { mapFirestoreDocToOrder } from '@/src/utils/orderMapper';
 import { db, timestampToIso } from './firebaseConfig';
-import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
+import { fetchPaginatedSlice } from './firestorePagination';
 
 const COLLECTION_NAME = 'orders';
 const PHONE_CACHE_TTL_MS = 60_000;
-let cachedRecentOrders: { items: Order[]; fetchedAt: number } | null = null;
+const PHONE_SEARCH_PAGE_SIZE = 250;
+
+interface PhoneOrderCache {
+  items: Order[];
+  cursor: QueryDocumentSnapshot | null;
+  hasMore: boolean;
+  fetchedAt: number;
+}
+
+let cachedRecentOrders: PhoneOrderCache | null = null;
 
 /** Invalida o cache em memória de pedidos recentes usado na busca por telefone. */
 export function invalidateRecentOrdersCache(): void {
@@ -30,45 +31,46 @@ export function subscribeOrdersByDate(
   onData: (orders: Order[]) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where('operationDate', '==', operationDate),
-    limit(200),
-  );
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items = snapshot.docs.map((snap) =>
-        mapFirestoreDocToOrder(snap.id, snap.data(), operationDate, timestampToIso),
-      );
-      items.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      onData(items);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    },
+  const baseQuery = query(collection(db, COLLECTION_NAME), where('operationDate', '==', operationDate));
+  return subscribeChunkedQuery(
+    COLLECTION_NAME,
+    baseQuery,
+    (snap) => mapFirestoreDocToOrder(snap.id, snap.data(), operationDate, timestampToIso),
+    (items) => onData([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))),
+    onError,
   );
 }
 
-/** Busca o pedido mais recente correspondente ao telefone informado para autocompletar dados do cliente. */
+/**
+ * Busca o pedido mais recente correspondente ao telefone informado em lotes progressivos
+ * (sem teto fixo), reaproveitando o cache entre consultas consecutivas.
+ */
 export async function findLatestOrderByPhone(rawPhone: string): Promise<Order | null> {
   if (normalizePhoneDigits(rawPhone).length < 8) return null;
   try {
     const now = Date.now();
     if (!cachedRecentOrders || now - cachedRecentOrders.fetchedAt > PHONE_CACHE_TTL_MS) {
-      const q = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'), limit(250));
-      const snap = await getDocs(q);
-      const items = snap.docs.map((d) => {
-        const data = d.data();
-        return mapFirestoreDocToOrder(d.id, data, String(data.operationDate ?? ''), timestampToIso);
-      });
-      cachedRecentOrders = { items, fetchedAt: now };
+      cachedRecentOrders = { items: [], cursor: null, hasMore: true, fetchedAt: now };
     }
-    return findLatestCustomerOrderByPhone(cachedRecentOrders.items, rawPhone);
+    const baseQuery = query(collection(db, COLLECTION_NAME), orderBy('createdAt', 'desc'));
+    while (true) {
+      const found = findLatestCustomerOrderByPhone(cachedRecentOrders.items, rawPhone);
+      if (found || !cachedRecentOrders.hasMore) return found;
+      const prevCursor = cachedRecentOrders.cursor;
+      const slice = await fetchPaginatedSlice(
+        baseQuery,
+        (d) => {
+          const data = d.data();
+          return mapFirestoreDocToOrder(d.id, data, String(data.operationDate ?? ''), timestampToIso);
+        },
+        prevCursor,
+        PHONE_SEARCH_PAGE_SIZE,
+      );
+      cachedRecentOrders.items.push(...slice.items);
+      cachedRecentOrders.cursor = slice.cursor;
+      cachedRecentOrders.hasMore = slice.hasMore && slice.cursor !== prevCursor;
+      cachedRecentOrders.fetchedAt = Date.now();
+    }
   } catch {
     return null;
   }

@@ -37,5 +37,15 @@ describe('useReportExpenses', () => {
 
     await waitFor(() => expect(result.current.totalExpensesCents).toBe(8000));
     expect(result.current.expensesByDate).toEqual({ '2026-12-20': 8000 });
+    expect(result.current.error).toBeNull();
+  });
+
+  it('expõe erro e omite totais quando a busca de gastos falha', async () => {
+    vi.mocked(fetchDailyExpensesByRange).mockRejectedValue(new Error('permission-denied'));
+    const { result } = renderHook(() => useReportExpenses('u1', '2026-12-01', '2026-12-31', true));
+
+    await waitFor(() => expect(result.current.error).toMatch(/Não foi possível carregar os gastos/i));
+    expect(result.current.totalExpensesCents).toBeUndefined();
+    expect(result.current.expensesByDate).toBeUndefined();
   });
 });

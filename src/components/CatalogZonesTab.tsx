@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { DeliveryZone } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
+import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface CatalogZonesTabProps {
   zones: DeliveryZone[];
@@ -15,6 +17,7 @@ interface CatalogZonesTabProps {
 /** Lista de taxas de entrega por bairro com edição, ativação/desativação e exclusão restrita a administradores. */
 export function CatalogZonesTab({ zones, isAdmin = false, onCreate, onEdit, onToggleActive, onDelete }: CatalogZonesTabProps) {
   const [pendingDeleteZone, setPendingDeleteZone] = useState<DeliveryZone | null>(null);
+  const pagination = useListPagination(zones);
   const canDelete = Boolean(isAdmin && onDelete);
 
   const handleConfirmDelete = () => {
@@ -42,8 +45,9 @@ export function CatalogZonesTab({ zones, isAdmin = false, onCreate, onEdit, onTo
           Nenhuma taxa cadastrada ainda. Você também pode informar taxa avulsa direto no pedido.
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-[#F0EEE8]">
-          {zones.map((zone) => (
+        <>
+          <ul className="mt-4 divide-y divide-[#F0EEE8]">
+            {pagination.visibleItems.map((zone) => (
             <li key={zone.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className={`text-sm font-semibold ${zone.active ? 'text-[#1E1916]' : 'text-[#78716C] line-through'}`}>
@@ -85,7 +89,12 @@ export function CatalogZonesTab({ zones, isAdmin = false, onCreate, onEdit, onTo
               </div>
             </li>
           ))}
-        </ul>
+          </ul>
+          <ListPaginationFooter
+            shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+            pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+          />
+        </>
       )}
 
       {pendingDeleteZone && (

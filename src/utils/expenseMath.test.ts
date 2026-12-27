@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Product } from '@/src/types/catalog';
+import type { DailyExpense } from '@/src/types/expense';
 import type { Order } from '@/src/types/order';
 import {
   calculateDailyExpensesTotalCents,
   calculateDailyProfitSummary,
   groupExpensesTotalByDate,
+  resolveMotoboySelection,
   validateDailyExpenseInput,
   validateExpenseTypeInput,
 } from './expenseMath';
@@ -44,7 +46,11 @@ describe('expenseMath', () => {
     expect(validateDailyExpenseInput({
       operationDate: '2026-12-27', expenseTypeId: 'e1', expenseName: 'Motoboy',
       expenseRole: 'motoboy', amountCents: 0, notes: '',
-    })).toMatch(/maior que zero/i);
+    })).toBeNull();
+    expect(validateDailyExpenseInput({
+      operationDate: '2026-12-27', expenseTypeId: 'e1', expenseName: 'Motoboy',
+      expenseRole: 'motoboy', amountCents: -1, notes: '',
+    })).toMatch(/zero ou maior/i);
   });
 
   it('soma gastos e agrupa totais por data ISO', () => {
@@ -75,5 +81,19 @@ describe('expenseMath', () => {
     const withoutCost = calculateDailyProfitSummary(ORDERS, [], [{ amountCents: 3000 }], '2026-12-27');
     expect(withoutCost.hasCostData).toBe(false);
     expect(withoutCost.netProfitCents).toBe(-3000);
+  });
+
+  it('resolve motoboy considerando apenas os motoboys já lançados nos gastos do dia', () => {
+    const m1: DailyExpense = { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' };
+    const m2: DailyExpense = { id: 'd2', operationDate: '2026-12-27', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' };
+    const a1: DailyExpense = { id: 'd3', operationDate: '2026-12-27', expenseTypeId: 'a1', expenseName: 'Atendente', expenseRole: 'atendente', amountCents: 9000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' };
+
+    expect(resolveMotoboySelection([])).toEqual({ mode: 'none', options: [] });
+    expect(resolveMotoboySelection([a1])).toEqual({ mode: 'none', options: [] });
+    expect(resolveMotoboySelection([m1, a1])).toMatchObject({ mode: 'auto', motoboy: m1 });
+
+    const pick = resolveMotoboySelection([m1, m2, a1]);
+    expect(pick.mode).toBe('pick');
+    if (pick.mode === 'pick') expect(pick.options.map((o) => o.expenseTypeId)).toEqual(['m1', 'm2']);
   });
 });

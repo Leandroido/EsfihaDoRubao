@@ -1,26 +1,22 @@
-import { addDoc, collection, doc, limit, onSnapshot, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
+import { addDoc, collection, doc, documentId, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import type { Product, ProductInput } from '@/src/types/catalog';
 import { buildCategoryProductCodes, suggestNextProductCode } from '@/src/utils/productCode';
 import { buildProductPayload, mapFirestoreDocToProduct } from '@/src/utils/productMapper';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
 
 const COLLECTION_NAME = 'products';
 
-/** Assina em tempo real os produtos compartilhados da loja. */
+/** Assina em tempo real os produtos compartilhados da loja com carregamento por partes. */
 export function subscribeProducts(_ownerId: string, onData: (products: Product[]) => void, onError: (error: Error) => void): Unsubscribe {
-  const q = query(collection(db, COLLECTION_NAME), limit(200));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items = snapshot.docs.map((snap) => mapFirestoreDocToProduct(snap.id, snap.data(), timestampToIso));
-      items.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-      onData(items);
-    },
-    (error) => {
-      try { handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME); }
-      catch (wrapped) { onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped))); }
-    },
+  const baseQuery = query(collection(db, COLLECTION_NAME), orderBy(documentId()));
+  return subscribeChunkedQuery(
+    COLLECTION_NAME,
+    baseQuery,
+    (snap) => mapFirestoreDocToProduct(snap.id, snap.data(), timestampToIso),
+    (items) => onData([...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))),
+    onError,
   );
 }
 

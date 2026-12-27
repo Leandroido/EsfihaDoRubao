@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { fetchLatestDailyExpensesBefore } from '@/src/services/dailyExpenseOps';
 import {
   createDailyExpense, deleteDailyExpense, subscribeDailyExpensesByDate, updateDailyExpense,
 } from '@/src/services/dailyExpenseService';
-import type { DailyExpense, DailyExpenseInput } from '@/src/types/expense';
+import type { DailyExpense, DailyExpenseInput, ExpenseType } from '@/src/types/expense';
 import { calculateDailyExpensesTotalCents, validateDailyExpenseInput } from '@/src/utils/expenseMath';
 
 /** Gerencia os lançamentos administrativos de gastos de um dia específico em tempo real. */
@@ -13,13 +14,10 @@ export function useDailyExpenses(ownerId: string | undefined, operationDate: str
 
   useEffect(() => {
     if (!ownerId || !enabled || !operationDate) {
-      setExpenses([]);
-      setLoading(false);
-      setError(null);
+      setExpenses([]); setLoading(false); setError(null);
       return;
     }
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null);
     return subscribeDailyExpensesByDate(
       operationDate,
       (items) => { setExpenses(items); setLoading(false); },
@@ -42,7 +40,7 @@ export function useDailyExpenses(ownerId: string | undefined, operationDate: str
     patch: Pick<DailyExpenseInput, 'expenseName' | 'expenseRole' | 'amountCents' | 'notes'>,
   ): Promise<string | null> => {
     if (!ownerId || !enabled) return 'Acesso restrito a administradores.';
-    if (!Number.isInteger(patch.amountCents) || patch.amountCents <= 0) return 'Informe um valor maior que zero.';
+    if (!Number.isInteger(patch.amountCents) || patch.amountCents < 0) return 'Informe um valor válido (zero ou maior).';
     try { await updateDailyExpense(id, patch); return null; }
     catch { return 'Erro ao atualizar gasto do dia.'; }
   };
@@ -52,5 +50,29 @@ export function useDailyExpenses(ownerId: string | undefined, operationDate: str
     catch { setError('Erro ao remover gasto do dia.'); }
   };
 
-  return { expenses, totalCents, loading, error, addExpense, editExpense, removeExpense };
+  const copyFromPreviousDay = async (
+    activeTypes: readonly ExpenseType[],
+  ): Promise<{ copiedCount: number; sourceDate?: string; error?: string }> => {
+    if (!ownerId || !enabled) return { copiedCount: 0, error: 'Acesso restrito a administradores.' };
+    try {
+      const latest = await fetchLatestDailyExpensesBefore(operationDate);
+      if (!latest || latest.entries.length === 0) return { copiedCount: 0 };
+      const existingTypeIds = new Set(expenses.map((item) => item.expenseTypeId));
+      const activeById = new Map(activeTypes.filter((t) => t.active).map((t) => [t.id, t]));
+      const toCopy = latest.entries.filter((e) => !existingTypeIds.has(e.expenseTypeId) && activeById.has(e.expenseTypeId));
+      for (const entry of toCopy) {
+        const type = activeById.get(entry.expenseTypeId)!;
+        await createDailyExpense(ownerId, {
+          operationDate, expenseTypeId: type.id, expenseName: type.name,
+          expenseRole: type.role, amountCents: entry.amountCents, notes: entry.notes,
+        });
+      }
+      return { copiedCount: toCopy.length, sourceDate: latest.dateIso };
+    } catch { return { copiedCount: 0, error: 'Erro ao copiar gastos do último dia.' }; }
+  };
+
+  return {
+    expenses, totalCents, loading, error,
+    addExpense, editExpense, removeExpense, copyFromPreviousDay,
+  };
 }

@@ -110,6 +110,7 @@ export function OrderCard({
             <><span className="mx-1.5" aria-hidden="true">·</span><span>Troco p/ {formatCents(order.changeForCents)} (levar {formatCents(order.changeDueCents)})</span></>
           )}
           {!isPickup && (<><span className="mx-1.5" aria-hidden="true">·</span><span>Entrega {formatCents(order.deliveryFeeCents)}</span></>)}
+          {order.motoboyName && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-sky-800">Motoboy: {order.motoboyName}</span></>)}
           {(order.discountCents ?? 0) > 0 && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="text-[#B73116]">Desc. -{formatCents(order.discountCents ?? 0)}</span></>)}
           <span className="mx-1.5" aria-hidden="true">·</span>
           <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(order.totalCents)}</span>

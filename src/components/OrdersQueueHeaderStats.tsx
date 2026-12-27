@@ -3,22 +3,25 @@ import { formatCents } from '@/src/utils/currency';
 
 interface OrdersQueueHeaderStatsProps {
   selectedDate: string;
-  itemsTotalCents: number;
+  salesWithoutFeesCents: number;
   feesTotalCents: number;
   dailyTotalCents: number;
   onDateChange: (dateIso: string) => void;
   onOpenFeesReport: () => void;
 }
 
-/** Barra de resumo de itens, taxas e total do topo da Fila do Dia com seletor de data. */
+/** Barra de resumo do valor vendido sem taxas, taxas e total do topo da Fila do Dia. */
 export function OrdersQueueHeaderStats({
-  selectedDate, itemsTotalCents, feesTotalCents, dailyTotalCents, onDateChange, onOpenFeesReport,
+  selectedDate, salesWithoutFeesCents, feesTotalCents, dailyTotalCents, onDateChange, onOpenFeesReport,
 }: OrdersQueueHeaderStatsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]">
-        <span>Itens:</span>
-        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(itemsTotalCents)}</span>
+      <div
+        title="Soma dos valores vendidos sem as taxas de entrega (Total - Taxas)"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]"
+      >
+        <span>Sem taxas:</span>
+        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(salesWithoutFeesCents)}</span>
       </div>
       <button
         type="button"

@@ -35,7 +35,7 @@ describe('useDailyExpenses', () => {
     await act(async () => {
       err = await result.current.addExpense({
         operationDate: '2026-12-27', expenseTypeId: 'e2', expenseName: 'Atendente',
-        expenseRole: 'atendente', amountCents: 0, notes: '',
+        expenseRole: 'atendente', amountCents: -100, notes: '',
       });
     });
     expect(err).not.toBeNull();

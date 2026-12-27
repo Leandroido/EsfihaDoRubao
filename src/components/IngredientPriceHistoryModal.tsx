@@ -1,7 +1,9 @@
 import { X } from 'lucide-react';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Ingredient, IngredientPriceHistoryEntry } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
+import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface IngredientPriceHistoryModalProps {
   ingredient: Ingredient | null;
@@ -19,6 +21,7 @@ export function IngredientPriceHistoryModal({
   error,
   onClose,
 }: IngredientPriceHistoryModalProps) {
+  const pagination = useListPagination(entries, ingredient?.id ?? '', 30);
   if (!ingredient) return null;
 
   return (
@@ -48,32 +51,38 @@ export function IngredientPriceHistoryModal({
             <p className="py-8 text-center text-sm text-[#5C534E]">Nenhuma alteração registrada ainda para este ingrediente.</p>
           )}
           {!loading && !error && entries.length > 0 && (
-            <ul className="divide-y divide-[#F0EEE8]">
-              {entries.map((entry) => {
-                const diff = entry.previousCostCents === null ? 0 : entry.newCostCents - entry.previousCostCents;
-                const diffLabel = diff > 0 ? `+${formatCents(diff)}` : formatCents(diff);
-                return (
-                  <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#1E1916]">
-                        {formatDateBr(entry.noteDate)} · {entry.source === 'nota_compra' ? 'Nota de compra' : 'Edição manual'}
-                      </p>
-                      {entry.supplier && <p className="truncate text-[#5C534E]">{entry.supplier}</p>}
-                    </div>
-                    <div className="text-right font-mono tabular-nums">
-                      <p className="font-semibold text-[#1E1916]">
-                        {entry.previousCostCents === null ? 'Inicial' : formatCents(entry.previousCostCents)} → {formatCents(entry.newCostCents)}/{entry.unit}
-                      </p>
-                      {entry.previousCostCents !== null && diff !== 0 && (
-                        <p className={diff > 0 ? 'font-semibold text-[#962610]' : 'font-semibold text-[#15803D]'}>
-                          {diffLabel}
+            <>
+              <ul className="divide-y divide-[#F0EEE8]">
+                {pagination.visibleItems.map((entry) => {
+                  const diff = entry.previousCostCents === null ? 0 : entry.newCostCents - entry.previousCostCents;
+                  const diffLabel = diff > 0 ? `+${formatCents(diff)}` : formatCents(diff);
+                  return (
+                    <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-[#1E1916]">
+                          {formatDateBr(entry.noteDate)} · {entry.source === 'nota_compra' ? 'Nota de compra' : 'Edição manual'}
                         </p>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
+                        {entry.supplier && <p className="truncate text-[#5C534E]">{entry.supplier}</p>}
+                      </div>
+                      <div className="text-right font-mono tabular-nums">
+                        <p className="font-semibold text-[#1E1916]">
+                          {entry.previousCostCents === null ? 'Inicial' : formatCents(entry.previousCostCents)} → {formatCents(entry.newCostCents)}/{entry.unit}
+                        </p>
+                        {entry.previousCostCents !== null && diff !== 0 && (
+                          <p className={diff > 0 ? 'font-semibold text-[#962610]' : 'font-semibold text-[#15803D]'}>
+                            {diffLabel}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+              <ListPaginationFooter
+                shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+                pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+              />
+            </>
           )}
         </div>
       </div>

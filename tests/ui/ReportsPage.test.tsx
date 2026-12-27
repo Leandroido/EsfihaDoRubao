@@ -66,4 +66,13 @@ describe('ReportsPage', () => {
     expect(screen.getByText('Guaraná Lata')).toBeInTheDocument();
     expect(screen.getByText('Sem ingredientes')).toBeInTheDocument();
   });
+
+  it('exibe total de descontos no resumo de vendas quando houver pedidos com desconto', async () => {
+    fetchMock.mockResolvedValueOnce({
+      orders: [{ ...ORDERS[0], discountCents: 500, totalCents: 2650 }],
+      truncated: false,
+    });
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(screen.getByText(/Desc\.\s*-R\$\s*5,00/i)).toBeInTheDocument());
+  });
 });

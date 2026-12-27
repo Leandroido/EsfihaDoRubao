@@ -11,10 +11,14 @@ vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db: unknown, name: string) => ({ name })),
   deleteDoc: deleteDocMock,
   doc: vi.fn((_db: unknown, name: string, id: string) => ({ name, id })),
+  documentId: vi.fn(() => '__name__'),
+  getDocs: vi.fn(),
   limit: vi.fn(),
   onSnapshot: vi.fn(() => vi.fn()),
+  orderBy: vi.fn(),
   query: vi.fn(),
   serverTimestamp: vi.fn(() => 'SERVER_TIME'),
+  startAfter: vi.fn(),
   updateDoc: updateDocMock,
 }));
 

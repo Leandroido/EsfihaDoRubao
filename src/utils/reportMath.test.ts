@@ -53,4 +53,28 @@ describe('reportMath', () => {
     expect(report.soldItems[0]).toMatchObject({ productName: 'Esfiha Carne', quantity: 4, revenueCents: 2600, costCents: 1000, profitCents: 1600, hasCost: true });
     expect(report.soldItems[1]).toMatchObject({ productName: 'Refrigerante Lata', quantity: 2, revenueCents: 1400, costCents: null, profitCents: null, hasCost: false });
   });
+
+  it('rateia o desconto proporcionalmente apenas sobre os itens com custo cadastrado', () => {
+    const order: Order = {
+      ...BASE_ORDER,
+      id: 'o-disc',
+      orderNumber: '2100-01',
+      operationDate: '2026-12-20',
+      status: 'concluido',
+      items: [
+        { productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 1000, quantity: 1, notes: '' }, // receita 1000, custo 250, lucro cheio 750
+        { productId: 'p2', productName: 'Refrigerante Lata', unitPriceCents: 1000, quantity: 1, notes: '' }, // receita 1000, sem custo
+      ],
+      subtotalCents: 2000,
+      discountCents: 400, // 50% (200) pertence ao item com custo
+      deliveryFeeCents: 0,
+      totalCents: 1600,
+    };
+
+    const report = buildSalesPeriodReport([order], PRODUCTS, '2026-12-20', '2026-12-20');
+    expect(report.totalDiscountCents).toBe(400);
+    expect(report.itemsRevenueCents + report.deliveryFeeCents - report.totalDiscountCents).toBe(report.totalRevenueCents);
+    expect(report.totalCostCents).toBe(250);
+    expect(report.totalProfitCents).toBe(550);
+  });
 });

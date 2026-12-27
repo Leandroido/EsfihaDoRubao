@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Product, ProductCategory } from '@/src/types/catalog';
 import { PRODUCT_CATEGORY_LABELS, PRODUCT_CATEGORY_ORDER } from '@/src/utils/orderFormat';
 import { filterAndSortProductsByQuery } from '@/src/utils/productCode';
 import { CatalogProductListItem } from './CatalogProductListItem';
+import { ListPaginationFooter } from './ListPaginationFooter';
 import { RecodeProductCodesModal } from './RecodeProductCodesModal';
 
 type CategoryFilter = 'todas' | ProductCategory;
@@ -38,6 +40,7 @@ export function CatalogProductsTab({ products, onCreate, onEdit, onGenerateMissi
       : products.filter((p) => p.category === selectedCategory);
     return filterAndSortProductsByQuery(byCategory, search);
   }, [products, selectedCategory, search]);
+  const pagination = useListPagination(filteredProducts, `${selectedCategory}:${search}`);
   const hasMissingCode = products.some((p) => !p.code?.trim());
 
   const filterOptions: Array<{ id: CategoryFilter; label: string }> = [
@@ -116,18 +119,17 @@ export function CatalogProductsTab({ products, onCreate, onEdit, onGenerateMissi
           Nenhum produto encontrado para o filtro selecionado.
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-[#F0EEE8]">
-          {filteredProducts.map((product) => (
-            <CatalogProductListItem
-              key={product.id}
-              product={product}
-              productsById={productsById}
-              onEdit={onEdit}
-              onToggleActive={onToggleActive}
-              onToggleUnavailable={onToggleUnavailable}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="mt-4 divide-y divide-[#F0EEE8]">
+            {pagination.visibleItems.map((product) => (
+              <CatalogProductListItem key={product.id} product={product} productsById={productsById} onEdit={onEdit} onToggleActive={onToggleActive} onToggleUnavailable={onToggleUnavailable} />
+            ))}
+          </ul>
+          <ListPaginationFooter
+            shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+            pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+          />
+        </>
       )}
       <RecodeProductCodesModal open={recodeOpen} products={products} running={recoding} onConfirm={() => void handleConfirmRecode()} onClose={() => setRecodeOpen(false)} />
     </div>

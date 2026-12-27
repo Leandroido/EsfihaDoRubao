@@ -4,8 +4,11 @@ import { DailyProfitStrip } from '@/src/components/DailyProfitStrip';
 import { DeleteOrderConfirmModal } from '@/src/components/DeleteOrderConfirmModal';
 import { OrderCard } from '@/src/components/OrderCard';
 import { OrdersQueueHeaderStats } from '@/src/components/OrdersQueueHeaderStats';
+import { SelectMotoboyModal } from '@/src/components/SelectMotoboyModal';
 import { useDailyExpenses } from '@/src/hooks/useDailyExpenses';
+import { useDailyMotoboys } from '@/src/hooks/useDailyMotoboys';
 import { useExpenseTypes } from '@/src/hooks/useExpenseTypes';
+import { useOrderMotoboyDispatch } from '@/src/hooks/useOrderMotoboyDispatch';
 import { useOrdersQueue, type OrderStatusFilter } from '@/src/hooks/useOrdersQueue';
 import type { Product } from '@/src/types/catalog';
 import type { DailyFeesReport, Order } from '@/src/types/order';
@@ -32,6 +35,7 @@ export function OrdersQueuePage({
   const queue = useOrdersQueue(ownerId);
   const expenseTypes = useExpenseTypes(ownerId, isAdmin);
   const dailyExpenses = useDailyExpenses(ownerId, queue.selectedDate, isAdmin);
+  const dailyMotoboys = useDailyMotoboys(ownerId, queue.selectedDate);
   const [expensesModalOpen, setExpensesModalOpen] = useState(false);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -40,6 +44,10 @@ export function OrdersQueuePage({
     () => calculateDailyProfitSummary(queue.orders, products, dailyExpenses.expenses, queue.selectedDate),
     [queue.orders, products, dailyExpenses.expenses, queue.selectedDate],
   );
+  const dispatch = useOrderMotoboyDispatch({
+    orders: queue.orders, motoboys: dailyMotoboys.motoboys,
+    changeStatus: queue.changeStatus, incrementMotoboyFee: dailyMotoboys.incrementMotoboyFee,
+  });
 
   const handleEditOrder = async (order: Order) => {
     if (!onEditOrder) return;
@@ -65,7 +73,7 @@ export function OrdersQueuePage({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila do Dia</h1>
         <OrdersQueueHeaderStats
-          selectedDate={queue.selectedDate} itemsTotalCents={queue.dailyItemsTotalCents}
+          selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
           feesTotalCents={queue.dailyFeesTotalCents} dailyTotalCents={queue.dailyTotalCents}
           onDateChange={queue.setSelectedDate}
           onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents })}
@@ -90,6 +98,7 @@ export function OrdersQueuePage({
       </div>
 
       {queue.error && <p role="alert" className="mt-3 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{queue.error}</p>}
+      {dispatch.notice && <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">{dispatch.notice}</p>}
 
       {queue.loading ? (
         <p className="py-16 text-center text-sm text-[#5C534E]">Carregando pedidos...</p>
@@ -102,7 +111,7 @@ export function OrdersQueuePage({
           {queue.filteredOrders.map((order) => (
             <OrderCard
               key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
-              onChangeStatus={(id, status) => void queue.changeStatus(id, status)} onPrint={onPrintOrder}
+              onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
               onEdit={onEditOrder ? (target) => void handleEditOrder(target) : undefined}
               onRequestDelete={setPendingDeleteOrder}
             />
@@ -115,9 +124,15 @@ export function OrdersQueuePage({
           open={expensesModalOpen} dateIso={queue.selectedDate} expenseTypes={expenseTypes.expenseTypes}
           expenses={dailyExpenses.expenses} loading={dailyExpenses.loading} error={dailyExpenses.error ?? expenseTypes.error}
           profitSummary={profitSummary} onAdd={dailyExpenses.addExpense} onEdit={dailyExpenses.editExpense}
-          onRemove={(id) => void dailyExpenses.removeExpense(id)} onClose={() => setExpensesModalOpen(false)}
+          onRemove={(id) => void dailyExpenses.removeExpense(id)}
+          onCopyPrevious={() => dailyExpenses.copyFromPreviousDay(expenseTypes.expenseTypes)}
+          onClose={() => setExpensesModalOpen(false)}
         />
       )}
+      <SelectMotoboyModal
+        order={dispatch.pendingPick?.order ?? null} options={dispatch.pendingPick?.options ?? []}
+        onConfirm={dispatch.confirmMotoboy} onCancel={dispatch.cancelMotoboy}
+      />
       <DeleteOrderConfirmModal
         order={pendingDeleteOrder} deleting={deleting}
         onCancel={() => setPendingDeleteOrder(null)} onConfirm={() => void handleConfirmDelete()}

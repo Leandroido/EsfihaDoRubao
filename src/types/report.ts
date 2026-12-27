@@ -36,6 +36,7 @@ export interface SalesPeriodReport {
   totalRevenueCents: number;
   itemsRevenueCents: number;
   deliveryFeeCents: number;
+  totalDiscountCents: number;
   totalCostCents: number;
   totalProfitCents: number;
   averageTicketCents: number;

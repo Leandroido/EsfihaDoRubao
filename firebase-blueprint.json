@@ -129,6 +129,17 @@
       },
       "required": ["pixKey", "pixMerchantName", "pixMerchantCity", "updatedBy", "updatedAt"]
     },
+    "PrimaryOwner": {
+      "title": "PrimaryOwner",
+      "description": "Registro único e imutável que identifica o proprietário principal que inicializou a loja.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "createdAt", "updatedAt"]
+    },
     "Order": {
       "title": "Order",
       "description": "Pedido manual de delivery com snapshot dos itens vendidos.",
@@ -155,6 +166,9 @@
         "changeForCents": { "type": ["integer", "null"] },
         "changeDueCents": { "type": "integer" },
         "notes": { "type": "string", "maxLength": 300 },
+        "motoboyExpenseTypeId": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "motoboyName": { "type": ["string", "null"], "maxLength": 80 },
+        "motoboyFeeAppliedCents": { "type": "integer" },
         "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -228,14 +242,14 @@
     },
     "DailyExpense": {
       "title": "DailyExpense",
-      "description": "Lançamento diário de gasto administrativo vinculado a um tipo de gasto cadastrado.",
+      "description": "Lançamento diário de gasto (valor >= 0; motoboys podem ser lidos e ter taxa somada por usuários autorizados).",
       "type": "object",
       "properties": {
         "operationDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
         "expenseTypeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "expenseName": { "type": "string", "minLength": 2, "maxLength": 80 },
         "expenseRole": { "type": "string", "enum": ["motoboy", "atendente", "ajudante", "outros"] },
-        "amountCents": { "type": "integer" },
+        "amountCents": { "type": "integer", "minimum": 0 },
         "notes": { "type": "string", "maxLength": 200 },
         "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -271,7 +285,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
-      "description": "Configurações da loja (documento 'store' para dados Pix)."
+      "description": "Configurações da loja ('store' para dados Pix e 'primaryOwner' para o proprietário inicial)."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },

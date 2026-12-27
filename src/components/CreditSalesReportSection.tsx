@@ -1,9 +1,11 @@
 import { Search } from 'lucide-react';
 import { useCreditSalesReport } from '@/src/hooks/useCreditSalesReport';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Order, SettledPaymentMethod } from '@/src/types/order';
 import { formatCents } from '@/src/utils/currency';
 import { CreditCustomerGroupCard } from './CreditCustomerGroupCard';
 import { CreditSettleModal } from './CreditSettleModal';
+import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface CreditSalesReportSectionProps {
   orders: Order[];
@@ -22,6 +24,7 @@ const FILTER_TABS = [
 /** Relatório de vendas "A prazo" agrupadas por cliente com filtro e baixa de pagamento. */
 export function CreditSalesReportSection({ orders, loading, error, truncated, onSettleOrders }: CreditSalesReportSectionProps) {
   const report = useCreditSalesReport(orders, onSettleOrders);
+  const pagination = useListPagination(report.filteredCustomers, `${report.filter}:${report.search}`);
 
   if (loading) {
     return <p className="py-16 text-center text-sm text-[#5C534E]">Carregando vendas a prazo...</p>;
@@ -94,11 +97,17 @@ export function CreditSalesReportSection({ orders, loading, error, truncated, on
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {report.filteredCustomers.map((group) => (
-            <CreditCustomerGroupCard key={group.key} group={group} filter={report.filter} onRequestSettle={report.setPending} />
-          ))}
-        </div>
+        <>
+          <div className="space-y-3">
+            {pagination.visibleItems.map((group) => (
+              <CreditCustomerGroupCard key={group.key} group={group} filter={report.filter} onRequestSettle={report.setPending} />
+            ))}
+          </div>
+          <ListPaginationFooter
+            shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+            pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+          />
+        </>
       )}
 
       <CreditSettleModal

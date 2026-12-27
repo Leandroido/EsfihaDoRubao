@@ -10,9 +10,23 @@ function isClientOffline(): boolean {
   return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-/** Atualiza apenas o status operacional de um pedido existente (enfileira offline se necessário). */
-export async function updateOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
-  const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { status, updatedAt: serverTimestamp() });
+/** Dados opcionais do motoboy vinculado ao despachar o pedido para entrega. */
+export interface OrderMotoboyMeta {
+  expenseTypeId: string;
+  name: string;
+  feeAppliedCents: number;
+}
+
+/** Atualiza o status operacional de um pedido existente e opcionalmente grava o motoboy vinculado. */
+export async function updateOrderStatus(
+  orderId: string,
+  status: OrderStatus,
+  motoboyMeta?: OrderMotoboyMeta,
+): Promise<void> {
+  const extra = motoboyMeta && status === 'saiu_para_entrega'
+    ? { motoboyExpenseTypeId: motoboyMeta.expenseTypeId, motoboyName: motoboyMeta.name, motoboyFeeAppliedCents: motoboyMeta.feeAppliedCents }
+    : {};
+  const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { status, ...extra, updatedAt: serverTimestamp() });
   if (isClientOffline()) {
     void promise.catch((error) => {
       try {

@@ -1,38 +1,39 @@
-import { collection, doc, getDocs, limit, onSnapshot, query, serverTimestamp, where, writeBatch, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, documentId, orderBy, query, serverTimestamp, where, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import type { Ingredient, IngredientPriceHistoryEntry, PurchaseNote, PurchaseNoteInput, PurchaseNoteItem } from '@/src/types/catalog';
 import { recalculateCompositeIngredients } from '@/src/utils/ingredientMath';
 import { mapFirestoreDocToPriceHistoryEntry, mapFirestoreDocToPurchaseNote, sanitizePurchaseNoteHeader } from '@/src/utils/purchaseNoteMapper';
 import { sanitizeText, VALIDATION_LIMITS } from '@/src/utils/validation';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
+import { fetchAllPaginated } from './firestorePagination';
 
 const NOTES_COLLECTION = 'purchaseNotes';
 const HISTORY_COLLECTION = 'ingredientPriceHistory';
 const INGREDIENTS_COLLECTION = 'ingredients';
 
-/** Assina as últimas notas de compra cadastradas para consulta rápida na tela. */
+/** Assina as notas de compra cadastradas com carregamento em lotes caso haja muitas notas. */
 export function subscribePurchaseNotes(onData: (notes: PurchaseNote[]) => void, onError: (error: Error) => void): Unsubscribe {
-  const q = query(collection(db, NOTES_COLLECTION), limit(100));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const notes = snapshot.docs.map((snap) => mapFirestoreDocToPurchaseNote(snap.id, snap.data(), timestampToIso));
-      notes.sort((a, b) => b.noteDate.localeCompare(a.noteDate) || b.createdAt.localeCompare(a.createdAt));
-      onData(notes);
-    },
-    (error) => {
-      try { handleFirestoreError(error, OperationType.LIST, NOTES_COLLECTION); }
-      catch (wrapped) { onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped))); }
-    },
+  const baseQuery = query(collection(db, NOTES_COLLECTION), orderBy(documentId()));
+  return subscribeChunkedQuery(
+    NOTES_COLLECTION,
+    baseQuery,
+    (snap) => mapFirestoreDocToPurchaseNote(snap.id, snap.data(), timestampToIso),
+    (notes) => onData([...notes].sort((a, b) => b.noteDate.localeCompare(a.noteDate) || b.createdAt.localeCompare(a.createdAt))),
+    onError,
+    200,
   );
 }
 
-/** Busca o histórico de alterações de preço de um ingrediente específico. */
+/** Busca todo o histórico de alterações de preço de um ingrediente em lotes paginados. */
 export async function fetchIngredientPriceHistory(ingredientId: string): Promise<IngredientPriceHistoryEntry[]> {
   try {
-    const q = query(collection(db, HISTORY_COLLECTION), where('ingredientId', '==', ingredientId), limit(50));
-    const snapshot = await getDocs(q);
-    const items = snapshot.docs.map((snap) => mapFirestoreDocToPriceHistoryEntry(snap.id, snap.data(), timestampToIso));
+    const baseQuery = query(collection(db, HISTORY_COLLECTION), where('ingredientId', '==', ingredientId));
+    const items = await fetchAllPaginated(
+      baseQuery,
+      (snap) => mapFirestoreDocToPriceHistoryEntry(snap.id, snap.data(), timestampToIso),
+      200,
+    );
     items.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.noteDate.localeCompare(a.noteDate));
     return items;
   } catch (error) { handleFirestoreError(error, OperationType.LIST, HISTORY_COLLECTION); }

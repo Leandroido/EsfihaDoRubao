@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import type { DailyFeesReport, ReceiptWidth } from '@/src/types/order';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr, formatTimeFromIso } from '@/src/utils/date';
+import { groupFeesByMotoboy } from '@/src/utils/feesReportGroup';
 
 interface DailyFeesPrintViewProps {
   report: DailyFeesReport | null;
@@ -54,21 +55,34 @@ export function DailyFeesPrintView({
         {report.orders.length === 0 ? (
           <p className="py-1 text-center">Nenhuma entrega registrada.</p>
         ) : (
-          <ul className="space-y-1">
-            {report.orders.map((order) => (
-              <li key={order.id}>
-                <div className="flex items-start justify-between gap-1.5">
-                  <span className="min-w-0 flex-1 font-semibold">
-                    {order.address.neighborhood || order.address.street || 'Entrega'}
-                  </span>
-                  <span className="shrink-0 tabular-nums">{formatCents(order.deliveryFeeCents)}</span>
+          <div className="space-y-2.5">
+            {groupFeesByMotoboy(report.orders).map((group) => (
+              <section key={group.key} className="space-y-1 border-b border-dotted border-black pb-1.5 last:border-b-0 last:pb-0">
+                <div className="flex items-start justify-between gap-1.5 font-bold uppercase">
+                  <span className="min-w-0 flex-1">{group.label}</span>
+                  <span className="shrink-0 tabular-nums">{formatCents(group.totalFeesCents)}</span>
                 </div>
-                <p className="text-[90%]">
-                  #{order.orderNumber} · {formatTimeFromIso(order.createdAt)}
+                <p className="text-[85%]">
+                  {group.orders.length} {group.orders.length === 1 ? 'entrega' : 'entregas'}
                 </p>
-              </li>
+                <ul className="space-y-1">
+                  {group.orders.map((order) => (
+                    <li key={order.id}>
+                      <div className="flex items-start justify-between gap-1.5">
+                        <span className="min-w-0 flex-1 font-semibold">
+                          {order.address.neighborhood || order.address.street || 'Entrega'}
+                        </span>
+                        <span className="shrink-0 tabular-nums">{formatCents(order.deliveryFeeCents)}</span>
+                      </div>
+                      <p className="text-[90%]">
+                        #{order.orderNumber} · {formatTimeFromIso(order.createdAt)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         )}
       </div>
 

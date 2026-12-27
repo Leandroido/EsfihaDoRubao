@@ -6,7 +6,7 @@ import {
   type BackupCollectionKey,
   type BackupPayload,
 } from '@/src/types/backup';
-import { getBackupCounts, parseBackupJson, triggerJsonDownload } from '@/src/utils/backupSerializer';
+import { getBackupCounts, parseBackupJson, readBackupFileText, triggerJsonDownload } from '@/src/utils/backupSerializer';
 import { getLocalDateIso } from '@/src/utils/date';
 import { DataBackupPreview } from './DataBackupPreview';
 
@@ -39,12 +39,12 @@ export function DataBackupCard({ ownerId }: DataBackupCardProps) {
   };
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = '';
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
     setFeedback(null);
     try {
-      const { payload, error } = parseBackupJson(await file.text());
+      const { payload, error } = parseBackupJson(await readBackupFileText(file));
       if (error || !payload) {
         setPendingPayload(null);
         setFeedback({ type: 'err', text: error ?? 'Arquivo JSON inválido.' });
@@ -55,6 +55,8 @@ export function DataBackupCard({ ownerId }: DataBackupCardProps) {
       setSelectedKeys(ALL_BACKUP_KEYS.filter((k) => counts[k] > 0));
     } catch {
       setFeedback({ type: 'err', text: 'Não foi possível ler o arquivo selecionado.' });
+    } finally {
+      input.value = '';
     }
   };
 

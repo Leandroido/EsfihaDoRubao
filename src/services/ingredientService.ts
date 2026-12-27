@@ -1,10 +1,11 @@
-import { collection, doc, limit, onSnapshot, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
+import { collection, doc, documentId, orderBy, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import type { Ingredient, IngredientInput } from '@/src/types/catalog';
 import { getLocalDateIso } from '@/src/utils/date';
 import { buildIngredientPayload, mapFirestoreDocToIngredient } from '@/src/utils/ingredientMapper';
 import { recalculateCompositeIngredients } from '@/src/utils/ingredientMath';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
 
 const COLLECTION_NAME = 'ingredients';
 const HISTORY_COLLECTION = 'ingredientPriceHistory';
@@ -16,20 +17,15 @@ export interface UpdateIngredientOptions {
   allIngredients?: Ingredient[];
 }
 
-/** Assina em tempo real os ingredientes compartilhados da loja. */
+/** Assina em tempo real os ingredientes compartilhados da loja com carregamento por partes. */
 export function subscribeIngredients(onData: (ingredients: Ingredient[]) => void, onError: (error: Error) => void): Unsubscribe {
-  const q = query(collection(db, COLLECTION_NAME), limit(300));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items = snapshot.docs.map((snap) => mapFirestoreDocToIngredient(snap.id, snap.data(), timestampToIso));
-      items.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-      onData(items);
-    },
-    (error) => {
-      try { handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME); }
-      catch (wrapped) { onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped))); }
-    },
+  const baseQuery = query(collection(db, COLLECTION_NAME), orderBy(documentId()));
+  return subscribeChunkedQuery(
+    COLLECTION_NAME,
+    baseQuery,
+    (snap) => mapFirestoreDocToIngredient(snap.id, snap.data(), timestampToIso),
+    (items) => onData([...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))),
+    onError,
   );
 }
 

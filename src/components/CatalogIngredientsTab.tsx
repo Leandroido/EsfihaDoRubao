@@ -1,7 +1,9 @@
 import { History, Pencil, Plus, Receipt } from 'lucide-react';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Ingredient, MeasurementUnit } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
 import { formatUnitLabel } from '@/src/utils/unitConversion';
+import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface CatalogIngredientsTabProps {
   ingredients: Ingredient[];
@@ -23,6 +25,7 @@ export function CatalogIngredientsTab({
   onViewHistory,
   onOpenPurchaseNote,
 }: CatalogIngredientsTabProps) {
+  const pagination = useListPagination(ingredients);
   return (
     <div className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
@@ -52,8 +55,9 @@ export function CatalogIngredientsTab({
           Nenhum ingrediente cadastrado ainda. Clique em Novo ingrediente para começar.
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-[#F0EEE8]">
-          {ingredients.map((ingredient) => (
+        <>
+          <ul className="mt-4 divide-y divide-[#F0EEE8]">
+            {pagination.visibleItems.map((ingredient) => (
             <li key={ingredient.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -109,7 +113,12 @@ export function CatalogIngredientsTab({
               </div>
             </li>
           ))}
-        </ul>
+          </ul>
+          <ListPaginationFooter
+            shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+            pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+          />
+        </>
       )}
     </div>
   );

@@ -18,11 +18,14 @@ const { setMock, updateMock, commitMock, getDocsMock, docMock } = vi.hoisted(() 
 vi.mock('firebase/firestore', () => ({
   collection: vi.fn((_db, col) => col),
   doc: docMock,
+  documentId: vi.fn(() => '__name__'),
   getDocs: getDocsMock,
   limit: vi.fn(),
   onSnapshot: vi.fn(),
+  orderBy: vi.fn(),
   query: vi.fn(),
   serverTimestamp: vi.fn(() => 'TS'),
+  startAfter: vi.fn(),
   where: vi.fn(),
   writeBatch: vi.fn(() => ({ set: setMock, update: updateMock, commit: commitMock })),
 }));

@@ -65,9 +65,44 @@ vi.mock('@/src/services/orderService', () => ({
 }));
 
 import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
+import { updateOrderStatus } from '@/src/services/orderService';
+import type { DailyExpense } from '@/src/types/expense';
+
+const incrementFeeMock = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const dailyMotoboysState: { items: DailyExpense[] } = { items: [] };
+
+vi.mock('@/src/services/expenseTypeService', () => ({
+  subscribeExpenseTypes: vi.fn((onData: (items: unknown[]) => void) => {
+    onData([]);
+    return vi.fn();
+  }),
+  createExpenseType: vi.fn(),
+  updateExpenseType: vi.fn(),
+  deleteExpenseType: vi.fn(),
+}));
+
+vi.mock('@/src/services/dailyExpenseService', () => ({
+  subscribeDailyExpensesByDate: vi.fn((_d: string, onData: (items: unknown[]) => void) => {
+    onData([]);
+    return vi.fn();
+  }),
+  createDailyExpense: vi.fn(),
+  updateDailyExpense: vi.fn(),
+  deleteDailyExpense: vi.fn(),
+}));
+
+vi.mock('@/src/services/dailyExpenseOps', () => ({
+  fetchLatestDailyExpensesBefore: vi.fn(async () => null),
+  subscribeDailyMotoboysByDate: vi.fn((_d: string, onData: (items: DailyExpense[]) => void) => {
+    onData(dailyMotoboysState.items);
+    return vi.fn();
+  }),
+  incrementMotoboyExpenseById: (...args: unknown[]) => incrementFeeMock(...args),
+}));
 
 describe('OrdersQueuePage', () => {
   it('permite que admin abra confirmação e exclua o pedido', async () => {
+    dailyMotoboysState.items = [];
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
 
@@ -85,6 +120,7 @@ describe('OrdersQueuePage', () => {
   });
 
   it('oculta botão de exclusão e faixa de lucro para atendente comum', () => {
+    dailyMotoboysState.items = [];
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
     expect(screen.queryByText('Lucro bruto')).not.toBeInTheDocument();
@@ -92,6 +128,7 @@ describe('OrdersQueuePage', () => {
   });
 
   it('mostra total de itens vendidos e botão com total de taxas do dia ignorando cancelados', async () => {
+    dailyMotoboysState.items = [];
     const user = userEvent.setup();
     const onOpenFeesReport = vi.fn();
     render(
@@ -103,7 +140,7 @@ describe('OrdersQueuePage', () => {
       />,
     );
 
-    expect(screen.getByText('Itens:')).toBeInTheDocument();
+    expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 33,00')).toBeInTheDocument();
     expect(screen.getByText('Total:')).toBeInTheDocument();
     expect(screen.getByText('R$ 40,00')).toBeInTheDocument();
@@ -116,5 +153,58 @@ describe('OrdersQueuePage', () => {
     expect(payload.totalFeesCents).toBe(700);
     expect(payload.orders).toHaveLength(1);
     expect(payload.orders[0].id).toBe('o2');
+  });
+
+  it('atendente seleciona automaticamente único motoboy do dia e soma taxa ao sair para entrega', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Saiu para entrega' }));
+
+    expect(updateOrderStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega', {
+      expenseTypeId: 'm1',
+      name: 'Motoboy 1',
+      feeAppliedCents: 700,
+    });
+    expect(incrementFeeMock).toHaveBeenCalledWith('d1', 700);
+    expect(await screen.findByText(/saiu com Motoboy 1/i)).toBeInTheDocument();
+  });
+
+  it('atendente abre modal para escolher motoboy quando há mais de um no dia', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd2', operationDate: '2026-12-27', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Saiu para entrega' }));
+    expect(screen.getByRole('dialog', { name: /Selecionar motoboy/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Motoboy 2/i }));
+    expect(updateOrderStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega', {
+      expenseTypeId: 'm2',
+      name: 'Motoboy 2',
+      feeAppliedCents: 700,
+    });
+    expect(incrementFeeMock).toHaveBeenCalledWith('d2', 700);
+  });
+
+  it('soma valores vendidos sem taxas considerando desconto para fechar com Taxas e Total', async () => {
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([{ ...SAMPLE_ORDER, fulfillmentType: 'delivery', subtotalCents: 3000, deliveryFeeCents: 700, discountCents: 500, totalCents: 3200 }]);
+      return vi.fn();
+    });
+    render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
+    expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
+    expect(screen.getByText('R$ 25,00')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Taxas:.*7,00/i })).toBeInTheDocument();
+    expect(screen.getAllByText('R$ 32,00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText('Descontos:')).not.toBeInTheDocument();
   });
 });

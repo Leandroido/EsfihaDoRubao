@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Search } from 'lucide-react';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Product, ProductCategory } from '@/src/types/catalog';
 import type { OrderItem } from '@/src/types/order';
 import { PRODUCT_CATEGORY_LABELS } from '@/src/utils/orderFormat';
 import { filterAndSortProductsByQuery } from '@/src/utils/productCode';
 import { CatalogPickerItem } from './CatalogPickerItem';
+import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface CatalogPickerProps {
   products: Product[];
@@ -24,14 +26,7 @@ const CATEGORIES: Array<'todos' | ProductCategory> = ['todos', 'esfiha_salgada',
  * incluir e focar quantidade no carrinho, e Tab para pular ao formulário do pedido.
  */
 export function CatalogPicker({
-  products,
-  cartItems,
-  searchInputRef,
-  autoFocusSearch = false,
-  clearSearchSignal = 0,
-  onAdd,
-  onDecrement,
-  onTabToDelivery,
+  products, cartItems, searchInputRef, autoFocusSearch = false, clearSearchSignal = 0, onAdd, onDecrement, onTabToDelivery,
 }: CatalogPickerProps) {
   const [category, setCategory] = useState<'todos' | ProductCategory>('todos');
   const [search, setSearch] = useState('');
@@ -45,8 +40,7 @@ export function CatalogPicker({
   };
 
   useEffect(() => {
-    if (!autoFocusSearch) return;
-    localInputRef.current?.focus({ preventScroll: true });
+    if (autoFocusSearch) localInputRef.current?.focus({ preventScroll: true });
   }, [autoFocusSearch]);
 
   useEffect(() => {
@@ -63,16 +57,17 @@ export function CatalogPicker({
     const byCategory = products.filter((p) => p.active && (category === 'todos' || p.category === category));
     return filterAndSortProductsByQuery(byCategory, search);
   }, [products, category, search]);
+  const pagination = useListPagination(activeProducts, `${category}:${search}`, 50);
 
   useEffect(() => { setHighlightedIndex(0); }, [search, category]);
   useEffect(() => { itemRefs.current[highlightedIndex]?.scrollIntoView?.({ block: 'nearest' }); }, [highlightedIndex]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    const target = activeProducts[highlightedIndex];
-    if (event.key === 'ArrowDown' && activeProducts.length > 0) {
+    const target = pagination.visibleItems[highlightedIndex];
+    if (event.key === 'ArrowDown' && pagination.visibleItems.length > 0) {
       event.preventDefault();
-      setHighlightedIndex((prev) => Math.min(activeProducts.length - 1, prev + 1));
-    } else if (event.key === 'ArrowUp' && activeProducts.length > 0) {
+      setHighlightedIndex((prev) => Math.min(pagination.visibleItems.length - 1, prev + 1));
+    } else if (event.key === 'ArrowUp' && pagination.visibleItems.length > 0) {
       event.preventDefault();
       setHighlightedIndex((prev) => Math.max(0, prev - 1));
     } else if ((event.key === 'ArrowRight' || event.key === 'Enter') && target) {
@@ -94,14 +89,9 @@ export function CatalogPicker({
         <div className="relative w-full min-w-0">
           <Search className="pointer-events-none absolute top-1/2 left-3.5 h-5 w-5 -translate-y-1/2 text-[#78716C]" />
           <input
-            ref={setSearchRef}
-            autoFocus={autoFocusSearch}
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Buscar por código ou nome (↑↓ → / Enter / Tab)..."
-            aria-label="Buscar item do cardápio"
+            ref={setSearchRef} autoFocus={autoFocusSearch} type="search" value={search}
+            onChange={(e) => setSearch(e.target.value)} onKeyDown={handleKeyDown}
+            placeholder="Buscar por código ou nome (↑↓ → / Enter / Tab)..." aria-label="Buscar item do cardápio"
             className="min-h-[52px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] pr-4 pl-11 text-base text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:ring-2 focus:ring-[#B73116]/30 focus:outline-none"
           />
         </div>
@@ -110,9 +100,7 @@ export function CatalogPicker({
       <div className="mt-3 flex max-w-full gap-1.5 overflow-x-auto pb-1">
         {CATEGORIES.map((cat) => (
           <button
-            key={cat}
-            type="button"
-            onClick={() => setCategory(cat)}
+            key={cat} type="button" onClick={() => setCategory(cat)}
             className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
               category === cat ? 'bg-[#1E1916] text-white' : 'bg-[#F5F5F4] text-[#5C534E] hover:text-[#1E1916]'
             }`}
@@ -125,20 +113,21 @@ export function CatalogPicker({
       {activeProducts.length === 0 ? (
         <p className="py-10 text-center text-sm text-[#5C534E]">Nenhum produto ativo encontrado.</p>
       ) : (
-        <ul className="mt-3 divide-y divide-[#F0EEE8]">
-          {activeProducts.map((product, index) => (
-            <CatalogPickerItem
-              key={product.id}
-              product={product}
-              quantity={qtyByProductId.get(product.id) ?? 0}
-              highlighted={index === highlightedIndex}
-              itemRef={(el) => { itemRefs.current[index] = el; }}
-              onHighlight={() => setHighlightedIndex(index)}
-              onAdd={onAdd}
-              onDecrement={onDecrement}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="mt-3 divide-y divide-[#F0EEE8]">
+            {pagination.visibleItems.map((product, index) => (
+              <CatalogPickerItem
+                key={product.id} product={product} quantity={qtyByProductId.get(product.id) ?? 0}
+                highlighted={index === highlightedIndex} itemRef={(el) => { itemRefs.current[index] = el; }}
+                onHighlight={() => setHighlightedIndex(index)} onAdd={onAdd} onDecrement={onDecrement}
+              />
+            ))}
+          </ul>
+          <ListPaginationFooter
+            shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+            pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+          />
+        </>
       )}
     </section>
   );

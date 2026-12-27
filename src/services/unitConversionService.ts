@@ -3,8 +3,8 @@ import {
   collection,
   deleteDoc,
   doc,
-  limit,
-  onSnapshot,
+  documentId,
+  orderBy,
   query,
   serverTimestamp,
   updateDoc,
@@ -14,26 +14,22 @@ import type { UnitConversion, UnitConversionInput } from '@/src/types/catalog';
 import { buildUnitConversionPayload, mapFirestoreDocToUnitConversion } from '@/src/utils/unitMapper';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
 
 const COLLECTION_NAME = 'unitConversions';
 
-/** Assina em tempo real as regras de conversão de unidades cadastradas na loja. */
+/** Assina em tempo real as regras de conversão de unidades com carregamento por partes. */
 export function subscribeUnitConversions(
   onData: (conversions: UnitConversion[]) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  const q = query(collection(db, COLLECTION_NAME), limit(200));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items = snapshot.docs.map((snap) => mapFirestoreDocToUnitConversion(snap.id, snap.data(), timestampToIso));
-      items.sort((a, b) => `${a.fromUnit}->${a.toUnit}`.localeCompare(`${b.fromUnit}->${b.toUnit}`, 'pt-BR'));
-      onData(items);
-    },
-    (error) => {
-      try { handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME); }
-      catch (wrapped) { onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped))); }
-    },
+  const baseQuery = query(collection(db, COLLECTION_NAME), orderBy(documentId()));
+  return subscribeChunkedQuery(
+    COLLECTION_NAME,
+    baseQuery,
+    (snap) => mapFirestoreDocToUnitConversion(snap.id, snap.data(), timestampToIso),
+    (items) => onData([...items].sort((a, b) => `${a.fromUnit}->${a.toUnit}`.localeCompare(`${b.fromUnit}->${b.toUnit}`, 'pt-BR'))),
+    onError,
   );
 }
 

@@ -1,11 +1,12 @@
 import {
-  collection, deleteDoc, doc, getDoc, limit, onSnapshot, query, serverTimestamp, setDoc, updateDoc, writeBatch,
+  collection, deleteDoc, doc, documentId, getDoc, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import { normalizeEmail, type InvitedUser, type InvitedUserInput, type UserRole } from '@/src/types/auth';
 import { sanitizeText } from '@/src/utils/validation';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
 
 const COLLECTION_NAME = 'invitedUsers';
 
@@ -51,10 +52,13 @@ export async function checkUserAccess(email: string | null | undefined, ctx?: Ac
   }
 }
 
-/** Assina a lista completa de convidados (acesso exclusivo para administradores). */
+/** Assina a lista completa de convidados com carregamento por partes (exclusivo admin). */
 export function subscribeInvitedUsers(onData: (users: InvitedUser[]) => void, onError: (error: Error) => void): Unsubscribe {
-  return onSnapshot(query(collection(db, COLLECTION_NAME), limit(100)), (snapshot) => {
-    const items: InvitedUser[] = snapshot.docs.map((snap) => {
+  const baseQuery = query(collection(db, COLLECTION_NAME), orderBy(documentId()));
+  return subscribeChunkedQuery<InvitedUser>(
+    COLLECTION_NAME,
+    baseQuery,
+    (snap) => {
       const d = snap.data();
       return {
         id: snap.id, email: String(d.email ?? snap.id), name: String(d.name ?? ''),
@@ -62,13 +66,10 @@ export function subscribeInvitedUsers(onData: (users: InvitedUser[]) => void, on
         isPrimaryOwner: Boolean(d.isPrimaryOwner),
         invitedBy: String(d.invitedBy ?? ''), createdAt: timestampToIso(d.createdAt), updatedAt: timestampToIso(d.updatedAt),
       };
-    });
-    items.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
-    onData(items);
-  }, (error) => {
-    try { handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME); }
-    catch (wrapped) { onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped))); }
-  });
+    },
+    (items) => onData([...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))),
+    onError,
+  );
 }
 
 /** Convida uma nova conta Google usando o e-mail em minúsculas como ID do documento. */

@@ -1,43 +1,32 @@
-import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, query, serverTimestamp, updateDoc, type Unsubscribe } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, documentId, orderBy, query, serverTimestamp, updateDoc, type Unsubscribe } from 'firebase/firestore';
 import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
 import { sanitizeText, VALIDATION_LIMITS } from '@/src/utils/validation';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
 
 const COLLECTION_NAME = 'deliveryZones';
 
-/** Assina em tempo real as taxas de entrega compartilhadas da loja. */
+/** Assina em tempo real as taxas de entrega compartilhadas da loja com carregamento por partes. */
 export function subscribeDeliveryZones(
   _ownerId: string,
   onData: (zones: DeliveryZone[]) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
-  const q = query(collection(db, COLLECTION_NAME), limit(150));
-  return onSnapshot(
-    q,
-    (snapshot) => {
-      const items: DeliveryZone[] = snapshot.docs.map((snap) => {
-        const data = snap.data();
-        return {
-          id: snap.id,
-          neighborhood: String(data.neighborhood ?? ''),
-          feeCents: Number(data.feeCents ?? 0),
-          active: Boolean(data.active),
-          ownerId: String(data.ownerId ?? ''),
-          createdAt: timestampToIso(data.createdAt),
-          updatedAt: timestampToIso(data.updatedAt),
-        };
-      });
-      items.sort((a, b) => a.neighborhood.localeCompare(b.neighborhood, 'pt-BR'));
-      onData(items);
+  const baseQuery = query(collection(db, COLLECTION_NAME), orderBy(documentId()));
+  return subscribeChunkedQuery(
+    COLLECTION_NAME,
+    baseQuery,
+    (snap) => {
+      const data = snap.data();
+      return {
+        id: snap.id, neighborhood: String(data.neighborhood ?? ''), feeCents: Number(data.feeCents ?? 0),
+        active: Boolean(data.active), ownerId: String(data.ownerId ?? ''),
+        createdAt: timestampToIso(data.createdAt), updatedAt: timestampToIso(data.updatedAt),
+      };
     },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
-    },
+    (items) => onData([...items].sort((a, b) => a.neighborhood.localeCompare(b.neighborhood, 'pt-BR'))),
+    onError,
   );
 }
 

@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import type { CustomerFormInput, CustomerLookupResult, CustomerRecord } from '@/src/types/customer';
 import type { OrderInput } from '@/src/types/order';
 import { normalizePhoneDigits } from '@/src/utils/customerLookup';
@@ -6,10 +6,10 @@ import { buildCustomerOrderUpdate, mapDocToCustomerRecord, sanitizeCustomerAddre
 import { sanitizeText, VALIDATION_LIMITS } from '@/src/utils/validation';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { fetchAllCollectionDocs } from './firestorePagination';
 import { findLatestOrderByPhone } from './orderService';
 
 const COLLECTION_NAME = 'customers';
-const MAX_CUSTOMERS_LIST = 500;
 
 /** Busca estritamente em `customers` pelo telefone normalizado (sem fallback em pedidos). */
 export async function getCustomerRecordByPhone(rawPhone: string): Promise<CustomerRecord | null> {
@@ -23,13 +23,13 @@ export async function getCustomerRecordByPhone(rawPhone: string): Promise<Custom
   }
 }
 
-/** Lista clientes cadastrados na coleção `customers`, ordenados por nome. */
+/** Lista todos os clientes cadastrados em `customers` por lotes paginados, ordenados por nome. */
 export async function listCustomers(): Promise<CustomerRecord[]> {
   try {
-    const snap = await getDocs(query(collection(db, COLLECTION_NAME), limit(MAX_CUSTOMERS_LIST)));
-    return snap.docs
-      .map((d) => mapDocToCustomerRecord(d.id, d.data() as Record<string, unknown>, timestampToIso))
-      .sort((a, b) => (a.name || a.phone).localeCompare(b.name || b.phone, 'pt-BR'));
+    const items = await fetchAllCollectionDocs(COLLECTION_NAME, (d) =>
+      mapDocToCustomerRecord(d.id, d.data() as Record<string, unknown>, timestampToIso),
+    );
+    return items.sort((a, b) => (a.name || a.phone).localeCompare(b.name || b.phone, 'pt-BR'));
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
   }

@@ -5,6 +5,9 @@ export type BackupCollectionKey =
   | 'ingredients'
   | 'products'
   | 'deliveryZones'
+  | 'customers'
+  | 'expenseTypes'
+  | 'dailyExpenses'
   | 'purchaseNotes'
   | 'ingredientPriceHistory'
   | 'orders'
@@ -28,6 +31,9 @@ export interface BackupPayload {
     ingredients: BackupRecord[];
     products: BackupRecord[];
     deliveryZones: BackupRecord[];
+    customers: BackupRecord[];
+    expenseTypes: BackupRecord[];
+    dailyExpenses: BackupRecord[];
     purchaseNotes: BackupRecord[];
     ingredientPriceHistory: BackupRecord[];
     orders: BackupRecord[];
@@ -54,6 +60,9 @@ export const BACKUP_COLLECTION_LABELS: Record<BackupCollectionKey, string> = {
   ingredients: 'Ingredientes',
   products: 'Produtos',
   deliveryZones: 'Taxas de entrega',
+  customers: 'Clientes',
+  expenseTypes: 'Cadastro de gastos',
+  dailyExpenses: 'Gastos diários',
   purchaseNotes: 'Notas de compra',
   ingredientPriceHistory: 'Histórico de preços',
   orders: 'Pedidos',
@@ -61,13 +70,16 @@ export const BACKUP_COLLECTION_LABELS: Record<BackupCollectionKey, string> = {
   invitedUsers: 'Usuários convidados',
 };
 
-/** Ordem canônica das coleções incluídas no backup JSON. */
+/** Ordem canônica das coleções incluídas no backup JSON (expenseTypes antes de dailyExpenses). */
 export const ALL_BACKUP_KEYS: BackupCollectionKey[] = [
   'measurementUnits',
   'unitConversions',
   'ingredients',
   'products',
   'deliveryZones',
+  'customers',
+  'expenseTypes',
+  'dailyExpenses',
   'purchaseNotes',
   'ingredientPriceHistory',
   'orders',

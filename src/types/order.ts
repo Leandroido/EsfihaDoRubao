@@ -74,6 +74,9 @@ export interface Order {
   changeForCents: number | null;
   changeDueCents: number;
   notes: string;
+  motoboyExpenseTypeId?: string | null;
+  motoboyName?: string | null;
+  motoboyFeeAppliedCents?: number;
   ownerId: string;
   createdAt: string;
   updatedAt: string;

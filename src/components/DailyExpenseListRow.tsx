@@ -17,9 +17,9 @@ export function DailyExpenseListRow({ entry, onEdit, onRemove, onError }: DailyE
   const [editingAmount, setEditingAmount] = useState('');
 
   const handleSave = async () => {
-    const parsed = parseReaisToCents(editingAmount);
-    if (parsed === null || parsed <= 0) {
-      onError('Informe um valor válido maior que zero.');
+    const parsed = editingAmount.trim() === '' ? 0 : parseReaisToCents(editingAmount);
+    if (parsed === null || parsed < 0) {
+      onError('Informe um valor válido (zero ou maior).');
       return;
     }
     const err = await onEdit(entry.id, {

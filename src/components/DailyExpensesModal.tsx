@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { X } from 'lucide-react';
+import { DailyExpenseAddForm } from '@/src/components/DailyExpenseAddForm';
 import { DailyExpenseListRow } from '@/src/components/DailyExpenseListRow';
 import type { DailyExpense, DailyExpenseInput, DailyProfitSummary, ExpenseType } from '@/src/types/expense';
-import { formatCents, formatCentsToInput, parseReaisToCents } from '@/src/utils/currency';
+import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
-import { EXPENSE_ROLE_LABELS } from '@/src/utils/expenseMath';
 
 interface DailyExpensesModalProps {
   open: boolean;
@@ -17,46 +17,33 @@ interface DailyExpensesModalProps {
   onAdd: (input: DailyExpenseInput) => Promise<string | null>;
   onEdit: (id: string, patch: Pick<DailyExpenseInput, 'expenseName' | 'expenseRole' | 'amountCents' | 'notes'>) => Promise<string | null>;
   onRemove: (id: string) => void;
+  onCopyPrevious?: () => Promise<{ copiedCount: number; sourceDate?: string; error?: string }>;
   onClose: () => void;
 }
 
 /** Modal administrativo para lançar gastos do dia e acompanhar lucro bruto e líquido. */
 export function DailyExpensesModal({
-  open, dateIso, expenseTypes, expenses, loading, error, profitSummary, onAdd, onEdit, onRemove, onClose,
+  open, dateIso, expenseTypes, expenses, loading, error, profitSummary, onAdd, onEdit, onRemove, onCopyPrevious, onClose,
 }: DailyExpensesModalProps) {
   const activeTypes = expenseTypes.filter((item) => item.active);
-  const [selectedTypeId, setSelectedTypeId] = useState('');
-  const [amountText, setAmountText] = useState('');
-  const [notes, setNotes] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
 
   if (!open) return null;
 
-  const handleSelectType = (typeId: string) => {
-    setSelectedTypeId(typeId);
-    setFormError(null);
-    const chosen = activeTypes.find((item) => item.id === typeId);
-    setAmountText(chosen && chosen.defaultAmountCents > 0 ? formatCentsToInput(chosen.defaultAmountCents) : '');
-  };
-
-  const handleAdd = async (event: FormEvent) => {
-    event.preventDefault();
-    const chosen = activeTypes.find((item) => item.id === selectedTypeId);
-    if (!chosen) { setFormError('Selecione um gasto cadastrado.'); return; }
-    const amountCents = parseReaisToCents(amountText);
-    if (amountCents === null || amountCents <= 0) { setFormError('Informe um valor válido maior que zero.'); return; }
-    setSaving(true);
-    setFormError(null);
-    const err = await onAdd({
-      operationDate: dateIso, expenseTypeId: chosen.id, expenseName: chosen.name,
-      expenseRole: chosen.role, amountCents, notes: notes.trim(),
-    });
-    setSaving(false);
-    if (err) { setFormError(err); return; }
-    setSelectedTypeId('');
-    setAmountText('');
-    setNotes('');
+  const handleCopyPrevious = async () => {
+    if (!onCopyPrevious) return;
+    setCopying(true); setFormError(null); setCopyNotice(null);
+    const res = await onCopyPrevious();
+    setCopying(false);
+    if (res.error) { setFormError(res.error); return; }
+    if (!res.sourceDate) { setCopyNotice('Nenhum dia anterior com gastos encontrado.'); return; }
+    setCopyNotice(
+      res.copiedCount > 0
+        ? `${res.copiedCount} gasto(s) copiado(s) de ${formatDateBr(res.sourceDate)}.`
+        : `Todos os gastos de ${formatDateBr(res.sourceDate)} já estão lançados hoje.`,
+    );
   };
 
   const hasCost = profitSummary.hasCostData;
@@ -98,27 +85,15 @@ export function DailyExpensesModal({
             </p>
           )}
 
-          <form onSubmit={(e) => void handleAdd(e)} className="space-y-2.5 rounded-xl border border-[#E6E2DC] p-3">
-            <div className="grid gap-2.5 sm:grid-cols-[1fr_120px]">
-              <select aria-label="Selecionar gasto" value={selectedTypeId} onChange={(e) => handleSelectType(e.target.value)} className="min-h-[42px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-xs font-medium text-[#1E1916] focus:border-[#B73116] focus:bg-white focus:outline-none">
-                <option value="">Selecione um gasto...</option>
-                {activeTypes.map((item) => (
-                  <option key={item.id} value={item.id}>{item.name} ({EXPENSE_ROLE_LABELS[item.role]})</option>
-                ))}
-              </select>
-              <input aria-label="Valor do gasto" type="text" inputMode="decimal" value={amountText} onChange={(e) => setAmountText(e.target.value)} placeholder="Valor (R$)" className="min-h-[42px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 font-mono text-xs text-[#1E1916] focus:border-[#B73116] focus:bg-white focus:outline-none" />
-            </div>
-            <div className="flex gap-2">
-              <input aria-label="Observação do gasto" type="text" maxLength={200} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Observação (opcional)" className="min-h-[40px] min-w-0 flex-1 rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-xs focus:border-[#B73116] focus:bg-white focus:outline-none" />
-              <button type="submit" disabled={saving || activeTypes.length === 0} className="min-h-[40px] shrink-0 rounded-xl bg-[#B73116] px-3.5 text-xs font-bold text-white hover:bg-[#962610] disabled:opacity-50">
-                {saving ? 'Salvando...' : 'Lançar'}
-              </button>
-            </div>
-            {activeTypes.length === 0 && (
-              <p className="text-[11px] text-[#5C534E]">Cadastre gastos ativos em <strong>Cadastros &gt; Gastos</strong> para lançá-los aqui.</p>
-            )}
-          </form>
+          <DailyExpenseAddForm
+            dateIso={dateIso} activeTypes={activeTypes} existingExpenses={expenses}
+            onAdd={onAdd} onCopyPrevious={onCopyPrevious ? () => void handleCopyPrevious() : undefined}
+            copying={copying} onError={setFormError}
+          />
 
+          {copyNotice && (
+            <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">{copyNotice}</p>
+          )}
           {(formError || error) && (
             <p role="alert" className="rounded-xl bg-[#FDF2EE] px-3 py-2 text-xs font-medium text-[#962610]">{formError ?? error}</p>
           )}

@@ -34,7 +34,7 @@ export function validateDailyExpenseInput(input: DailyExpenseInput): string | nu
   if (!input.expenseTypeId.trim()) return 'Selecione um gasto cadastrado.';
   if (input.expenseName.trim().length < 2) return 'Nome do gasto inválido.';
   if (!EXPENSE_ROLE_ORDER.includes(input.expenseRole)) return 'Categoria de gasto inválida.';
-  if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) return 'Informe um valor maior que zero.';
+  if (!Number.isInteger(input.amountCents) || input.amountCents < 0) return 'Informe um valor válido (zero ou maior).';
   if (input.amountCents > VALIDATION_LIMITS.maxPriceCents) return 'Valor acima do limite permitido.';
   if (input.notes.trim().length > 200) return 'Observação deve ter até 200 caracteres.';
   return null;
@@ -72,4 +72,23 @@ export function calculateDailyProfitSummary(
     totalItemsQty: report.totalItemsQty,
     itemsWithCostQty: report.itemsWithCostQty,
   };
+}
+/** Resultado da resolução de motoboy considerando apenas os motoboys lançados nos gastos do dia. */
+export type MotoboySelectionResult =
+  | { mode: 'auto'; motoboy: DailyExpense; options: DailyExpense[] }
+  | { mode: 'pick'; options: DailyExpense[] }
+  | { mode: 'none'; options: DailyExpense[] };
+
+/** Resolve o motoboy do pedido usando exclusivamente os motoboys presentes nos gastos do dia. */
+export function resolveMotoboySelection(dailyExpenses: readonly DailyExpense[]): MotoboySelectionResult {
+  const seen = new Set<string>();
+  const todayMotoboys: DailyExpense[] = [];
+  for (const entry of dailyExpenses) {
+    if (entry.expenseRole !== 'motoboy' || seen.has(entry.expenseTypeId)) continue;
+    seen.add(entry.expenseTypeId);
+    todayMotoboys.push(entry);
+  }
+  if (todayMotoboys.length === 1) return { mode: 'auto', motoboy: todayMotoboys[0], options: todayMotoboys };
+  if (todayMotoboys.length > 1) return { mode: 'pick', options: todayMotoboys };
+  return { mode: 'none', options: [] };
 }

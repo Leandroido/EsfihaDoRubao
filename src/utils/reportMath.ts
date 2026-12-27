@@ -26,15 +26,11 @@ function mergeSoldItem(map: Map<string, SoldItemSummary>, item: OrderItem, qty: 
     map.set(key, { key, productId: item.productId, productName: item.productName, quantity: qty, revenueCents: rev, costCents: hasCost ? cost : null, profitCents: hasCost ? profit : null, hasCost });
     return;
   }
-  prev.quantity += qty;
-  prev.revenueCents += rev;
+  prev.quantity += qty; prev.revenueCents += rev;
   if (prev.hasCost && hasCost && prev.costCents !== null && prev.profitCents !== null) {
-    prev.costCents += cost;
-    prev.profitCents += profit;
+    prev.costCents += cost; prev.profitCents += profit;
   } else {
-    prev.hasCost = false;
-    prev.costCents = null;
-    prev.profitCents = null;
+    prev.hasCost = false; prev.costCents = null; prev.profitCents = null;
   }
 }
 
@@ -50,7 +46,7 @@ export function buildSalesPeriodReport(
   const itemsMap = new Map<string, SoldItemSummary>();
   const paymentTotals: Record<PaymentMethod, number> = { pix: 0, dinheiro: 0, cartao_credito: 0, cartao_debito: 0, a_prazo: 0 };
   let ordersCount = 0, canceledCount = 0, deliveryCount = 0, pickupCount = 0;
-  let totalRevenueCents = 0, itemsRevenueCents = 0, deliveryFeeCents = 0, totalCostCents = 0, totalProfitCents = 0, totalItemsQty = 0, itemsWithCostQty = 0;
+  let totalRevenueCents = 0, itemsRevenueCents = 0, deliveryFeeCents = 0, totalDiscountCents = 0, totalCostCents = 0, totalProfitCents = 0, totalItemsQty = 0, itemsWithCostQty = 0;
 
   for (const order of orders) {
     if (order.status === 'cancelado') { canceledCount += 1; continue; }
@@ -69,29 +65,33 @@ export function buildSalesPeriodReport(
     day.deliveryFeeCents += order.deliveryFeeCents;
 
     const orderDiscount = Math.max(0, Math.trunc(order.discountCents ?? 0));
-    let orderHasCost = false;
+    totalDiscountCents += orderDiscount;
+    let orderCostItemsRev = 0, orderTotalQty = 0, orderCostQty = 0;
     for (const item of order.items) {
       const qty = Math.max(0, Math.trunc(item.quantity));
       const itemRev = Math.max(0, Math.trunc(item.unitPriceCents)) * qty;
       const unitCost = byId.get(item.productId) ?? byName.get(item.productName.trim().toLowerCase()) ?? null;
-      totalItemsQty += qty;
-      day.itemsCount += qty;
+      totalItemsQty += qty; day.itemsCount += qty; orderTotalQty += qty;
       if (unitCost !== null) {
-        orderHasCost = true;
         const itemCost = unitCost * qty;
         const itemProfit = itemRev - itemCost;
+        orderCostItemsRev += itemRev; orderCostQty += qty;
         itemsWithCostQty += qty; totalCostCents += itemCost; totalProfitCents += itemProfit;
         day.itemsWithCostCount += qty; day.costCents += itemCost; day.profitCents += itemProfit;
       }
       mergeSoldItem(itemsMap, item, qty, itemRev, unitCost);
     }
-    if (orderHasCost && orderDiscount > 0) { totalProfitCents -= orderDiscount; day.profitCents -= orderDiscount; }
+    if (orderCostQty > 0 && orderDiscount > 0) {
+      const discountShare = orderCostQty === orderTotalQty || order.subtotalCents <= 0
+        ? orderDiscount
+        : Math.round(orderDiscount * (orderCostItemsRev / order.subtotalCents));
+      totalProfitCents -= discountShare; day.profitCents -= discountShare;
+    }
     dailyMap.set(order.operationDate, day);
   }
-
   return {
     startDate, endDate, ordersCount, canceledCount, deliveryCount, pickupCount, totalRevenueCents, itemsRevenueCents,
-    deliveryFeeCents, totalCostCents, totalProfitCents, totalItemsQty, itemsWithCostQty, paymentTotals,
+    deliveryFeeCents, totalDiscountCents, totalCostCents, totalProfitCents, totalItemsQty, itemsWithCostQty, paymentTotals,
     averageTicketCents: ordersCount > 0 ? Math.round(totalRevenueCents / ordersCount) : 0,
     dailyRows: [...dailyMap.values()].sort((a, b) => b.dateIso.localeCompare(a.dateIso)),
     soldItems: [...itemsMap.values()].sort((a, b) => b.quantity - a.quantity || b.revenueCents - a.revenueCents || a.productName.localeCompare(b.productName, 'pt-BR')),

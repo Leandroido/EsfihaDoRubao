@@ -1,55 +1,54 @@
-import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
+import { collection, orderBy, query, where } from 'firebase/firestore';
 import type { Order } from '@/src/types/order';
 import { mapFirestoreDocToOrder } from '@/src/utils/orderMapper';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
+import { fetchAllPaginated } from './firestorePagination';
 
 const COLLECTION_NAME = 'orders';
-const MAX_REPORT_ORDERS = 1000;
+const REPORT_PAGE_SIZE = 500;
 
 export interface OrdersRangeResult {
   orders: Order[];
   truncated: boolean;
 }
 
-/** Busca pedidos compartilhados em um intervalo de datas ISO (YYYY-MM-DD) para geração de relatórios. */
+/** Busca todos os pedidos em um intervalo de datas ISO (YYYY-MM-DD) em lotes paginados para relatórios. */
 export async function fetchOrdersByDateRange(startDate: string, endDate: string): Promise<OrdersRangeResult> {
-  const q = query(
+  const baseQuery = query(
     collection(db, COLLECTION_NAME),
     where('operationDate', '>=', startDate),
     where('operationDate', '<=', endDate),
     orderBy('operationDate', 'desc'),
-    limit(MAX_REPORT_ORDERS),
   );
   try {
-    const snapshot = await getDocs(q);
-    const orders = snapshot.docs.map((snap) =>
-      mapFirestoreDocToOrder(snap.id, snap.data(), startDate, timestampToIso),
+    const orders = await fetchAllPaginated(
+      baseQuery,
+      (snap) => mapFirestoreDocToOrder(snap.id, snap.data(), startDate, timestampToIso),
+      REPORT_PAGE_SIZE,
     );
-    return { orders, truncated: snapshot.docs.length >= MAX_REPORT_ORDERS };
+    return { orders, truncated: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
   }
 }
 
-/** Busca vendas com pagamento "a prazo" (ordenadas da mais recente para a mais antiga). */
+/** Busca todas as vendas com pagamento "a prazo" em lotes paginados (mais recentes primeiro). */
 export async function fetchCreditOrders(): Promise<OrdersRangeResult> {
-  const q = query(
-    collection(db, COLLECTION_NAME),
-    where('paymentMethod', '==', 'a_prazo'),
-    limit(MAX_REPORT_ORDERS),
-  );
+  const baseQuery = query(collection(db, COLLECTION_NAME), where('paymentMethod', '==', 'a_prazo'));
   try {
-    const snapshot = await getDocs(q);
-    const orders = snapshot.docs
-      .map((snap) => {
+    const rawOrders = await fetchAllPaginated(
+      baseQuery,
+      (snap) => {
         const data = snap.data();
-        const opDate = String(data.operationDate ?? '');
-        return mapFirestoreDocToOrder(snap.id, data, opDate, timestampToIso);
-      })
+        return mapFirestoreDocToOrder(snap.id, data, String(data.operationDate ?? ''), timestampToIso);
+      },
+      REPORT_PAGE_SIZE,
+    );
+    const orders = rawOrders
       .filter((order) => order.status !== 'cancelado')
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return { orders, truncated: snapshot.docs.length >= MAX_REPORT_ORDERS };
+    return { orders, truncated: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
   }

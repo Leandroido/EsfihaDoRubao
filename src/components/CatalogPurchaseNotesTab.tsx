@@ -1,6 +1,8 @@
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Ingredient, MeasurementUnit, PurchaseNote, PurchaseNoteInput } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
+import { ListPaginationFooter } from './ListPaginationFooter';
 import { PurchaseNoteForm } from './PurchaseNoteForm';
 
 interface CatalogPurchaseNotesTabProps {
@@ -21,6 +23,7 @@ export function CatalogPurchaseNotesTab({
   notesError,
   onSaveNote,
 }: CatalogPurchaseNotesTabProps) {
+  const pagination = useListPagination(notes, notes.length, 30);
   return (
     <div className="space-y-4">
       <PurchaseNoteForm ingredients={ingredients} measurementUnits={measurementUnits} onSave={onSaveNote} />
@@ -33,26 +36,32 @@ export function CatalogPurchaseNotesTab({
           <p className="py-8 text-center text-sm text-[#5C534E]">Nenhuma nota de compra registrada ainda.</p>
         )}
         {!loadingNotes && notes.length > 0 && (
-          <ul className="mt-3 divide-y divide-[#F0EEE8]">
-            {notes.map((note) => (
-              <li key={note.id} className="py-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-semibold text-[#1E1916]">
-                    {formatDateBr(note.noteDate)} · {note.supplier || 'Sem fornecedor'}
-                  </p>
-                  <span className="font-mono text-[#5C534E]">{note.itemsCount} {note.itemsCount === 1 ? 'item' : 'itens'}</span>
-                </div>
-                {note.notes && <p className="mt-0.5 text-[#5C534E]">{note.notes}</p>}
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {note.items.map((item, idx) => (
-                    <span key={`${note.id}-${item.ingredientId}-${idx}`} className="rounded-md border border-[#E6E2DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#44403C]">
-                      {item.ingredientName}: {formatCents(item.newCostCents)}/{item.unit}
-                    </span>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul className="mt-3 divide-y divide-[#F0EEE8]">
+              {pagination.visibleItems.map((note) => (
+                <li key={note.id} className="py-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-semibold text-[#1E1916]">
+                      {formatDateBr(note.noteDate)} · {note.supplier || 'Sem fornecedor'}
+                    </p>
+                    <span className="font-mono text-[#5C534E]">{note.itemsCount} {note.itemsCount === 1 ? 'item' : 'itens'}</span>
+                  </div>
+                  {note.notes && <p className="mt-0.5 text-[#5C534E]">{note.notes}</p>}
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {note.items.map((item, idx) => (
+                      <span key={`${note.id}-${item.ingredientId}-${idx}`} className="rounded-md border border-[#E6E2DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#44403C]">
+                        {item.ingredientName}: {formatCents(item.newCostCents)}/{item.unit}
+                      </span>
+                    ))}
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <ListPaginationFooter
+              shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+              pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+            />
+          </>
         )}
       </div>
     </div>

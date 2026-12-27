@@ -55,4 +55,20 @@ describe('useOrdersQueue', () => {
     expect(ok).toBe(true);
     expect(deleteOrderMock).toHaveBeenCalledWith('o1');
   });
+
+  it('calcula vendas sem taxas (Total - Taxas) considerando descontos e ignorando cancelados', async () => {
+    const { subscribeOrdersByDate } = await import('@/src/services/orderService');
+    vi.mocked(subscribeOrdersByDate).mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        { ...SAMPLE_ORDERS[0], subtotalCents: 3000, deliveryFeeCents: 500, discountCents: 400, totalCents: 3100 },
+        { ...SAMPLE_ORDERS[1], status: 'cancelado', subtotalCents: 2000, deliveryFeeCents: 500, discountCents: 300, totalCents: 2200 },
+      ]);
+      return vi.fn();
+    });
+    const { result } = renderHook(() => useOrdersQueue('u1'));
+    expect(result.current.dailySalesWithoutFeesCents).toBe(2600);
+    expect(result.current.dailyFeesTotalCents).toBe(500);
+    expect(result.current.dailyTotalCents).toBe(3100);
+    expect(result.current.dailySalesWithoutFeesCents + result.current.dailyFeesTotalCents).toBe(result.current.dailyTotalCents);
+  });
 });

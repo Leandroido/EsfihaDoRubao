@@ -104,6 +104,9 @@ export function ReportsPage({ ownerId, products, isAdmin = false }: ReportsPageP
       ) : (
         <>
           {error && <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{error}</p>}
+          {activeReport === 'vendas' && reportExpenses.error && (
+            <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{reportExpenses.error}</p>
+          )}
           {truncated && (
             <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
               O período atingiu o limite de 1.000 pedidos por consulta. Reduza o intervalo de datas para resultados completos.

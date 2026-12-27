@@ -286,6 +286,9 @@ service cloud.firestore {
           (('discountCents' in data) && data.totalCents == data.subtotalCents + data.deliveryFeeCents - data.discountCents)
         ) &&
         isValidPaymentAndChange(data) &&
+        (!('motoboyExpenseTypeId' in data) || data.motoboyExpenseTypeId == null || (data.motoboyExpenseTypeId is string && isValidId(data.motoboyExpenseTypeId))) &&
+        (!('motoboyName' in data) || data.motoboyName == null || (data.motoboyName is string && data.motoboyName.size() <= 80)) &&
+        (!('motoboyFeeAppliedCents' in data) || (data.motoboyFeeAppliedCents is int && data.motoboyFeeAppliedCents >= 0 && data.motoboyFeeAppliedCents <= 1000000)) &&
         data.notes is string && data.notes.size() <= 300 &&
         data.ownerId is string && isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
@@ -325,7 +328,7 @@ service cloud.firestore {
         data.expenseTypeId is string && isValidId(data.expenseTypeId) &&
         data.expenseName is string && data.expenseName.size() >= 2 && data.expenseName.size() <= 80 &&
         data.expenseRole in ['motoboy', 'atendente', 'ajudante', 'outros'] &&
-        data.amountCents is int && data.amountCents >= 1 && data.amountCents <= 1000000 &&
+        data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 1000000 &&
         data.notes is string && data.notes.size() <= 200 &&
         data.ownerId is string && isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
@@ -467,12 +470,12 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isAuthorized() && isValidId(productId) &&
+        isValidProduct(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          (isValidProduct(incoming()) &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'updatedAt']) ||
           (incoming().active is bool &&
             incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])) ||
           (incoming().unavailable is bool &&
@@ -562,6 +565,8 @@ service cloud.firestore {
         (
           (isValidOrderTransition(existing().status, incoming().status) &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status == 'em_preparo' && incoming().status == 'saiu_para_entrega' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt'])) ||
           (existing().status == 'saiu_para_entrega' && incoming().status == 'em_preparo' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
           (isAdmin() && existing().status in ['concluido', 'cancelado'] && incoming().status == 'em_preparo' &&
@@ -634,8 +639,8 @@ service cloud.firestore {
     }
 
     match /dailyExpenses/{entryId} {
-      allow get: if isValidId(entryId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(entryId) && (isAdmin() || (isAuthorized() && existing().expenseRole == 'motoboy'));
+      allow list: if isAdmin() || (isAuthorized() && resource.data.expenseRole == 'motoboy');
       allow create: if isAdmin() && isValidId(entryId) &&
         isValidDailyExpense(incoming()) &&
         incoming().ownerId == request.auth.uid &&
@@ -644,14 +649,21 @@ service cloud.firestore {
         exists(/databases/$(database)/documents/expenseTypes/$(incoming().expenseTypeId)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(entryId) &&
+      allow update: if isValidId(entryId) &&
         isValidDailyExpense(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().operationDate == existing().operationDate &&
         incoming().expenseTypeId == existing().expenseTypeId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        incoming().diff(existing()).affectedKeys().hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt']);
+        (
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt'])) ||
+          (isAuthorized() &&
+            existing().expenseRole == 'motoboy' &&
+            incoming().amountCents >= existing().amountCents &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['amountCents', 'updatedAt']))
+        );
       allow delete: if isValidId(entryId) && isAdmin();
     }
   }

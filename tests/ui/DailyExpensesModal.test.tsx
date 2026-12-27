@@ -121,4 +121,83 @@ describe('DailyExpensesModal', () => {
 
     expect(screen.getByText(/Cadastre os custos dos ingredientes nos produtos/i)).toBeInTheDocument();
   });
+
+  it('alerta quando gasto já está lançado no dia e permite copiar do último dia', async () => {
+    const user = userEvent.setup();
+    const onCopyPrevious = vi.fn().mockResolvedValue({ copiedCount: 2, sourceDate: '2026-12-19' });
+
+    render(
+      <DailyExpensesModal
+        open
+        dateIso="2026-12-20"
+        expenseTypes={expenseTypes}
+        expenses={existingEntries}
+        loading={false}
+        error={null}
+        profitSummary={{
+          grossProfitCents: 0,
+          totalExpensesCents: 8000,
+          netProfitCents: -8000,
+          hasCostData: true,
+          totalItemsQty: 0,
+          itemsWithCostQty: 0,
+        }}
+        onAdd={vi.fn().mockResolvedValue(null)}
+        onEdit={vi.fn().mockResolvedValue(null)}
+        onRemove={vi.fn()}
+        onCopyPrevious={onCopyPrevious}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText('Selecionar gasto'), 't1');
+    expect(screen.getByRole('status')).toHaveTextContent(/já existe um lançamento de Motoboy neste dia/i);
+
+    await user.click(screen.getByRole('button', { name: /Copiar do último dia/i }));
+    expect(onCopyPrevious).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/2 gasto\(s\) copiado\(s\)/i)).toBeInTheDocument();
+  });
+
+  it('permite lançar gasto do dia com valor zero (abertura do dia)', async () => {
+    const user = userEvent.setup();
+    const onAdd = vi.fn().mockResolvedValue(null);
+
+    render(
+      <DailyExpensesModal
+        open
+        dateIso="2026-12-20"
+        expenseTypes={expenseTypes}
+        expenses={[]}
+        loading={false}
+        error={null}
+        profitSummary={{
+          grossProfitCents: 0,
+          totalExpensesCents: 0,
+          netProfitCents: 0,
+          hasCostData: true,
+          totalItemsQty: 0,
+          itemsWithCostQty: 0,
+        }}
+        onAdd={onAdd}
+        onEdit={vi.fn().mockResolvedValue(null)}
+        onRemove={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    await user.selectOptions(screen.getByLabelText('Selecionar gasto'), 't1');
+    const amountInput = screen.getByLabelText('Valor do gasto') as HTMLInputElement;
+    await user.clear(amountInput);
+    await user.type(amountInput, '0,00');
+    await user.click(screen.getByRole('button', { name: 'Lançar' }));
+
+    expect(onAdd).toHaveBeenCalledWith({
+      operationDate: '2026-12-20',
+      expenseTypeId: 't1',
+      expenseName: 'Motoboy',
+      expenseRole: 'motoboy',
+      amountCents: 0,
+      notes: '',
+    });
+  });
 });

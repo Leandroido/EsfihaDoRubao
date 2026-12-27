@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BackupPayload } from '@/src/types/backup';
-import { getBackupCounts, parseBackupJson, serializeFirestoreValue } from './backupSerializer';
+import { getBackupCounts, parseBackupJson, readBackupFileText, serializeFirestoreValue } from './backupSerializer';
 
 describe('backupSerializer', () => {
   it('serializa objetos com toDate (Timestamp) recursivamente', () => {
@@ -29,9 +29,12 @@ describe('backupSerializer', () => {
         ingredients: [{ id: 'ing-1', name: 'Farinha' }, { id: '' }],
         products: [{ id: 'p-1', name: 'Carne' }],
         deliveryZones: [],
+        customers: [{ id: '12999990000', phoneKey: '12999990000', name: 'Ana' }],
         purchaseNotes: [],
         ingredientPriceHistory: [],
         orders: [],
+        expenseTypes: [{ id: 'et-1', name: 'Motoboy', role: 'motoboy', defaultAmountCents: 8000 }],
+        dailyExpenses: [{ id: 'de-1', operationDate: '2026-12-20', expenseTypeId: 'et-1', expenseName: 'Motoboy', expenseRole: 'motoboy', amountCents: 8000 }],
         storeSettings: { pixKey: '123' },
         invitedUsers: [],
       },
@@ -45,8 +48,22 @@ describe('backupSerializer', () => {
     expect(counts.measurementUnits).toBe(1);
     expect(counts.ingredients).toBe(1);
     expect(counts.products).toBe(1);
+    expect(counts.customers).toBe(1);
+    expect(counts.expenseTypes).toBe(1);
+    expect(counts.dailyExpenses).toBe(1);
     expect(counts.storeSettings).toBe(1);
     expect(counts.orders).toBe(0);
+  });
+
+  it('aceita JSON com BOM UTF-8 e lê arquivos com ou sem file.text()', async () => {
+    const raw = JSON.stringify({ format: 'esfiha-do-rubao-backup', version: 1, exportedAt: '2026-12-27T10:00:00.000Z', data: { products: [{ id: 'p1' }] } });
+    const bomParsed = parseBackupJson(`\uFEFF  ${raw} `);
+    expect(bomParsed.error).toBeNull();
+    expect(bomParsed.payload?.data.products).toHaveLength(1);
+
+    const fileWithoutText = new File([raw], 'backup.json', { type: 'application/json' });
+    Object.defineProperty(fileWithoutText, 'text', { value: undefined });
+    await expect(readBackupFileText(fileWithoutText)).resolves.toBe(raw);
   });
 
   it('rejeita JSON malformado ou formato inválido', () => {

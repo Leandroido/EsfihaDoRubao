@@ -7,6 +7,7 @@ import {
   initializeFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  setLogLevel,
   type Firestore,
   type Timestamp,
 } from 'firebase/firestore';
@@ -20,6 +21,7 @@ function createFirestoreInstance(firebaseApp: ReturnType<typeof initializeApp>):
   if (typeof window === 'undefined' || typeof indexedDB === 'undefined') {
     return getFirestore(firebaseApp, databaseId);
   }
+  setLogLevel('silent');
   try {
     return initializeFirestore(
       firebaseApp,

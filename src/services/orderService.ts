@@ -6,7 +6,7 @@ import { handleFirestoreError, OperationType } from './firestoreError';
 import { invalidateRecentOrdersCache } from './orderQueryService';
 
 export { findLatestOrderByPhone, subscribeOrdersByDate } from './orderQueryService';
-export { deleteOrder, settleCreditOrder, updateOrderStatus } from './orderStatusService';
+export { deleteOrder, settleCreditOrder, updateOrderStatus, type OrderMotoboyMeta } from './orderStatusService';
 
 const COLLECTION_NAME = 'orders';
 
@@ -57,7 +57,11 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
     subtotalCents: payload.subtotalCents,
     deliveryFeeCents: payload.deliveryFeeCents,
     discountCents: payload.discountCents,
-    appNetProfitCents: payload.appNetProfitCents ?? 0,
+    ...(payload.appNetProfitCents !== undefined
+      ? { appNetProfitCents: payload.appNetProfitCents }
+      : payload.channel === '99' || payload.channel === 'ifood'
+        ? { appNetProfitCents: 0 }
+        : {}),
     totalCents: payload.totalCents,
     paymentMethod: payload.paymentMethod,
     ...(payload.paymentMethod === 'a_prazo'

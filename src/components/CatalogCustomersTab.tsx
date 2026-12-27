@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search } from 'lucide-react';
+import { useListPagination } from '@/src/hooks/useListPagination';
 import type { CustomerRecord } from '@/src/types/customer';
 import { normalizePhoneDigits } from '@/src/utils/customerLookup';
 import { CatalogCustomerListItem } from './CatalogCustomerListItem';
+import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface CatalogCustomersTabProps {
   customers: CustomerRecord[];
@@ -37,6 +39,7 @@ export function CatalogCustomersTab({
       return nameMatch || phoneMatch || streetMatch;
     });
   }, [customers, search]);
+  const pagination = useListPagination(filtered, search);
 
   const handleConfirmDelete = () => {
     if (!pendingDelete || !onDelete) return;
@@ -84,17 +87,20 @@ export function CatalogCustomersTab({
             : 'Nenhum cliente encontrado para a busca informada.'}
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-[#F0EEE8]">
-          {filtered.map((customer) => (
-            <CatalogCustomerListItem
-              key={customer.phoneKey}
-              customer={customer}
-              canDelete={canDelete}
-              onEdit={onEdit}
-              onRequestDelete={setPendingDelete}
-            />
-          ))}
-        </ul>
+        <>
+          <ul className="mt-4 divide-y divide-[#F0EEE8]">
+            {pagination.visibleItems.map((customer) => (
+              <CatalogCustomerListItem
+                key={customer.phoneKey} customer={customer} canDelete={canDelete}
+                onEdit={onEdit} onRequestDelete={setPendingDelete}
+              />
+            ))}
+          </ul>
+          <ListPaginationFooter
+            shownCount={pagination.shownCount} totalCount={pagination.totalCount} remainingCount={pagination.remainingCount}
+            pageSize={pagination.pageSize} onLoadMore={pagination.loadMore} onShowAll={pagination.showAll}
+          />
+        </>
       )}
 
       {pendingDelete && (

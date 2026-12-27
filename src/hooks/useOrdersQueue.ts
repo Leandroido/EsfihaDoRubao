@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { deleteOrder, subscribeOrdersByDate, updateOrderStatus } from '@/src/services/orderService';
+import { deleteOrder, subscribeOrdersByDate, updateOrderStatus, type OrderMotoboyMeta } from '@/src/services/orderService';
 import type { Order, OrderStatus } from '@/src/types/order';
 import { getLocalDateIso } from '@/src/utils/date';
 
@@ -53,15 +53,10 @@ export function useOrdersQueue(ownerId: string | undefined) {
     [activeOrders],
   );
 
-  const dailyItemsTotalCents = useMemo(
-    () => activeOrders.reduce((acc, o) => acc + o.subtotalCents, 0),
-    [activeOrders],
-  );
-
   const dailyDeliveryOrders = useMemo(
     () =>
       activeOrders
-        .filter((o) => o.fulfillmentType !== 'retirada')
+        .filter((o) => o.fulfillmentType !== 'retirada' || o.deliveryFeeCents > 0)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [activeOrders],
   );
@@ -71,10 +66,12 @@ export function useOrdersQueue(ownerId: string | undefined) {
     [dailyDeliveryOrders],
   );
 
-  const changeStatus = async (orderId: string, nextStatus: OrderStatus): Promise<boolean> => {
+  const dailySalesWithoutFeesCents = dailyTotalCents - dailyFeesTotalCents;
+
+  const changeStatus = async (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta): Promise<boolean> => {
     setError(null);
     try {
-      await updateOrderStatus(orderId, nextStatus);
+      await updateOrderStatus(orderId, nextStatus, motoboyMeta);
       return true;
     } catch {
       setError('Não foi possível atualizar o status do pedido.');
@@ -101,7 +98,7 @@ export function useOrdersQueue(ownerId: string | undefined) {
     orders,
     filteredOrders,
     dailyTotalCents,
-    dailyItemsTotalCents,
+    dailySalesWithoutFeesCents,
     dailyFeesTotalCents,
     dailyDeliveryOrders,
     loading,

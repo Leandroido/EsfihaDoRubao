@@ -1,5 +1,5 @@
 import type { PaymentMethod } from '@/src/types/order';
-import type { SalesPeriodReport } from '@/src/types/report';
+import type { SalesDaySummary, SalesPeriodReport } from '@/src/types/report';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
 import { PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
@@ -12,13 +12,28 @@ interface SalesReportSectionProps {
 
 const PAYMENT_KEYS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
 
+function mergeDailyRows(rows: readonly SalesDaySummary[], expensesByDate?: Record<string, number>): SalesDaySummary[] {
+  if (!expensesByDate) return [...rows];
+  const byDate = new Map(rows.map((day) => [day.dateIso, day]));
+  for (const dateIso of Object.keys(expensesByDate)) {
+    if (!byDate.has(dateIso)) {
+      byDate.set(dateIso, {
+        dateIso, ordersCount: 0, revenueCents: 0, itemsRevenueCents: 0,
+        deliveryFeeCents: 0, costCents: 0, profitCents: 0, itemsCount: 0, itemsWithCostCount: 0,
+      });
+    }
+  }
+  return [...byDate.values()].sort((a, b) => b.dateIso.localeCompare(a.dateIso));
+}
+
 /** Exibe indicadores consolidados de vendas, custos, gastos (admin), lucro bruto/líquido e detalhamento diário. */
 export function SalesReportSection({ report, totalExpensesCents, expensesByDate }: SalesReportSectionProps) {
   const showExpenses = totalExpensesCents !== undefined;
   const hasCostData = report.itemsWithCostQty > 0;
   const netProfitCents = report.totalProfitCents - (totalExpensesCents ?? 0);
+  const dailyRows = mergeDailyRows(report.dailyRows, expensesByDate);
 
-  if (report.ordersCount === 0 && !showExpenses) {
+  if (report.ordersCount === 0 && dailyRows.length === 0) {
     return (
       <div className="rounded-2xl border border-[#E6E2DC] bg-white px-6 py-12 text-center">
         <p className="text-sm font-semibold text-[#1E1916]">Nenhuma venda encontrada no período</p>
@@ -27,30 +42,27 @@ export function SalesReportSection({ report, totalExpensesCents, expensesByDate 
     );
   }
 
+  const grossTone = hasCostData ? (report.totalProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]';
+  const netTone = hasCostData ? (netProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]';
+
   return (
     <div className="space-y-4">
       <div className={`grid gap-3 sm:grid-cols-2 ${showExpenses ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
           <p className="text-xs font-semibold text-[#5C534E]">Vendas no período</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#1E1916] tabular-nums">{formatCents(report.totalRevenueCents)}</p>
-          <p className="mt-1 text-[11px] text-[#5C534E]">
-            Itens {formatCents(report.itemsRevenueCents)} · Entregas {formatCents(report.deliveryFeeCents)}
-          </p>
+          <p className="mt-1 text-[11px] text-[#5C534E]">Itens {formatCents(report.itemsRevenueCents)} · Entregas {formatCents(report.deliveryFeeCents)}{report.totalDiscountCents > 0 ? ` · Desc. -${formatCents(report.totalDiscountCents)}` : ''}</p>
         </div>
 
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
           <p className="text-xs font-semibold text-[#5C534E]">Custo (ingredientes)</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#1E1916] tabular-nums">{formatCents(report.totalCostCents)}</p>
-          <p className="mt-1 text-[11px] text-[#5C534E]">
-            {report.itemsWithCostQty} de {report.totalItemsQty} un. com ingredientes
-          </p>
+          <p className="mt-1 text-[11px] text-[#5C534E]">{report.itemsWithCostQty} de {report.totalItemsQty} un. com ingredientes</p>
         </div>
 
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
           <p className="text-xs font-semibold text-[#5C534E]">{showExpenses ? 'Lucro bruto' : 'Lucro estimado'}</p>
-          <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${hasCostData ? (report.totalProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>
-            {hasCostData ? formatCents(report.totalProfitCents) : '—'}
-          </p>
+          <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${grossTone}`}>{hasCostData ? formatCents(report.totalProfitCents) : '—'}</p>
           <p className="mt-1 text-[11px] text-[#5C534E]">Sobre itens com ingredientes (sem taxa entrega)</p>
         </div>
 
@@ -63,12 +75,8 @@ export function SalesReportSection({ report, totalExpensesCents, expensesByDate 
             </div>
             <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
               <p className="text-xs font-semibold text-[#5C534E]">Lucro líquido</p>
-              <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${hasCostData ? (netProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>
-                {hasCostData ? formatCents(netProfitCents) : '—'}
-              </p>
-              <p className="mt-1 text-[11px] text-[#5C534E]">
-                {hasCostData ? 'Lucro bruto menos gastos do período' : 'Aguardando custos dos ingredientes'}
-              </p>
+              <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${netTone}`}>{hasCostData ? formatCents(netProfitCents) : '—'}</p>
+              <p className="mt-1 text-[11px] text-[#5C534E]">{hasCostData ? 'Lucro bruto menos gastos do período' : 'Aguardando custos dos ingredientes'}</p>
             </div>
           </>
         )}
@@ -76,9 +84,7 @@ export function SalesReportSection({ report, totalExpensesCents, expensesByDate 
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
           <p className="text-xs font-semibold text-[#5C534E]">Pedidos e ticket médio</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#1E1916] tabular-nums">{formatCents(report.averageTicketCents)}</p>
-          <p className="mt-1 text-[11px] text-[#5C534E]">
-            {report.ordersCount} pedido(s) · {report.deliveryCount} delivery · {report.pickupCount} retirada
-          </p>
+          <p className="mt-1 text-[11px] text-[#5C534E]">{report.ordersCount} pedido(s) · {report.deliveryCount} delivery · {report.pickupCount} retirada</p>
         </div>
       </div>
 
@@ -112,7 +118,7 @@ export function SalesReportSection({ report, totalExpensesCents, expensesByDate 
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0EEE8]">
-              {report.dailyRows.map((day) => {
+              {dailyRows.map((day) => {
                 const dayExpense = expensesByDate?.[day.dateIso] ?? 0;
                 const dayNet = day.profitCents - dayExpense;
                 const dayHasCost = day.itemsWithCostCount > 0;

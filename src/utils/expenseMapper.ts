@@ -43,7 +43,7 @@ export function buildDailyExpensePayload(input: DailyExpenseInput) {
     expenseTypeId: input.expenseTypeId.trim().slice(0, 128),
     expenseName: sanitizeText(input.expenseName, VALIDATION_LIMITS.ingredientNameMax),
     expenseRole: normalizeExpenseRole(input.expenseRole),
-    amountCents: Math.max(1, Math.trunc(input.amountCents)),
+    amountCents: Math.max(0, Math.trunc(input.amountCents)),
     notes: sanitizeText(input.notes, 200),
   };
 }
