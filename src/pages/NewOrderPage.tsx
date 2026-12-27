@@ -53,6 +53,7 @@ export function NewOrderPage({
   const [pendingFeeZoneIds, setPendingFeeZoneIds] = useState<string[]>(() => loadPendingFeeZoneIds());
   const searchInputRef = useRef<HTMLInputElement>(null);
   const deliveryFirstFieldRef = useRef<HTMLInputElement>(null);
+  const streetInputRef = useRef<HTMLInputElement>(null);
   const zoneFocusRef = useRef<(() => void) | null>(null);
   const lastEditSeqRef = useRef<number>(0);
   const orderTabs = useOrderTabs(ownerId, zones, onUpsertCustomer);
@@ -119,6 +120,17 @@ export function NewOrderPage({
   const focusDelivery = () => {
     deliveryFirstFieldRef.current?.focus();
     deliveryFirstFieldRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+  const focusStreet = () => {
+    streetInputRef.current?.focus();
+    streetInputRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+  const handleSearchTab = () => {
+    if (orderTabs.draft.customerName.trim() && orderTabs.draft.fulfillmentType !== 'retirada' && streetInputRef.current) {
+      focusStreet();
+      return;
+    }
+    focusDelivery();
   };
   const handleIncrementFromCart = (item: OrderItem) => {
     const product = products.find((p) => p.id === item.productId) ?? {
@@ -200,7 +212,7 @@ export function NewOrderPage({
             <CatalogPicker
               key={orderTabs.activeTabId} products={products} cartItems={orderTabs.draft.items}
               searchInputRef={searchInputRef} autoFocusSearch clearSearchSignal={clearSearchSignal}
-              onAdd={handleAddAndFocusQty} onDecrement={orderTabs.decrementProduct} onTabToDelivery={focusDelivery}
+              onAdd={handleAddAndFocusQty} onDecrement={orderTabs.decrementProduct} onTabToDelivery={handleSearchTab}
             />
           </div>
           <div className="min-w-0 space-y-4 lg:col-span-5 lg:space-y-5">
@@ -213,7 +225,7 @@ export function NewOrderPage({
             />
             <OrderCheckoutForm
               draft={orderTabs.draft} zones={zones} totals={orderTabs.totals} storeSettings={storeSettings}
-              deliveryFirstFieldRef={deliveryFirstFieldRef} printOnSave={printOnSave}
+              deliveryFirstFieldRef={deliveryFirstFieldRef} streetInputRef={streetInputRef} printOnSave={printOnSave}
               submitting={orderTabs.submitting}
               submitLabel={editingOrder ? 'Salvar alterações' : undefined}
               error={orderTabs.error}

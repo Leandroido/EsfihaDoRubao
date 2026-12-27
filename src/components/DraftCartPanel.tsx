@@ -51,6 +51,13 @@ export function DraftCartPanel(props: DraftCartPanelProps) {
     }
   };
 
+  const handleNotesKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      props.onQtyEnter();
+    }
+  };
+
   return (
     <section className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
       <div className="flex items-center justify-between">
@@ -88,6 +95,7 @@ export function DraftCartPanel(props: DraftCartPanelProps) {
               onToggleGift={props.onToggleGift}
               onUpdateNotes={props.onUpdateNotes}
               onQtyKeyDown={handleQtyKeyDown}
+              onNotesKeyDown={handleNotesKeyDown}
             />
           ))}
         </ul>

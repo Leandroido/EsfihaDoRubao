@@ -4,7 +4,7 @@ import { useAddressLookup } from '@/src/hooks/useAddressLookup';
 import type { AddressSuggestion } from '@/src/services/addressLookupService';
 import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
 import type { OrderAddress } from '@/src/types/order';
-import { DEFAULT_CITY, DEFAULT_STATE, formatCep, normalizeCep } from '@/src/utils/addressUtils';
+import { DEFAULT_CITY, DEFAULT_STATE } from '@/src/utils/addressUtils';
 import { parseReaisToCents } from '@/src/utils/currency';
 import { findZoneByNeighborhood, normalizeZoneName } from '@/src/utils/zoneLookup';
 import { DeliveryZoneFormModal } from './DeliveryZoneFormModal';
@@ -16,6 +16,7 @@ interface AddressFieldsSectionProps {
   selectedZoneId: string;
   customFeeText: string;
   pendingFeeZoneIds?: readonly string[];
+  streetInputRef?: RefObject<HTMLInputElement | null>;
   zoneFocusRef?: RefObject<(() => void) | null>;
   onUpdateAddress: <K extends keyof OrderAddress>(field: K, value: string) => void;
   onSelectZone: (zoneId: string, neighborhoodOverride?: string) => void;
@@ -37,9 +38,14 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
   const isFeePending = Boolean(
     selectedZoneId && selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(selectedZoneId),
   );
+  const isCustomZoneMode = selectedZoneId === 'custom' || (activeZones.length === 0 && !selectedZoneId);
+  const isFeeFilled = isCustomZoneMode
+    ? Boolean(address.neighborhood.trim() && customFeeText.trim())
+    : Boolean(selectedZone && !isFeePending);
   const numberInputRef = useRef<HTMLInputElement>(null);
   const zoneComboboxRef = useRef<HTMLInputElement>(null);
   const pendingFeeInputRef = useRef<HTMLInputElement>(null);
+  const complementInputRef = useRef<HTMLInputElement>(null);
   const creatingZoneRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -114,15 +120,6 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
     window.setTimeout(() => numberInputRef.current?.focus(), 0);
   };
 
-  const handleCepChange = async (raw: string) => {
-    const formatted = formatCep(raw);
-    props.onUpdateAddress('cep', formatted);
-    if (normalizeCep(formatted).length === 8) {
-      const result = await lookup.lookupCep(formatted);
-      if (result) await applySuggestion(result);
-    }
-  };
-
   const handleStreetChange = (value: string) => {
     props.onUpdateAddress('street', value);
     lookup.queryStreet(value);
@@ -158,43 +155,20 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
   return (
     <div className="space-y-3">
       <div className="grid gap-2.5 sm:grid-cols-3">
-        <div className="relative">
-          <input
-            type="text"
-            inputMode="numeric"
-            maxLength={9}
-            value={address.cep ?? ''}
-            onChange={(e) => void handleCepChange(e.target.value)}
-            placeholder="CEP (opcional)"
-            aria-label="CEP"
-            className={`${INPUT_CLASS} pr-9 font-mono`}
-          />
-          {lookup.loading && (
-            <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-[#B73116]" />
-          )}
-        </div>
-        <input
-          type="text"
-          maxLength={80}
-          value={city}
-          onChange={(e) => props.onUpdateAddress('city', e.target.value)}
-          placeholder="Cidade"
-          aria-label="Cidade"
-          className={`${INPUT_CLASS} sm:col-span-2`}
-        />
-      </div>
-
-      <div className="grid gap-2.5 sm:grid-cols-3">
         <div className="relative sm:col-span-2">
           <input
+            ref={props.streetInputRef}
             type="text"
             maxLength={120}
             value={address.street}
             onChange={(e) => handleStreetChange(e.target.value)}
             placeholder="Rua / Avenida *"
             aria-label="Rua ou Avenida"
-            className={INPUT_CLASS}
+            className={`${INPUT_CLASS} pr-9`}
           />
+          {lookup.loading && (
+            <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-[#B73116]" />
+          )}
           {lookup.suggestions.length > 0 && (
             <ul className="absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-xl border border-[#E6E2DC] bg-white py-1 shadow-lg">
               {lookup.suggestions.map((item, idx) => (
@@ -223,6 +197,13 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
           maxLength={20}
           value={address.number}
           onChange={(e) => props.onUpdateAddress('number', e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Tab' && !e.shiftKey && isFeeFilled) {
+              e.preventDefault();
+              complementInputRef.current?.focus();
+              complementInputRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+            }
+          }}
           placeholder="Número *"
           aria-label="Número"
           className={INPUT_CLASS}
@@ -344,6 +325,7 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
       )}
 
       <input
+        ref={complementInputRef}
         type="text"
         maxLength={120}
         value={address.complement}

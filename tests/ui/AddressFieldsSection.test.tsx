@@ -6,16 +6,19 @@ import { AddressFieldsSection } from '@/src/components/AddressFieldsSection';
 import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
 import type { OrderAddress } from '@/src/types/order';
 
-const lookupCepMock = vi.fn();
+import type { AddressSuggestion } from '@/src/services/addressLookupService';
+
+let mockSuggestions: AddressSuggestion[] = [];
+const clearSuggestionsMock = vi.fn();
 
 vi.mock('@/src/hooks/useAddressLookup', () => ({
   useAddressLookup: () => ({
-    suggestions: [],
+    suggestions: mockSuggestions,
     loading: false,
     error: null,
-    lookupCep: lookupCepMock,
+    lookupCep: vi.fn(),
     queryStreet: vi.fn(),
-    clearSuggestions: vi.fn(),
+    clearSuggestions: clearSuggestionsMock,
   }),
 }));
 
@@ -92,7 +95,20 @@ function Harness({
 
 describe('AddressFieldsSection', () => {
   beforeEach(() => {
-    lookupCepMock.mockReset();
+    mockSuggestions = [];
+    clearSuggestionsMock.mockReset();
+  });
+
+  it('oculta CEP e Cidade e mantém Rua antes de Número', () => {
+    render(<Harness />);
+    expect(screen.queryByLabelText('CEP')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Cidade')).not.toBeInTheDocument();
+
+    const inputs = screen.getAllByRole('textbox');
+    const streetIdx = inputs.indexOf(screen.getByLabelText('Rua ou Avenida'));
+    const numberIdx = inputs.indexOf(screen.getByLabelText('Número'));
+    expect(streetIdx).toBeGreaterThanOrEqual(0);
+    expect(numberIdx).toBeGreaterThan(streetIdx);
   });
 
   it('usa campo unificado de bairro/taxa sem input duplicado e permite editar taxa inline', async () => {
@@ -122,40 +138,41 @@ describe('AddressFieldsSection', () => {
     expect(combobox).toHaveValue('Centro — R$\u00A08,50');
   });
 
-  it('seleciona bairro automaticamente quando CEP retorna bairro existente', async () => {
+  it('seleciona bairro automaticamente quando sugestão de rua retorna bairro existente', async () => {
     const user = userEvent.setup();
-    lookupCepMock.mockResolvedValue({
+    mockSuggestions = [{
       cep: '12200-000',
       street: 'Rua Principal',
       neighborhood: 'centro',
       city: 'São José dos Campos',
       state: 'SP',
-    });
+    }];
 
     render(<Harness />);
-    await user.type(screen.getByLabelText('CEP'), '12200000');
+    await user.click(screen.getByRole('button', { name: /Rua Principal/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
         'Centro — R$\u00A05,00',
       );
     });
+    expect(clearSuggestionsMock).toHaveBeenCalledTimes(1);
   });
 
-  it('pré-cadastra bairro novo do CEP marcado em vermelho e limpa alerta ao salvar taxa inline', async () => {
+  it('pré-cadastra bairro novo da sugestão de rua marcado em vermelho e limpa alerta ao salvar taxa inline', async () => {
     const user = userEvent.setup();
     const onCreateZoneInline = vi.fn(async () => ({ id: 'z-new' }));
     const onSaveZone = vi.fn(async () => null);
-    lookupCepMock.mockResolvedValue({
+    mockSuggestions = [{
       cep: '12245-000',
       street: 'Av. das Flores',
       neighborhood: 'Vila Nova',
       city: 'São José dos Campos',
       state: 'SP',
-    });
+    }];
 
     render(<Harness onCreateZoneInline={onCreateZoneInline} onSaveZone={onSaveZone} />);
-    await user.type(screen.getByLabelText('CEP'), '12245000');
+    await user.click(screen.getByRole('button', { name: /Av\. das Flores/i }));
 
     await waitFor(() => {
       expect(onCreateZoneInline).toHaveBeenCalledWith({
@@ -206,5 +223,23 @@ describe('AddressFieldsSection', () => {
       });
     });
     expect(combobox).toHaveValue('Jardim Sul — R$\u00A012,00');
+  });
+
+  it('pula Bairro/Taxa ao pressionar Tab no campo Número quando a taxa já está preenchida', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    const numberInput = screen.getByLabelText('Número');
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    const complementInput = screen.getByPlaceholderText(/Complemento \/ Ponto de referência/i);
+
+    await user.click(numberInput);
+    await user.tab();
+    expect(combobox).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /^Centro/i }));
+    await user.click(numberInput);
+    await user.tab();
+    expect(complementInput).toHaveFocus();
   });
 });

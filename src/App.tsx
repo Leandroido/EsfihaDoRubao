@@ -137,6 +137,7 @@ function AuthenticatedApp() {
 
       <PrintPreviewModal
         order={printer.orderToPrint}
+        products={catalog.products}
         open={printer.previewOpen}
         width={printer.receiptWidth}
         leftMarginMm={printer.receiptLeftMarginMm}
@@ -153,6 +154,7 @@ function AuthenticatedApp() {
       />
       <ReceiptPrintView
         order={printer.orderToPrint}
+        products={catalog.products}
         width={printer.receiptWidth}
         leftMarginMm={printer.receiptLeftMarginMm}
         contentWidthMm={printer.receiptContentWidthMm}

@@ -20,6 +20,7 @@ interface OrderCheckoutFormProps {
   totals: OrderTotals;
   storeSettings: StoreSettings | null;
   deliveryFirstFieldRef?: RefObject<HTMLInputElement | null>;
+  streetInputRef?: RefObject<HTMLInputElement | null>;
   printOnSave: boolean;
   submitting: boolean;
   submitLabel?: string;
@@ -243,6 +244,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
           selectedZoneId={draft.selectedZoneId}
           customFeeText={draft.customFeeText}
           pendingFeeZoneIds={props.pendingFeeZoneIds}
+          streetInputRef={props.streetInputRef}
           zoneFocusRef={props.zoneFocusRef}
           onUpdateAddress={props.onUpdateAddress}
           onSelectZone={props.onSelectZone}

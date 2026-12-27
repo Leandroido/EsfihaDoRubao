@@ -14,6 +14,7 @@ interface DraftCartItemRowProps {
   onToggleGift?: (productId: string) => void;
   onUpdateNotes: (productId: string, notes: string) => void;
   onQtyKeyDown: (event: KeyboardEvent<HTMLInputElement>, item: OrderItem) => void;
+  onNotesKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 }
 
 /** Linha editável de item do carrinho com quantidade, preço unitário, marcação de brinde e observação. */
@@ -115,6 +116,7 @@ export function DraftCartItemRow(props: DraftCartItemRowProps) {
         maxLength={120}
         value={item.notes}
         onChange={(e) => props.onUpdateNotes(item.productId, e.target.value)}
+        onKeyDown={(e) => props.onNotesKeyDown?.(e)}
         placeholder="Observação do item (ex.: sem cebola)"
         className="mt-2 min-h-[38px] w-full rounded-lg border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-xs text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
       />

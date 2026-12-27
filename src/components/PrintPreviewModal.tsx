@@ -1,11 +1,13 @@
 import { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { useAutoFocus } from '@/src/hooks/useAutoFocus';
+import type { Product } from '@/src/types/catalog';
 import type { Order, ReceiptWidth } from '@/src/types/order';
 import { ReceiptPrintView } from './ReceiptPrintView';
 
 interface PrintPreviewModalProps {
   order: Order | null;
+  products?: readonly Pick<Product, 'id' | 'category'>[];
   open: boolean;
   width: ReceiptWidth;
   leftMarginMm?: number;
@@ -24,6 +26,7 @@ interface PrintPreviewModalProps {
 /** Modal de prévia da comanda com alternância entre bobina 58mm/80mm, ajuste de largura útil, margem esquerda e fonte. */
 export function PrintPreviewModal({
   order,
+  products,
   open,
   width,
   leftMarginMm = 2,
@@ -183,6 +186,7 @@ export function PrintPreviewModal({
         <div className="overflow-y-auto bg-[#FAF9F6] p-5">
           <ReceiptPrintView
             order={order}
+            products={products}
             width={width}
             leftMarginMm={leftMarginMm}
             contentWidthMm={contentWidthMm}

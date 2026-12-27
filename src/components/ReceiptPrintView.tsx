@@ -1,14 +1,16 @@
-import type { CSSProperties } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
+import type { Product } from '@/src/types/catalog';
 import type { Order, ReceiptWidth } from '@/src/types/order';
 import { buildGoogleMapsDirectionUrl } from '@/src/utils/addressUtils';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr, formatTimeFromIso } from '@/src/utils/date';
-import { formatAddressLine, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { formatAddressLine, groupOrderItemsByCategory, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 import { calculateItemSubtotalCents } from '@/src/utils/orderMath';
 
 interface ReceiptPrintViewProps {
   order: Order | null;
+  products?: readonly Pick<Product, 'id' | 'category'>[];
   width: ReceiptWidth;
   leftMarginMm?: number;
   contentWidthMm?: number;
@@ -19,7 +21,7 @@ interface ReceiptPrintViewProps {
 /**
  * Comanda limpa otimizada para bobina térmica (58mm/80mm) com QR Code offline do Google Maps.
  */
-export function ReceiptPrintView({ order, width, leftMarginMm = 2, contentWidthMm, fontSizePx, preview = false }: ReceiptPrintViewProps) {
+export function ReceiptPrintView({ order, products = [], width, leftMarginMm = 2, contentWidthMm, fontSizePx, preview = false }: ReceiptPrintViewProps) {
   if (!order) return null;
 
   const is58 = width === '58mm';
@@ -44,6 +46,7 @@ export function ReceiptPrintView({ order, width, leftMarginMm = 2, contentWidthM
   const cityLabel = order.address.city
     ? `${order.address.city}${order.address.state ? ` - ${order.address.state}` : ''}`
     : '';
+  const itemGroups = groupOrderItemsByCategory(order.items, products);
 
   return (
     <article className={containerClass} style={receiptStyle} aria-label="Comanda térmica do pedido">
@@ -79,19 +82,24 @@ export function ReceiptPrintView({ order, width, leftMarginMm = 2, contentWidthM
 
       <div className="border-b border-dashed border-black py-1.5">
         <p className="mb-1 font-bold">ITENS</p>
-        <ul className="space-y-1">
-          {order.items.map((item, idx) => (
-            <li key={`${item.productId}-${idx}`}>
-              <div className="flex items-start justify-between gap-1.5">
-                <span className="min-w-0 flex-1 font-semibold">{item.quantity}x {item.productName}</span>
-                <span className="shrink-0 tabular-nums">
-                  {item.isGift || item.unitPriceCents === 0 ? 'BRINDE' : formatCents(calculateItemSubtotalCents(item))}
-                </span>
-              </div>
-              {item.notes && <p className="pl-3 text-[95%]">Obs: {item.notes}</p>}
-            </li>
-          ))}
-        </ul>
+        {itemGroups.map((group, groupIdx) => (
+          <Fragment key={group.category}>
+            {groupIdx > 0 && <hr className="my-1.5 border-0 border-t border-black" />}
+            <ul className="space-y-1">
+              {group.items.map((item, idx) => (
+                <li key={`${item.productId}-${idx}`}>
+                  <div className="flex items-start justify-between gap-1.5">
+                    <span className="min-w-0 flex-1 font-semibold">{item.quantity}x {item.productName}</span>
+                    <span className="shrink-0 tabular-nums">
+                      {item.isGift || item.unitPriceCents === 0 ? 'BRINDE' : formatCents(calculateItemSubtotalCents(item))}
+                    </span>
+                  </div>
+                  {item.notes && <p className="pl-3 text-[95%]">Obs: {item.notes}</p>}
+                </li>
+              ))}
+            </ul>
+          </Fragment>
+        ))}
       </div>
 
       <div className="space-y-0.5 border-b border-dashed border-black py-1.5">

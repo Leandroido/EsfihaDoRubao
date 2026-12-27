@@ -83,4 +83,30 @@ describe('DraftCartPanel', () => {
     await user.click(screen.getByRole('button', { name: /Marcar Esfiha Carne como brinde/i }));
     expect(onToggleGift).toHaveBeenCalledWith('p1');
   });
+
+  it('retorna para busca ao pressionar Enter no campo de observação do item', async () => {
+    const user = userEvent.setup();
+    const onQtyEnter = vi.fn();
+
+    render(
+      <DraftCartPanel
+        items={[ITEM]}
+        subtotalCents={650}
+        focusRequest={null}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+        onSetQuantity={vi.fn()}
+        onUpdateNotes={vi.fn()}
+        onQtyEnter={onQtyEnter}
+        onQtyZero={vi.fn()}
+        onTabToDelivery={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    const notesInput = screen.getByPlaceholderText(/Observação do item/i);
+    await user.click(notesInput);
+    await user.keyboard('{Enter}');
+    expect(onQtyEnter).toHaveBeenCalledTimes(1);
+  });
 });

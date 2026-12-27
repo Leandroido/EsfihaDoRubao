@@ -78,4 +78,44 @@ describe('ReceiptPrintView', () => {
     expect(article.style.getPropertyValue('--receipt-left-margin')).toBe('2mm');
     expect(article.style.getPropertyValue('--receipt-font-size')).toBe('10px');
   });
+
+  it('separa os itens por categoria com uma risca apenas entre categorias distintas', () => {
+    const orderWithMultipleCategories: Order = {
+      ...ORDER,
+      items: [
+        { productId: 'b1', productName: 'Guaraná Lata', unitPriceCents: 700, quantity: 1, notes: '' },
+        { productId: 's1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: '' },
+        { productId: 'd1', productName: 'Esfiha Chocolate', unitPriceCents: 900, quantity: 1, notes: '' },
+        { productId: 's2', productName: 'Esfiha Queijo', unitPriceCents: 650, quantity: 1, notes: '' },
+      ],
+    };
+    const products = [
+      { id: 'b1', category: 'bebida' as const },
+      { id: 's1', category: 'esfiha_salgada' as const },
+      { id: 'd1', category: 'esfiha_doce' as const },
+      { id: 's2', category: 'esfiha_salgada' as const },
+    ];
+
+    render(<ReceiptPrintView order={orderWithMultipleCategories} products={products} width="80mm" preview />);
+
+    const separators = screen.getAllByRole('separator');
+    expect(separators).toHaveLength(2);
+
+    const renderedText = screen.getByRole('article', { name: /Comanda térmica do pedido/i }).textContent ?? '';
+    expect(renderedText.indexOf('Esfiha Carne')).toBeLessThan(renderedText.indexOf('Esfiha Queijo'));
+    expect(renderedText.indexOf('Esfiha Queijo')).toBeLessThan(renderedText.indexOf('Esfiha Chocolate'));
+    expect(renderedText.indexOf('Esfiha Chocolate')).toBeLessThan(renderedText.indexOf('Guaraná Lata'));
+  });
+
+  it('não exibe risca divisória quando todos os itens são da mesma categoria', () => {
+    render(
+      <ReceiptPrintView
+        order={ORDER}
+        products={[{ id: 'p1', category: 'esfiha_salgada' }]}
+        width="80mm"
+        preview
+      />,
+    );
+    expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+  });
 });

@@ -114,15 +114,19 @@ describe('NewOrderPage', () => {
     expect(searchInput).toHaveFocus();
   });
 
-  it('volta para busca com Shift + Tab, marca brinde, desconto e exibe campo de troco e resumo WhatsApp', async () => {
+  it('pula para rua com Tab quando nome está preenchido, volta com Shift+Tab e testa brinde/desconto/troco/WhatsApp', async () => {
     const user = userEvent.setup();
     render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
     await openFirstTab(user, 'Cliente Teste');
 
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    const streetInput = screen.getByLabelText('Rua ou Avenida');
     const customerNameInput = screen.getByPlaceholderText(/Nome do cliente/i);
+
     await user.tab();
-    expect(customerNameInput).toHaveFocus();
+    expect(streetInput).toHaveFocus();
+
+    await user.click(customerNameInput);
     await user.keyboard('{Shift>}{Tab}{/Shift}');
     expect(searchInput).toHaveFocus();
 
@@ -131,6 +135,11 @@ describe('NewOrderPage', () => {
     await user.keyboard('{Enter}');
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
+
+    const notesInputs = screen.getAllByPlaceholderText(/Observação do item/i);
+    await user.click(notesInputs[notesInputs.length - 1]);
+    await user.keyboard('{Enter}');
+    expect(searchInput).toHaveFocus();
 
     await user.click(screen.getByRole('button', { name: /Marcar Esfiha Carne como brinde/i }));
     await user.type(screen.getByLabelText(/Desconto no valor total/i), '2,00');
@@ -141,6 +150,19 @@ describe('NewOrderPage', () => {
     await user.click(screen.getByRole('button', { name: 'Pix' }));
     expect(screen.queryByText('Resumo para WhatsApp')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Copiar resumo do pedido/i })).toBeInTheDocument();
+  });
+
+  it('pula para o campo nome com Tab quando o nome está vazio', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, '');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    const customerNameInput = screen.getByPlaceholderText(/Nome do cliente/i);
+    await user.tab();
+    expect(customerNameInput).toHaveFocus();
+    await user.keyboard('{Shift>}{Tab}{/Shift}');
+    expect(searchInput).toHaveFocus();
   });
 
   it('consome editOrderRequest e não reabre aba de edição excluída ao trocar de página e voltar', async () => {
