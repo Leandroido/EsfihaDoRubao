@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CreditSalesReportSection } from '@/src/components/CreditSalesReportSection';
 import { SalesReportSection } from '@/src/components/SalesReportSection';
 import { SoldItemsReportSection } from '@/src/components/SoldItemsReportSection';
+import { useReportExpenses } from '@/src/hooks/useReportExpenses';
 import { useSalesReport } from '@/src/hooks/useSalesReport';
 import { fetchCreditOrders } from '@/src/services/orderReportService';
 import { settleCreditOrder } from '@/src/services/orderService';
@@ -12,14 +13,16 @@ import { getLocalDateIso, getMonthStartIso, shiftLocalDateIso } from '@/src/util
 interface ReportsPageProps {
   ownerId: string;
   products: Product[];
+  isAdmin?: boolean;
 }
 
 type ReportTab = 'vendas' | 'itens' | 'prazo';
 
-/** Página de relatórios gerenciais: vendas por período, ranking de itens vendidos e vendas a prazo. */
-export function ReportsPage({ ownerId, products }: ReportsPageProps) {
-  const { startDate, setStartDate, endDate, setEndDate, loading, error, truncated, report, generateReport } =
+/** Página de relatórios gerenciais: vendas por período (com gastos para admin), itens vendidos e a prazo. */
+export function ReportsPage({ ownerId, products, isAdmin = false }: ReportsPageProps) {
+  const { startDate, setStartDate, endDate, setEndDate, loading, error, truncated, report, appliedRange, generateReport } =
     useSalesReport(ownerId, products);
+  const reportExpenses = useReportExpenses(ownerId, appliedRange.start, appliedRange.end, isAdmin);
   const [activeReport, setActiveReport] = useState<ReportTab>('vendas');
   const [creditOrders, setCreditOrders] = useState<Order[]>([]);
   const [creditLoading, setCreditLoading] = useState(false);
@@ -35,36 +38,22 @@ export function ReportsPage({ ownerId, products }: ReportsPageProps) {
       const result = await fetchCreditOrders();
       setCreditOrders(result.orders);
       setCreditTruncated(result.truncated);
-    } catch {
-      setCreditError('Não foi possível carregar as vendas a prazo.');
-    } finally {
-      setCreditLoading(false);
-    }
+    } catch { setCreditError('Não foi possível carregar as vendas a prazo.'); }
+    finally { setCreditLoading(false); }
   }, []);
 
   useEffect(() => {
     if (activeReport === 'prazo') void loadCreditOrders();
   }, [activeReport, loadCreditOrders]);
 
-  const handleSettleCreditOrders = async (
-    orderIds: string[],
-    method: SettledPaymentMethod,
-  ): Promise<string | null> => {
+  const handleSettleCreditOrders = async (orderIds: string[], method: SettledPaymentMethod): Promise<string | null> => {
     try {
       await Promise.all(orderIds.map((id) => settleCreditOrder(id, method)));
       const nowIso = new Date().toISOString();
       const idSet = new Set(orderIds);
-      setCreditOrders((prev) =>
-        prev.map((order) =>
-          idSet.has(order.id)
-            ? { ...order, creditPaid: true, creditPaidAt: nowIso, creditSettledMethod: method }
-            : order,
-        ),
-      );
+      setCreditOrders((prev) => prev.map((o) => (idSet.has(o.id) ? { ...o, creditPaid: true, creditPaidAt: nowIso, creditSettledMethod: method } : o)));
       return null;
-    } catch {
-      return 'Não foi possível dar baixa nesta venda. Tente novamente.';
-    }
+    } catch { return 'Não foi possível dar baixa nesta venda. Tente novamente.'; }
   };
 
   const handleSubmit = (event: FormEvent) => {
@@ -77,9 +66,7 @@ export function ReportsPage({ ownerId, products }: ReportsPageProps) {
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Relatórios</h1>
         {activeReport !== 'prazo' && report.canceledCount > 0 && (
-          <span className="text-xs font-medium text-[#5C534E]">
-            {report.canceledCount} pedido(s) cancelado(s) ignorado(s)
-          </span>
+          <span className="text-xs font-medium text-[#5C534E]">{report.canceledCount} pedido(s) cancelado(s) ignorado(s)</span>
         )}
       </div>
 
@@ -107,25 +94,13 @@ export function ReportsPage({ ownerId, products }: ReportsPageProps) {
       )}
 
       <div className="mb-4 flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#EAE8E1] p-1">
-        <button type="button" onClick={() => setActiveReport('vendas')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'vendas' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>
-          Vendas por período
-        </button>
-        <button type="button" onClick={() => setActiveReport('itens')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'itens' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>
-          Itens vendidos
-        </button>
-        <button type="button" onClick={() => setActiveReport('prazo')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'prazo' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>
-          A prazo
-        </button>
+        <button type="button" onClick={() => setActiveReport('vendas')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'vendas' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>Vendas por período</button>
+        <button type="button" onClick={() => setActiveReport('itens')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'itens' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>Itens vendidos</button>
+        <button type="button" onClick={() => setActiveReport('prazo')} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-4 text-xs font-semibold transition-colors ${activeReport === 'prazo' ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'}`}>A prazo</button>
       </div>
 
       {activeReport === 'prazo' ? (
-        <CreditSalesReportSection
-          orders={creditOrders}
-          loading={creditLoading}
-          error={creditError}
-          truncated={creditTruncated}
-          onSettleOrders={handleSettleCreditOrders}
-        />
+        <CreditSalesReportSection orders={creditOrders} loading={creditLoading} error={creditError} truncated={creditTruncated} onSettleOrders={handleSettleCreditOrders} />
       ) : (
         <>
           {error && <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{error}</p>}
@@ -134,11 +109,10 @@ export function ReportsPage({ ownerId, products }: ReportsPageProps) {
               O período atingiu o limite de 1.000 pedidos por consulta. Reduza o intervalo de datas para resultados completos.
             </p>
           )}
-
           {loading ? (
             <p className="py-16 text-center text-sm text-[#5C534E]">Gerando relatório...</p>
           ) : activeReport === 'vendas' ? (
-            <SalesReportSection report={report} />
+            <SalesReportSection report={report} totalExpensesCents={reportExpenses.totalExpensesCents} expensesByDate={reportExpenses.expensesByDate} />
           ) : (
             <SoldItemsReportSection report={report} />
           )}

@@ -40,7 +40,7 @@ describe('ProductFormModal', () => {
     );
 
     const codeInput = screen.getByLabelText('Código');
-    expect(codeInput).toHaveValue('2');
+    expect(codeInput).toHaveValue('002');
     await user.clear(codeInput);
     await user.type(codeInput, 'C02');
 
@@ -71,5 +71,53 @@ describe('ProductFormModal', () => {
       }),
       undefined,
     );
+  });
+
+  it('recalcula o código automaticamente ao mudar de categoria na criação e na edição', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <ProductFormModal
+        open
+        editingProduct={null}
+        products={PRODUCTS}
+        ingredients={[]}
+        onSave={vi.fn(async () => null)}
+        onCreateIngredient={vi.fn(async () => ({}))}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const codeInput = screen.getByLabelText('Código');
+    const categorySelect = screen.getByLabelText('Categoria');
+    expect(codeInput).toHaveValue('002');
+
+    await user.selectOptions(categorySelect, 'esfiha_doce');
+    expect(codeInput).toHaveValue('100');
+
+    await user.selectOptions(categorySelect, 'bebida');
+    expect(codeInput).toHaveValue('200');
+    unmount();
+
+    render(
+      <ProductFormModal
+        open
+        editingProduct={PRODUCTS[0]}
+        products={PRODUCTS}
+        ingredients={[]}
+        onSave={vi.fn(async () => null)}
+        onCreateIngredient={vi.fn(async () => ({}))}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const editCodeInput = screen.getByLabelText('Código');
+    const editCategorySelect = screen.getByLabelText('Categoria');
+    expect(editCodeInput).toHaveValue('1');
+
+    await user.selectOptions(editCategorySelect, 'esfiha_doce');
+    expect(editCodeInput).toHaveValue('100');
+
+    await user.selectOptions(editCategorySelect, 'esfiha_salgada');
+    expect(editCodeInput).toHaveValue('1');
   });
 });

@@ -78,19 +78,20 @@ function AuthenticatedApp() {
         )}
         {activeTab === 'fila' && (
           <OrdersQueuePage
-            ownerId={user.uid} isAdmin={isAdmin} storeSettings={storeConfig.settings}
+            ownerId={user.uid} isAdmin={isAdmin} products={catalog.products} storeSettings={storeConfig.settings}
             onPrintOrder={printer.openPrintPreview} onOpenFeesReport={printer.openFeesPreview}
             onEditOrder={handleEditOrder}
           />
         )}
         {activeTab === 'relatorios' && (
-          <ReportsPage ownerId={user.uid} products={catalog.products} />
+          <ReportsPage ownerId={user.uid} products={catalog.products} isAdmin={isAdmin} />
         )}
         {activeTab === 'catalogo' && (
           <CatalogPage
             ownerId={user.uid} isAdmin={isAdmin} products={catalog.products}
             zones={catalog.zones} ingredients={catalog.ingredients} error={catalog.error}
             onSaveProduct={catalog.saveProduct} onGenerateMissingProductCodes={catalog.generateMissingProductCodes}
+            onRecodeProductCodes={catalog.recodeProductCodesByCategory}
             onToggleProductActive={catalog.setProductActive} onToggleProductUnavailable={catalog.setProductUnavailable}
             onSaveZone={catalog.saveZone} onToggleZoneActive={catalog.setZoneActive}
             onDeleteZone={catalog.deleteZone} onSaveIngredient={catalog.saveIngredient}

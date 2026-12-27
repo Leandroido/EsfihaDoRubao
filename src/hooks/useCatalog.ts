@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createDeliveryZone, deleteDeliveryZone, subscribeDeliveryZones, toggleDeliveryZoneActive, updateDeliveryZone } from '@/src/services/deliveryZoneService';
 import { createIngredient, subscribeIngredients, toggleIngredientActive, updateIngredient } from '@/src/services/ingredientService';
-import { assignMissingProductCodes, createProduct, subscribeProducts, toggleProductActive, toggleProductUnavailable, updateProduct } from '@/src/services/productService';
+import { assignMissingProductCodes, createProduct, recodeProductsByCategory, subscribeProducts, toggleProductActive, toggleProductUnavailable, updateProduct } from '@/src/services/productService';
 import type { DeliveryZone, DeliveryZoneInput, Ingredient, IngredientInput, Product, ProductInput } from '@/src/types/catalog';
 import { hasDuplicateProductCode } from '@/src/utils/productCode';
 import { validateDeliveryZoneInput, validateIngredientInput, validateProductInput } from '@/src/utils/validation';
@@ -40,6 +40,11 @@ export function useCatalog(ownerId: string | undefined) {
 
   const generateMissingProductCodes = async () => {
     try { await assignMissingProductCodes(products); } catch { setError('Erro ao gerar códigos dos produtos.'); }
+  };
+
+  const recodeProductCodesByCategory = async (): Promise<{ count: number; error?: string }> => {
+    try { return { count: await recodeProductsByCategory(products) }; }
+    catch { const msg = 'Erro ao recadastrar códigos dos produtos.'; setError(msg); return { count: 0, error: msg }; }
   };
 
   const setProductActive = async (id: string, active: boolean) => {
@@ -107,7 +112,7 @@ export function useCatalog(ownerId: string | undefined) {
 
   return {
     products, zones, ingredients, loading, error,
-    saveProduct, generateMissingProductCodes, setProductActive, setProductUnavailable, saveZone, createZoneInline, setZoneActive, deleteZone,
+    saveProduct, generateMissingProductCodes, recodeProductCodesByCategory, setProductActive, setProductUnavailable, saveZone, createZoneInline, setZoneActive, deleteZone,
     saveIngredient, createIngredientInline, setIngredientActive,
   };
 }

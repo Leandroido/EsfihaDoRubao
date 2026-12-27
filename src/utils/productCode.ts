@@ -1,28 +1,21 @@
-import type { Product } from '@/src/types/catalog';
+import type { Product, ProductCategory } from '@/src/types/catalog';
+import {
+  buildCategoryProductCodes, formatCategoryCode, getCategoryCodeRangeLabel,
+  normalizeProductCode, PRODUCT_CODE_RANGES, suggestNextProductCodeForCategory,
+  type ProductCodeAssignment, type ProductCodeRange,
+} from './productCodeRanges';
 
-/** Normaliza o código do produto removendo espaços e padronizando em maiúsculas. */
-export function normalizeProductCode(code?: string): string {
-  return (code ?? '').trim().toUpperCase();
-}
+export {
+  buildCategoryProductCodes, formatCategoryCode, getCategoryCodeRangeLabel,
+  normalizeProductCode, PRODUCT_CODE_RANGES, type ProductCodeAssignment, type ProductCodeRange,
+};
 
-/** Sugere o próximo código numérico sequencial livre com base nos produtos existentes. */
-export function suggestNextProductCode(products: Product[], reserved: Iterable<string> = []): string {
-  const used = new Set<string>(Array.from(reserved, normalizeProductCode).filter(Boolean));
-  let maxNumeric = 0;
-
-  for (const product of products) {
-    const code = normalizeProductCode(product.code);
-    if (!code) continue;
-    used.add(code);
-    if (/^\d+$/.test(code)) {
-      const value = Number(code);
-      if (Number.isSafeInteger(value) && value > maxNumeric) maxNumeric = value;
-    }
-  }
-
-  let next = maxNumeric + 1;
-  while (used.has(String(next))) next += 1;
-  return String(next);
+/** Sugere o próximo código numérico livre (3 dígitos) na centena da categoria informada. */
+export function suggestNextProductCode(
+  products: Product[], category: ProductCategory = 'esfiha_salgada',
+  reserved: Iterable<string> = [], excludeProductId?: string,
+): string {
+  return suggestNextProductCodeForCategory(products, category, reserved, excludeProductId);
 }
 
 /** Verifica se o código informado já pertence a outro produto cadastrado. */

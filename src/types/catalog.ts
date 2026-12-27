@@ -204,6 +204,7 @@ export interface CatalogPageProps {
   error: string | null;
   onSaveProduct: (input: ProductInput, editingId?: string) => Promise<string | null>;
   onGenerateMissingProductCodes?: () => Promise<void>;
+  onRecodeProductCodes?: () => Promise<{ count: number; error?: string }>;
   onToggleProductActive: (id: string, active: boolean) => Promise<void>;
   onToggleProductUnavailable: (id: string, unavailable: boolean) => Promise<void>;
   onSaveZone: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;

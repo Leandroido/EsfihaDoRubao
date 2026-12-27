@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { createProductMock, createIngredientMock, toggleProductUnavailableMock, assignCodesMock, deleteZoneMock } = vi.hoisted(() => ({
+const { createProductMock, createIngredientMock, toggleProductUnavailableMock, assignCodesMock, recodeCodesMock, deleteZoneMock } = vi.hoisted(() => ({
   createProductMock: vi.fn(async () => 'p1'),
   createIngredientMock: vi.fn(async () => 'i1'),
   toggleProductUnavailableMock: vi.fn(async () => undefined),
   assignCodesMock: vi.fn(async () => 1),
+  recodeCodesMock: vi.fn(async () => 3),
   deleteZoneMock: vi.fn(async () => undefined),
 }));
 
@@ -16,6 +17,7 @@ vi.mock('@/src/services/productService', () => ({
   }),
   createProduct: createProductMock,
   assignMissingProductCodes: assignCodesMock,
+  recodeProductsByCategory: recodeCodesMock,
   updateProduct: vi.fn(async () => undefined),
   toggleProductActive: vi.fn(async () => undefined),
   toggleProductUnavailable: toggleProductUnavailableMock,
@@ -65,14 +67,18 @@ describe('useCatalog', () => {
     expect(createIngredientMock).toHaveBeenCalledTimes(1);
   });
 
-  it('alterna indisponibilidade e gera códigos faltantes', async () => {
+  it('alterna indisponibilidade, gera códigos faltantes e recadastra códigos por categoria', async () => {
     const { result } = renderHook(() => useCatalog('u1'));
+    let recodeResult: { count: number; error?: string } | undefined;
     await act(async () => {
       await result.current.setProductUnavailable('p1', true);
       await result.current.generateMissingProductCodes();
+      recodeResult = await result.current.recodeProductCodesByCategory();
     });
     expect(toggleProductUnavailableMock).toHaveBeenCalledWith('p1', true);
     expect(assignCodesMock).toHaveBeenCalledTimes(1);
+    expect(recodeCodesMock).toHaveBeenCalledTimes(1);
+    expect(recodeResult).toEqual({ count: 3 });
   });
 
   it('exclui taxa de entrega ao chamar deleteZone', async () => {

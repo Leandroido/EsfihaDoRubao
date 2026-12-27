@@ -1,6 +1,6 @@
 import { addDoc, collection, doc, limit, onSnapshot, query, serverTimestamp, updateDoc, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import type { Product, ProductInput } from '@/src/types/catalog';
-import { suggestNextProductCode } from '@/src/utils/productCode';
+import { buildCategoryProductCodes, suggestNextProductCode } from '@/src/utils/productCode';
 import { buildProductPayload, mapFirestoreDocToProduct } from '@/src/utils/productMapper';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
@@ -43,7 +43,7 @@ export async function updateProduct(id: string, input: ProductInput): Promise<vo
   catch (error) { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${id}`); }
 }
 
-/** Gera códigos sequenciais em lote para produtos que ainda não possuem código cadastrado. */
+/** Gera códigos sequenciais em lote (por categoria) para produtos sem código cadastrado. */
 export async function assignMissingProductCodes(products: Product[]): Promise<number> {
   const missing = products.filter((p) => !p.code?.trim());
   if (missing.length === 0) return 0;
@@ -51,12 +51,26 @@ export async function assignMissingProductCodes(products: Product[]): Promise<nu
     const reserved: string[] = [];
     const batch = writeBatch(db);
     for (const product of missing) {
-      const nextCode = suggestNextProductCode(products, reserved);
+      const nextCode = suggestNextProductCode(products, product.category, reserved);
       reserved.push(nextCode);
       batch.update(doc(db, COLLECTION_NAME, product.id), { code: nextCode, updatedAt: serverTimestamp() });
     }
     await batch.commit();
     return missing.length;
+  } catch (error) { handleFirestoreError(error, OperationType.UPDATE, COLLECTION_NAME); }
+}
+
+/** Recadastra os códigos de todos os produtos por centena da categoria (001–099, 100–199, ...). */
+export async function recodeProductsByCategory(products: Product[]): Promise<number> {
+  const assignments = buildCategoryProductCodes(products);
+  if (assignments.length === 0) return 0;
+  try {
+    const batch = writeBatch(db);
+    for (const { id, code } of assignments) {
+      batch.update(doc(db, COLLECTION_NAME, id), { code, updatedAt: serverTimestamp() });
+    }
+    await batch.commit();
+    return assignments.length;
   } catch (error) { handleFirestoreError(error, OperationType.UPDATE, COLLECTION_NAME); }
 }
 

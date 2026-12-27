@@ -26,7 +26,7 @@ vi.mock('./firebaseConfig', () => ({
   timestampToIso: (v: unknown) => String(v),
 }));
 
-import { assignMissingProductCodes, createProduct, toggleProductActive, toggleProductUnavailable, updateProduct } from './productService';
+import { assignMissingProductCodes, createProduct, recodeProductsByCategory, toggleProductActive, toggleProductUnavailable, updateProduct } from './productService';
 
 describe('productService', () => {
   it('cria produto com preço em centavos e nome sanitizado', async () => {
@@ -42,13 +42,31 @@ describe('productService', () => {
     expect(updateDocMock).toHaveBeenCalledTimes(3);
   });
 
-  it('gera códigos sequenciais em lote para produtos sem código', async () => {
+  it('gera códigos sequenciais em lote por categoria para produtos sem código', async () => {
+    batchUpdateMock.mockClear();
+    batchCommitMock.mockClear();
     const count = await assignMissingProductCodes([
       { id: 'p1', code: '2', name: 'Carne', category: 'esfiha_salgada', priceCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
       { id: 'p2', name: 'Queijo', category: 'esfiha_salgada', priceCents: 700, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'p3', name: 'Chocolate', category: 'esfiha_doce', priceCents: 900, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
     ]);
-    expect(count).toBe(1);
-    expect(batchUpdateMock).toHaveBeenCalledWith({ name: 'products', id: 'p2' }, { code: '3', updatedAt: 'SERVER_TIME' });
+    expect(count).toBe(2);
+    expect(batchUpdateMock).toHaveBeenCalledWith({ name: 'products', id: 'p2' }, { code: '003', updatedAt: 'SERVER_TIME' });
+    expect(batchUpdateMock).toHaveBeenCalledWith({ name: 'products', id: 'p3' }, { code: '100', updatedAt: 'SERVER_TIME' });
+    expect(batchCommitMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('recadastra códigos de todos os produtos por centena da categoria', async () => {
+    batchUpdateMock.mockClear();
+    batchCommitMock.mockClear();
+    const count = await recodeProductsByCategory([
+      { id: 's1', code: '10', name: 'Esfiha Carne', category: 'esfiha_salgada', priceCents: 650, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', code: '11', name: 'Esfiha Nutella', category: 'esfiha_doce', priceCents: 950, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'b1', code: '200', name: 'Água', category: 'bebida', priceCents: 400, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ]);
+    expect(count).toBe(2);
+    expect(batchUpdateMock).toHaveBeenCalledWith({ name: 'products', id: 's1' }, { code: '001', updatedAt: 'SERVER_TIME' });
+    expect(batchUpdateMock).toHaveBeenCalledWith({ name: 'products', id: 'd1' }, { code: '100', updatedAt: 'SERVER_TIME' });
     expect(batchCommitMock).toHaveBeenCalledTimes(1);
   });
 });

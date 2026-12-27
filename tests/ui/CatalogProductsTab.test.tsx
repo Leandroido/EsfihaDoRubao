@@ -91,4 +91,56 @@ describe('CatalogProductsTab.codigo', () => {
     expect(screen.getByText('Refrigerante Lata')).toBeInTheDocument();
     expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
   });
+
+  it('abre modal de recadastro por categoria e exibe resumo após confirmar', async () => {
+    const user = userEvent.setup();
+    const onRecodeByCategory = vi.fn(async () => ({ count: 3 }));
+    render(
+      <CatalogProductsTab
+        products={BASE_PRODUCTS}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onRecodeByCategory={onRecodeByCategory}
+        onToggleActive={vi.fn()}
+        onToggleUnavailable={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Recadastrar códigos' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.getByText('001–099')).toBeInTheDocument();
+    expect(screen.getByText('100–199')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar recadastro' }));
+    expect(onRecodeByCategory).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(/3 produtos atualizados/i)).toBeInTheDocument();
+  });
+
+  it('filtra produtos por categoria com contagem e combina com busca', async () => {
+    const user = userEvent.setup();
+    render(
+      <CatalogProductsTab
+        products={BASE_PRODUCTS}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        onToggleActive={vi.fn()}
+        onToggleUnavailable={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Bebida (1)' }));
+    expect(screen.getByRole('button', { name: 'Bebida (1)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('Refrigerante Lata')).toBeInTheDocument();
+    expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
+    expect(screen.queryByText('Combo 2 Carne')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Esfiha Doce (0)' }));
+    expect(screen.getByText(/Nenhum produto encontrado/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Todas (3)' }));
+    await user.type(screen.getByRole('searchbox', { name: /Buscar produto cadastrado/i }), 'carne');
+    expect(screen.getByText('Esfiha Carne')).toBeInTheDocument();
+    expect(screen.getByText('Combo 2 Carne')).toBeInTheDocument();
+    expect(screen.queryByText('Refrigerante Lata')).not.toBeInTheDocument();
+  });
 });

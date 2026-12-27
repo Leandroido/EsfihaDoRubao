@@ -6,13 +6,19 @@ import { PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 
 interface SalesReportSectionProps {
   report: SalesPeriodReport;
+  totalExpensesCents?: number;
+  expensesByDate?: Record<string, number>;
 }
 
 const PAYMENT_KEYS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
 
-/** Exibe indicadores consolidados de vendas, custos de ingredientes, lucro e detalhamento diário. */
-export function SalesReportSection({ report }: SalesReportSectionProps) {
-  if (report.ordersCount === 0) {
+/** Exibe indicadores consolidados de vendas, custos, gastos (admin), lucro bruto/líquido e detalhamento diário. */
+export function SalesReportSection({ report, totalExpensesCents, expensesByDate }: SalesReportSectionProps) {
+  const showExpenses = totalExpensesCents !== undefined;
+  const hasCostData = report.itemsWithCostQty > 0;
+  const netProfitCents = report.totalProfitCents - (totalExpensesCents ?? 0);
+
+  if (report.ordersCount === 0 && !showExpenses) {
     return (
       <div className="rounded-2xl border border-[#E6E2DC] bg-white px-6 py-12 text-center">
         <p className="text-sm font-semibold text-[#1E1916]">Nenhuma venda encontrada no período</p>
@@ -23,7 +29,7 @@ export function SalesReportSection({ report }: SalesReportSectionProps) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className={`grid gap-3 sm:grid-cols-2 ${showExpenses ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
           <p className="text-xs font-semibold text-[#5C534E]">Vendas no período</p>
           <p className="mt-1 font-mono text-xl font-bold text-[#1E1916] tabular-nums">{formatCents(report.totalRevenueCents)}</p>
@@ -41,12 +47,31 @@ export function SalesReportSection({ report }: SalesReportSectionProps) {
         </div>
 
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
-          <p className="text-xs font-semibold text-[#5C534E]">Lucro estimado</p>
-          <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${report.totalProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]'}`}>
-            {formatCents(report.totalProfitCents)}
+          <p className="text-xs font-semibold text-[#5C534E]">{showExpenses ? 'Lucro bruto' : 'Lucro estimado'}</p>
+          <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${hasCostData ? (report.totalProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>
+            {hasCostData ? formatCents(report.totalProfitCents) : '—'}
           </p>
           <p className="mt-1 text-[11px] text-[#5C534E]">Sobre itens com ingredientes (sem taxa entrega)</p>
         </div>
+
+        {showExpenses && (
+          <>
+            <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
+              <p className="text-xs font-semibold text-[#5C534E]">Gastos do período</p>
+              <p className="mt-1 font-mono text-xl font-bold text-[#1E1916] tabular-nums">{formatCents(totalExpensesCents)}</p>
+              <p className="mt-1 text-[11px] text-[#5C534E]">Motoboys, atendentes, ajudantes e outros</p>
+            </div>
+            <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
+              <p className="text-xs font-semibold text-[#5C534E]">Lucro líquido</p>
+              <p className={`mt-1 font-mono text-xl font-bold tabular-nums ${hasCostData ? (netProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>
+                {hasCostData ? formatCents(netProfitCents) : '—'}
+              </p>
+              <p className="mt-1 text-[11px] text-[#5C534E]">
+                {hasCostData ? 'Lucro bruto menos gastos do período' : 'Aguardando custos dos ingredientes'}
+              </p>
+            </div>
+          </>
+        )}
 
         <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
           <p className="text-xs font-semibold text-[#5C534E]">Pedidos e ticket médio</p>
@@ -81,21 +106,34 @@ export function SalesReportSection({ report }: SalesReportSectionProps) {
                 <th className="px-3 py-2.5 text-right">Pedidos</th>
                 <th className="px-3 py-2.5 text-right">Vendas</th>
                 <th className="px-3 py-2.5 text-right">Custo ingr.</th>
-                <th className="px-4 py-2.5 text-right">Lucro est.</th>
+                <th className="px-3 py-2.5 text-right">{expensesByDate ? 'Lucro bruto' : 'Lucro est.'}</th>
+                {expensesByDate && <th className="px-3 py-2.5 text-right">Gastos</th>}
+                {expensesByDate && <th className="px-4 py-2.5 text-right">Lucro líq.</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0EEE8]">
-              {report.dailyRows.map((day) => (
-                <tr key={day.dateIso}>
-                  <td className="px-4 py-2.5 font-medium text-[#1E1916]">{formatDateBr(day.dateIso)}</td>
-                  <td className="px-3 py-2.5 text-right font-mono tabular-nums">{day.ordersCount}</td>
-                  <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#1E1916] tabular-nums">{formatCents(day.revenueCents)}</td>
-                  <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(day.costCents)}</td>
-                  <td className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${day.profitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]'}`}>
-                    {day.itemsWithCostCount > 0 ? formatCents(day.profitCents) : '—'}
-                  </td>
-                </tr>
-              ))}
+              {report.dailyRows.map((day) => {
+                const dayExpense = expensesByDate?.[day.dateIso] ?? 0;
+                const dayNet = day.profitCents - dayExpense;
+                const dayHasCost = day.itemsWithCostCount > 0;
+                return (
+                  <tr key={day.dateIso}>
+                    <td className="px-4 py-2.5 font-medium text-[#1E1916]">{formatDateBr(day.dateIso)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono tabular-nums">{day.ordersCount}</td>
+                    <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#1E1916] tabular-nums">{formatCents(day.revenueCents)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(day.costCents)}</td>
+                    <td className={`px-3 py-2.5 text-right font-mono font-semibold tabular-nums ${dayHasCost ? (day.profitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>
+                      {dayHasCost ? formatCents(day.profitCents) : '—'}
+                    </td>
+                    {expensesByDate && <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(dayExpense)}</td>}
+                    {expensesByDate && (
+                      <td className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${dayHasCost ? (dayNet >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>
+                        {dayHasCost ? formatCents(dayNet) : '—'}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

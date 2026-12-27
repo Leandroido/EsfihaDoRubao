@@ -5,7 +5,7 @@ import type { Ingredient, IngredientInput, MeasurementUnit, Product, ProductCate
 import { formatCents, formatCentsToInput, parseReaisToCents } from '@/src/utils/currency';
 import { calculateCompositeCostCents, calculateProductCostCents } from '@/src/utils/ingredientMath';
 import { PRODUCT_CATEGORY_LABELS } from '@/src/utils/orderFormat';
-import { suggestNextProductCode } from '@/src/utils/productCode';
+import { getCategoryCodeRangeLabel, suggestNextProductCode } from '@/src/utils/productCode';
 import { ProductComponentsPicker } from './ProductComponentsPicker';
 import { ProductIngredientsPicker } from './ProductIngredientsPicker';
 
@@ -25,10 +25,12 @@ const CATEGORIES: ProductCategory[] = ['esfiha_salgada', 'esfiha_doce', 'bebida'
 /** Modal de criação ou edição de produto simples (ingredientes) ou composto (outros produtos). */
 export function ProductFormModal({ open, editingProduct, products, ingredients, measurementUnits = [], onSave, onCreateIngredient, onClose }: ProductFormModalProps) {
   const nameRef = useAutoFocus<HTMLInputElement>(open);
-  const [code, setCode] = useState(editingProduct ? editingProduct.code ?? '' : suggestNextProductCode(products));
+  const initialCategory: ProductCategory = editingProduct?.category ?? 'esfiha_salgada';
+  const [code, setCode] = useState(editingProduct ? editingProduct.code ?? '' : suggestNextProductCode(products, initialCategory));
+  const [codeManuallyEdited, setCodeManuallyEdited] = useState(false);
   const [name, setName] = useState(editingProduct?.name ?? '');
   const [isComposite, setIsComposite] = useState(Boolean(editingProduct?.isComposite));
-  const [category, setCategory] = useState<ProductCategory>(editingProduct?.category ?? 'esfiha_salgada');
+  const [category, setCategory] = useState<ProductCategory>(initialCategory);
   const [priceText, setPriceText] = useState(editingProduct ? formatCentsToInput(editingProduct.priceCents) : '');
   const [selectedIngredients, setSelectedIngredients] = useState<ProductIngredient[]>(editingProduct?.ingredients ?? []);
   const [selectedComponents, setSelectedComponents] = useState<ProductComponent[]>(editingProduct?.components ?? []);
@@ -44,9 +46,20 @@ export function ProductFormModal({ open, editingProduct, products, ingredients, 
   const parsedPriceCents = parseReaisToCents(priceText) ?? 0;
   const marginCents = parsedPriceCents > 0 ? parsedPriceCents - totalCostCents : 0;
 
+  const handleCategoryChange = (nextCategory: ProductCategory) => {
+    setCategory(nextCategory);
+    setCode(editingProduct && nextCategory === editingProduct.category
+      ? (editingProduct.code ?? suggestNextProductCode(products, nextCategory, [], editingProduct.id))
+      : suggestNextProductCode(products, nextCategory, [], editingProduct?.id));
+    setCodeManuallyEdited(false);
+  };
+
   const handleToggleType = (composite: boolean) => {
     setIsComposite(composite);
-    if (composite && !editingProduct && category === 'esfiha_salgada') setCategory('combo');
+    if (composite && !editingProduct && category === 'esfiha_salgada') {
+      setCategory('combo');
+      if (!codeManuallyEdited) setCode(suggestNextProductCode(products, 'combo'));
+    }
   };
 
   const handleSubmit = async (event: FormEvent) => {
@@ -77,18 +90,17 @@ export function ProductFormModal({ open, editingProduct, products, ingredients, 
 
         <div className="mt-4 space-y-3">
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EAE8E1] p-1">
-            <button type="button" onClick={() => handleToggleType(false)} className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${!isComposite ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E]'}`}>
-              Produto simples
-            </button>
-            <button type="button" onClick={() => handleToggleType(true)} className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${isComposite ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E]'}`}>
-              Produto composto
-            </button>
+            <button type="button" onClick={() => handleToggleType(false)} className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${!isComposite ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E]'}`}>Produto simples</button>
+            <button type="button" onClick={() => handleToggleType(true)} className={`min-h-[36px] rounded-lg text-xs font-semibold transition-colors ${isComposite ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E]'}`}>Produto composto</button>
           </div>
 
-          <div className="grid grid-cols-[108px_1fr] gap-2.5 sm:grid-cols-[120px_1fr]">
+          <div className="grid grid-cols-[120px_1fr] gap-2.5 sm:grid-cols-[136px_1fr]">
             <div>
-              <label htmlFor="prod-code" className="mb-1 block text-xs font-semibold text-[#5C534E]">Código</label>
-              <input id="prod-code" type="text" maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Ex.: 01" className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 font-mono text-sm uppercase focus:border-[#B73116] focus:bg-white focus:outline-none" />
+              <div className="mb-1 flex items-center justify-between gap-1">
+                <label htmlFor="prod-code" className="text-xs font-semibold text-[#5C534E]">Código</label>
+                <span className="font-mono text-[10px] text-[#78716C] tabular-nums">{getCategoryCodeRangeLabel(category)}</span>
+              </div>
+              <input id="prod-code" type="text" maxLength={20} value={code} onChange={(e) => { setCode(e.target.value); setCodeManuallyEdited(true); }} placeholder="Ex.: 001" className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 font-mono text-sm uppercase focus:border-[#B73116] focus:bg-white focus:outline-none" />
             </div>
             <div>
               <label htmlFor="prod-name" className="mb-1 block text-xs font-semibold text-[#5C534E]">Nome do produto</label>
@@ -98,8 +110,8 @@ export function ProductFormModal({ open, editingProduct, products, ingredients, 
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#5C534E]">Categoria</label>
-              <select value={category} onChange={(e) => setCategory(e.target.value as ProductCategory)} className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm focus:border-[#B73116] focus:bg-white focus:outline-none">
+              <label htmlFor="prod-category" className="mb-1 block text-xs font-semibold text-[#5C534E]">Categoria</label>
+              <select id="prod-category" value={category} onChange={(e) => handleCategoryChange(e.target.value as ProductCategory)} className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm focus:border-[#B73116] focus:bg-white focus:outline-none">
                 {CATEGORIES.map((cat) => <option key={cat} value={cat}>{PRODUCT_CATEGORY_LABELS[cat]}</option>)}
               </select>
             </div>
@@ -116,29 +128,19 @@ export function ProductFormModal({ open, editingProduct, products, ingredients, 
           )}
 
           {hasCostInfo && parsedPriceCents > 0 && (
-            <p className="text-right font-mono text-xs text-[#5C534E] tabular-nums">
-              Margem bruta: <strong className={marginCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]'}>{formatCents(marginCents)}</strong>
-            </p>
+            <p className="text-right font-mono text-xs text-[#5C534E] tabular-nums">Margem bruta: <strong className={marginCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]'}>{formatCents(marginCents)}</strong></p>
           )}
 
           <div className="flex flex-wrap gap-x-5 gap-y-1">
-            <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#44403C]">
-              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-4 w-4 accent-[#B73116]" />
-              Produto ativo no cardápio
-            </label>
-            <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#44403C]">
-              <input type="checkbox" checked={unavailable} onChange={(e) => setUnavailable(e.target.checked)} className="h-4 w-4 accent-amber-600" />
-              Indisponível no momento
-            </label>
+            <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#44403C]"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} className="h-4 w-4 accent-[#B73116]" />Produto ativo no cardápio</label>
+            <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#44403C]"><input type="checkbox" checked={unavailable} onChange={(e) => setUnavailable(e.target.checked)} className="h-4 w-4 accent-amber-600" />Indisponível no momento</label>
           </div>
           {error && <p role="alert" className="rounded-xl bg-[#FDF2EE] px-3 py-2 text-xs font-medium text-[#962610]">{error}</p>}
         </div>
 
         <div className="mt-5 flex gap-2.5 pb-[env(safe-area-inset-bottom)]">
           <button type="button" onClick={onClose} className="min-h-[44px] flex-1 rounded-xl border border-[#E6E2DC] text-sm font-semibold text-[#1E1916] hover:bg-[#F5F5F4]">Cancelar</button>
-          <button type="submit" disabled={saving} className="min-h-[44px] flex-1 rounded-xl bg-[#B73116] text-sm font-semibold text-white hover:bg-[#962610] disabled:opacity-60">
-            {saving ? 'Salvando...' : 'Salvar'}
-          </button>
+          <button type="submit" disabled={saving} className="min-h-[44px] flex-1 rounded-xl bg-[#B73116] text-sm font-semibold text-white hover:bg-[#962610] disabled:opacity-60">{saving ? 'Salvando...' : 'Salvar'}</button>
         </div>
       </form>
     </div>

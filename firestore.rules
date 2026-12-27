@@ -309,6 +309,29 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidExpenseType(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.role in ['motoboy', 'atendente', 'ajudante', 'outros'] &&
+        data.defaultAmountCents is int && data.defaultAmountCents >= 0 && data.defaultAmountCents <= 1000000 &&
+        data.active is bool &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDailyExpense(data) {
+      return data.operationDate is string && data.operationDate.size() == 10 &&
+        data.operationDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.expenseTypeId is string && isValidId(data.expenseTypeId) &&
+        data.expenseName is string && data.expenseName.size() >= 2 && data.expenseName.size() <= 80 &&
+        data.expenseRole in ['motoboy', 'atendente', 'ajudante', 'outros'] &&
+        data.amountCents is int && data.amountCents >= 1 && data.amountCents <= 1000000 &&
+        data.notes is string && data.notes.size() <= 200 &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     match /invitedUsers/{inviteEmail} {
       allow get: if isValidEmailKey(inviteEmail) && (isAdmin() || (isGoogleVerified() && inviteEmail == userEmail()));
       allow list: if isAdmin();
@@ -586,6 +609,50 @@ service cloud.firestore {
           'phone', 'name', 'address', 'deliveryFeeCents', 'deliveryNotes', 'updatedAt'
         ]);
       allow delete: if isValidPhoneKey(phoneKey) && isAdmin();
+    }
+
+    match /expenseTypes/{expenseTypeId} {
+      allow get: if isValidId(expenseTypeId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(expenseTypeId) &&
+        isValidExpenseType(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['name', 'role', 'defaultAmountCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['name', 'role', 'defaultAmountCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(expenseTypeId) &&
+        isValidExpenseType(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'defaultAmountCents', 'active', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['active', 'updatedAt'])
+        );
+      allow delete: if isValidId(expenseTypeId) && isAdmin();
+    }
+
+    match /dailyExpenses/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(entryId) &&
+        isValidDailyExpense(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().keys().hasAll(['operationDate', 'expenseTypeId', 'expenseName', 'expenseRole', 'amountCents', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['operationDate', 'expenseTypeId', 'expenseName', 'expenseRole', 'amountCents', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        exists(/databases/$(database)/documents/expenseTypes/$(incoming().expenseTypeId)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(entryId) &&
+        isValidDailyExpense(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().operationDate == existing().operationDate &&
+        incoming().expenseTypeId == existing().expenseTypeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt']);
+      allow delete: if isValidId(entryId) && isAdmin();
     }
   }
 }

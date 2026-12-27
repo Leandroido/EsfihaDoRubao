@@ -71,6 +71,12 @@ describe('OrdersQueuePage', () => {
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
 
+    expect(screen.getByText('Lucro bruto')).toBeInTheDocument();
+    expect(screen.getByText('Gastos do dia')).toBeInTheDocument();
+    expect(screen.getByText('Lucro líquido')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Incluir gastos' })).toBeInTheDocument();
+    expect(screen.queryByText('Gastos:')).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /Excluir pedido #2015-00/i }));
     expect(screen.getByRole('dialog', { name: /Excluir pedido #2015-00/i })).toBeInTheDocument();
 
@@ -78,9 +84,11 @@ describe('OrdersQueuePage', () => {
     expect(deleteOrderMock).toHaveBeenCalledWith('o1');
   });
 
-  it('oculta botão de exclusão para atendente comum', () => {
+  it('oculta botão de exclusão e faixa de lucro para atendente comum', () => {
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Lucro bruto')).not.toBeInTheDocument();
+    expect(screen.queryByText('Lucro líquido')).not.toBeInTheDocument();
   });
 
   it('mostra total de itens vendidos e botão com total de taxas do dia ignorando cancelados', async () => {

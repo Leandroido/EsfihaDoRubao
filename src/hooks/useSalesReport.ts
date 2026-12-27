@@ -67,6 +67,7 @@ export function useSalesReport(ownerId: string | undefined, products: readonly P
     error,
     truncated,
     report,
+    appliedRange,
     generateReport,
   };
 }

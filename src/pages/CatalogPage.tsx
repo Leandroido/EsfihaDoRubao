@@ -1,23 +1,19 @@
 import { useState } from 'react';
-import { CatalogCustomersTab } from '@/src/components/CatalogCustomersTab';
-import { CatalogIngredientsTab } from '@/src/components/CatalogIngredientsTab';
 import { CatalogModalsContainer } from '@/src/components/CatalogModalsContainer';
-import { CatalogProductsTab } from '@/src/components/CatalogProductsTab';
-import { CatalogPurchaseNotesTab } from '@/src/components/CatalogPurchaseNotesTab';
-import { CatalogUnitsSection } from '@/src/components/CatalogUnitsSection';
-import { CatalogZonesTab } from '@/src/components/CatalogZonesTab';
+import { CatalogTabContent, type CatalogSubTab } from '@/src/components/CatalogTabContent';
 import { useCustomers } from '@/src/hooks/useCustomers';
+import { useExpenseTypes } from '@/src/hooks/useExpenseTypes';
 import { useMeasurementUnits } from '@/src/hooks/useMeasurementUnits';
 import { usePurchaseNotes } from '@/src/hooks/usePurchaseNotes';
 import type { CatalogPageProps, DeliveryZone, Ingredient, Product } from '@/src/types/catalog';
 import type { CustomerRecord } from '@/src/types/customer';
+import type { ExpenseType } from '@/src/types/expense';
 
 export type { CatalogPageProps };
 
-type CatalogSubTab = 'produtos' | 'ingredientes' | 'unidades' | 'notas' | 'taxas' | 'clientes';
-
-/** Página de gestão do cardápio de produtos, ingredientes, unidades, notas de compra, taxas e clientes. */
+/** Página de gestão do cardápio, ingredientes, unidades, notas, taxas, clientes e gastos (admin). */
 export function CatalogPage(props: CatalogPageProps) {
+  const isAdmin = Boolean(props.isAdmin);
   const [subTab, setSubTab] = useState<CatalogSubTab>('produtos');
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -28,9 +24,12 @@ export function CatalogPage(props: CatalogPageProps) {
   const [historyIngredient, setHistoryIngredient] = useState<Ingredient | null>(null);
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(null);
+  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
+  const [editingExpense, setEditingExpense] = useState<ExpenseType | null>(null);
   const purchase = usePurchaseNotes(props.ownerId, props.ingredients);
   const unitStore = useMeasurementUnits(props.ownerId);
   const customerStore = useCustomers(props.ownerId);
+  const expenseStore = useExpenseTypes(props.ownerId, isAdmin);
 
   const tabs: Array<{ id: CatalogSubTab; label: string }> = [
     { id: 'produtos', label: `Produtos (${props.products.length})` },
@@ -39,7 +38,14 @@ export function CatalogPage(props: CatalogPageProps) {
     { id: 'notas', label: `Notas (${purchase.purchaseNotes.length})` },
     { id: 'taxas', label: `Taxas (${props.zones.length})` },
     { id: 'clientes', label: `Clientes (${customerStore.customers.length})` },
+    ...(isAdmin ? [{ id: 'gastos' as const, label: `Gastos (${expenseStore.expenseTypes.length})` }] : []),
   ];
+
+  const activeError = subTab === 'clientes' && customerStore.error
+    ? customerStore.error
+    : subTab === 'gastos' && expenseStore.error
+      ? expenseStore.error
+      : props.error;
 
   const handleOpenHistory = (ingredient: Ingredient) => {
     setHistoryIngredient(ingredient);
@@ -65,69 +71,44 @@ export function CatalogPage(props: CatalogPageProps) {
         ))}
       </div>
 
-      {(props.error || (subTab === 'clientes' && customerStore.error)) && (
-        <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">
-          {subTab === 'clientes' && customerStore.error ? customerStore.error : props.error}
-        </p>
+      {activeError && (
+        <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{activeError}</p>
       )}
 
-      {subTab === 'produtos' && (
-        <CatalogProductsTab
-          products={props.products}
-          onCreate={() => { setEditingProduct(null); setProductModalOpen(true); }}
-          onEdit={(product) => { setEditingProduct(product); setProductModalOpen(true); }}
-          onGenerateMissingCodes={props.onGenerateMissingProductCodes ? () => void props.onGenerateMissingProductCodes?.() : undefined}
-          onToggleActive={(id, active) => void props.onToggleProductActive(id, active)}
-          onToggleUnavailable={(id, unavailable) => void props.onToggleProductUnavailable(id, unavailable)}
-        />
-      )}
-
-      {subTab === 'ingredientes' && (
-        <CatalogIngredientsTab
-          ingredients={props.ingredients} measurementUnits={unitStore.units}
-          onCreate={() => { setEditingIngredient(null); setIngredientModalOpen(true); }}
-          onEdit={(ing) => { setEditingIngredient(ing); setIngredientModalOpen(true); }}
-          onToggleActive={(id, active) => void props.onToggleIngredientActive(id, active)}
-          onViewHistory={handleOpenHistory} onOpenPurchaseNote={() => setSubTab('notas')}
-        />
-      )}
-
-      {subTab === 'unidades' && (
-        <CatalogUnitsSection
-          units={unitStore.units} conversions={unitStore.conversions} isAdmin={Boolean(props.isAdmin)}
-          seeding={unitStore.seeding} error={unitStore.error} onSaveUnit={unitStore.saveUnit}
-          onToggleUnitActive={(id, active) => void unitStore.setUnitActive(id, active)}
-          onDeleteUnit={(id) => void unitStore.removeUnit(id)} onSaveConversion={unitStore.saveConversion}
-          onToggleConversionActive={(id, active) => void unitStore.setConversionActive(id, active)}
-          onDeleteConversion={(id) => void unitStore.removeConversion(id)} onSeedDefaults={() => void unitStore.seedDefaults()}
-        />
-      )}
-
-      {subTab === 'notas' && (
-        <CatalogPurchaseNotesTab
-          ingredients={props.ingredients} measurementUnits={unitStore.units} notes={purchase.purchaseNotes}
-          loadingNotes={purchase.loadingNotes} notesError={purchase.notesError} onSaveNote={purchase.savePurchaseNote}
-        />
-      )}
-
-      {subTab === 'taxas' && (
-        <CatalogZonesTab
-          zones={props.zones} isAdmin={Boolean(props.isAdmin)}
-          onCreate={() => { setEditingZone(null); setZoneModalOpen(true); }}
-          onEdit={(zone) => { setEditingZone(zone); setZoneModalOpen(true); }}
-          onToggleActive={(id, active) => void props.onToggleZoneActive(id, active)}
-          onDelete={props.onDeleteZone ? (id) => void props.onDeleteZone?.(id) : undefined}
-        />
-      )}
-
-      {subTab === 'clientes' && (
-        <CatalogCustomersTab
-          customers={customerStore.customers} loading={customerStore.loading} isAdmin={Boolean(props.isAdmin)}
-          onCreate={() => { setEditingCustomer(null); setCustomerModalOpen(true); }}
-          onEdit={(customer) => { setEditingCustomer(customer); setCustomerModalOpen(true); }}
-          onDelete={(phoneKey) => void customerStore.removeCustomer(phoneKey)}
-        />
-      )}
+      <CatalogTabContent
+        subTab={subTab} isAdmin={isAdmin} products={props.products} ingredients={props.ingredients}
+        zones={props.zones} customers={customerStore.customers} customersLoading={customerStore.loading}
+        expenseTypes={expenseStore.expenseTypes} expensesLoading={expenseStore.loading}
+        units={unitStore.units} conversions={unitStore.conversions} unitsSeeding={unitStore.seeding}
+        unitsError={unitStore.error} purchaseNotes={purchase.purchaseNotes}
+        loadingNotes={purchase.loadingNotes} notesError={purchase.notesError}
+        onCreateProduct={() => { setEditingProduct(null); setProductModalOpen(true); }}
+        onEditProduct={(product) => { setEditingProduct(product); setProductModalOpen(true); }}
+        onGenerateMissingCodes={props.onGenerateMissingProductCodes ? () => void props.onGenerateMissingProductCodes?.() : undefined}
+        onRecodeByCategory={props.onRecodeProductCodes}
+        onToggleProductActive={(id, active) => void props.onToggleProductActive(id, active)}
+        onToggleProductUnavailable={(id, unavailable) => void props.onToggleProductUnavailable(id, unavailable)}
+        onCreateIngredient={() => { setEditingIngredient(null); setIngredientModalOpen(true); }}
+        onEditIngredient={(ing) => { setEditingIngredient(ing); setIngredientModalOpen(true); }}
+        onToggleIngredientActive={(id, active) => void props.onToggleIngredientActive(id, active)}
+        onViewHistory={handleOpenHistory} onOpenPurchaseNote={() => setSubTab('notas')}
+        onSaveUnit={unitStore.saveUnit} onToggleUnitActive={(id, active) => void unitStore.setUnitActive(id, active)}
+        onDeleteUnit={(id) => void unitStore.removeUnit(id)} onSaveConversion={unitStore.saveConversion}
+        onToggleConversionActive={(id, active) => void unitStore.setConversionActive(id, active)}
+        onDeleteConversion={(id) => void unitStore.removeConversion(id)}
+        onSeedUnits={() => void unitStore.seedDefaults()} onSaveNote={purchase.savePurchaseNote}
+        onCreateZone={() => { setEditingZone(null); setZoneModalOpen(true); }}
+        onEditZone={(zone) => { setEditingZone(zone); setZoneModalOpen(true); }}
+        onToggleZoneActive={(id, active) => void props.onToggleZoneActive(id, active)}
+        onDeleteZone={props.onDeleteZone ? (id) => void props.onDeleteZone?.(id) : undefined}
+        onCreateCustomer={() => { setEditingCustomer(null); setCustomerModalOpen(true); }}
+        onEditCustomer={(customer) => { setEditingCustomer(customer); setCustomerModalOpen(true); }}
+        onDeleteCustomer={(phoneKey) => void customerStore.removeCustomer(phoneKey)}
+        onCreateExpense={() => { setEditingExpense(null); setExpenseModalOpen(true); }}
+        onEditExpense={(expense) => { setEditingExpense(expense); setExpenseModalOpen(true); }}
+        onToggleExpenseActive={(id, active) => void expenseStore.setExpenseTypeActive(id, active)}
+        onDeleteExpense={(id) => void expenseStore.removeExpenseType(id)}
+      />
 
       <CatalogModalsContainer
         productModalOpen={productModalOpen} editingProduct={editingProduct} products={props.products}
@@ -139,6 +120,9 @@ export function CatalogPage(props: CatalogPageProps) {
         editingCustomer={editingCustomer} onSaveCustomer={customerStore.saveCustomer} onCloseCustomer={() => setCustomerModalOpen(false)}
         historyIngredient={historyIngredient} historyEntries={purchase.historyEntries} loadingHistory={purchase.loadingHistory}
         historyError={purchase.historyError} onCloseHistory={() => setHistoryIngredient(null)}
+        expenseModalOpen={isAdmin ? expenseModalOpen : false} editingExpense={editingExpense}
+        onSaveExpense={isAdmin ? expenseStore.saveExpenseType : undefined}
+        onCloseExpense={isAdmin ? () => setExpenseModalOpen(false) : undefined}
       />
     </div>
   );

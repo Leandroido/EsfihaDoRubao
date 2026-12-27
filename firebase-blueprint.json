@@ -210,6 +210,38 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["phoneKey", "phone", "name", "address", "deliveryFeeCents", "deliveryNotes", "ownerId", "createdAt", "updatedAt"]
+    },
+    "ExpenseType": {
+      "title": "ExpenseType",
+      "description": "Cadastro administrativo de tipos/beneficiários de gastos diários (ex.: motoboy, atendente, ajudante).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "role": { "type": "string", "enum": ["motoboy", "atendente", "ajudante", "outros"] },
+        "defaultAmountCents": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "role", "defaultAmountCents", "active", "ownerId", "createdAt", "updatedAt"]
+    },
+    "DailyExpense": {
+      "title": "DailyExpense",
+      "description": "Lançamento diário de gasto administrativo vinculado a um tipo de gasto cadastrado.",
+      "type": "object",
+      "properties": {
+        "operationDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "expenseTypeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "expenseName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "expenseRole": { "type": "string", "enum": ["motoboy", "atendente", "ajudante", "outros"] },
+        "amountCents": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 200 },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["operationDate", "expenseTypeId", "expenseName", "expenseRole", "amountCents", "notes", "ownerId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -256,6 +288,14 @@
     "/unitConversions/{conversionId}": {
       "schema": { "$ref": "#/entities/UnitConversion" },
       "description": "Regras de conversão entre unidades de medida (ex.: 1 kg = 1000 g)."
+    },
+    "/expenseTypes/{expenseTypeId}": {
+      "schema": { "$ref": "#/entities/ExpenseType" },
+      "description": "Cadastro administrativo de tipos/beneficiários de gastos diários."
+    },
+    "/dailyExpenses/{entryId}": {
+      "schema": { "$ref": "#/entities/DailyExpense" },
+      "description": "Lançamentos diários de gastos administrativos usados no cálculo do lucro líquido."
     }
   }
 }

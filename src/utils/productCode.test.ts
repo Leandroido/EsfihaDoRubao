@@ -20,10 +20,11 @@ describe('productCode', () => {
     expect(normalizeProductCode(undefined)).toBe('');
   });
 
-  it('sugere o próximo código numérico sequencial sem repetir códigos reservados', () => {
-    expect(suggestNextProductCode([])).toBe('1');
-    expect(suggestNextProductCode(SAMPLE_PRODUCTS)).toBe('11');
-    expect(suggestNextProductCode(SAMPLE_PRODUCTS, ['11', '12'])).toBe('13');
+  it('sugere o próximo código numérico sequencial por categoria sem repetir códigos reservados', () => {
+    expect(suggestNextProductCode([])).toBe('001');
+    expect(suggestNextProductCode(SAMPLE_PRODUCTS, 'esfiha_salgada')).toBe('011');
+    expect(suggestNextProductCode(SAMPLE_PRODUCTS, 'esfiha_salgada', ['011', '012'])).toBe('013');
+    expect(suggestNextProductCode(SAMPLE_PRODUCTS, 'esfiha_doce')).toBe('100');
   });
 
   it('detecta código duplicado ignorando o próprio produto em edição', () => {
