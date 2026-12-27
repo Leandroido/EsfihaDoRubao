@@ -42,4 +42,23 @@ describe('productCode', () => {
     const byName = filterAndSortProductsByQuery(SAMPLE_PRODUCTS, 'doce');
     expect(byName.map((p) => p.id)).toEqual(['p4']);
   });
+
+  it('ordena nomes priorizando onde a palavra aparece antes', () => {
+    const items: Product[] = [
+      { id: 'q1', name: 'Calabresa com Queijo', category: 'esfiha_salgada', priceCents: 750, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'q2', name: 'Requeijão', category: 'esfiha_salgada', priceCents: 700, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'q3', name: 'Bacon Queijo', category: 'esfiha_salgada', priceCents: 800, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'q4', name: 'Queijo com Milho', category: 'esfiha_salgada', priceCents: 750, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'q5', name: 'Queijo', category: 'esfiha_salgada', priceCents: 650, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    const result = filterAndSortProductsByQuery(items, 'quei');
+    expect(result.map((p) => p.name)).toEqual([
+      'Queijo',
+      'Queijo com Milho',
+      'Bacon Queijo',
+      'Calabresa com Queijo',
+      'Requeijão',
+    ]);
+  });
 });

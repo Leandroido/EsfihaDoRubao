@@ -109,4 +109,30 @@ describe('DraftCartPanel', () => {
     await user.keyboard('{Enter}');
     expect(onQtyEnter).toHaveBeenCalledTimes(1);
   });
+
+  it('pula para o campo de observação do item ao pressionar Tab na quantidade', async () => {
+    const user = userEvent.setup();
+    const onTabToDelivery = vi.fn();
+
+    render(
+      <DraftCartPanel
+        items={[ITEM]}
+        subtotalCents={650}
+        focusRequest={{ productId: 'p1', seq: 1 }}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+        onSetQuantity={vi.fn()}
+        onUpdateNotes={vi.fn()}
+        onQtyEnter={vi.fn()}
+        onQtyZero={vi.fn()}
+        onTabToDelivery={onTabToDelivery}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('spinbutton', { name: /Quantidade de Esfiha Carne/i })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByPlaceholderText(/Observação do item/i)).toHaveFocus();
+    expect(onTabToDelivery).not.toHaveBeenCalled();
+  });
 });

@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-const { createProductMock, createIngredientMock, toggleProductUnavailableMock, assignCodesMock } = vi.hoisted(() => ({
+const { createProductMock, createIngredientMock, toggleProductUnavailableMock, assignCodesMock, deleteZoneMock } = vi.hoisted(() => ({
   createProductMock: vi.fn(async () => 'p1'),
   createIngredientMock: vi.fn(async () => 'i1'),
   toggleProductUnavailableMock: vi.fn(async () => undefined),
   assignCodesMock: vi.fn(async () => 1),
+  deleteZoneMock: vi.fn(async () => undefined),
 }));
 
 vi.mock('@/src/services/productService', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/src/services/deliveryZoneService', () => ({
   createDeliveryZone: vi.fn(async () => 'z1'),
   updateDeliveryZone: vi.fn(async () => undefined),
   toggleDeliveryZoneActive: vi.fn(async () => undefined),
+  deleteDeliveryZone: deleteZoneMock,
 }));
 vi.mock('@/src/services/ingredientService', () => ({
   subscribeIngredients: vi.fn((onData: (d: unknown[]) => void) => { onData([]); return vi.fn(); }),
@@ -71,5 +73,13 @@ describe('useCatalog', () => {
     });
     expect(toggleProductUnavailableMock).toHaveBeenCalledWith('p1', true);
     expect(assignCodesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('exclui taxa de entrega ao chamar deleteZone', async () => {
+    const { result } = renderHook(() => useCatalog('u1'));
+    await act(async () => {
+      await result.current.deleteZone('z1');
+    });
+    expect(deleteZoneMock).toHaveBeenCalledWith('z1');
   });
 });

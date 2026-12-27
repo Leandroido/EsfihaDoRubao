@@ -7,6 +7,7 @@ import { calculateItemSubtotalCents } from '@/src/utils/orderMath';
 interface DraftCartItemRowProps {
   item: OrderItem;
   inputRef: (el: HTMLInputElement | null) => void;
+  notesInputRef?: (el: HTMLInputElement | null) => void;
   onIncrement: (item: OrderItem) => void;
   onDecrement: (productId: string) => void;
   onSetQuantity: (productId: string, quantity: number) => void;
@@ -112,6 +113,7 @@ export function DraftCartItemRow(props: DraftCartItemRowProps) {
       </div>
 
       <input
+        ref={props.notesInputRef}
         type="text"
         maxLength={120}
         value={item.notes}

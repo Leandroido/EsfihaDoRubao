@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createDeliveryZone, subscribeDeliveryZones, toggleDeliveryZoneActive, updateDeliveryZone } from '@/src/services/deliveryZoneService';
+import { createDeliveryZone, deleteDeliveryZone, subscribeDeliveryZones, toggleDeliveryZoneActive, updateDeliveryZone } from '@/src/services/deliveryZoneService';
 import { createIngredient, subscribeIngredients, toggleIngredientActive, updateIngredient } from '@/src/services/ingredientService';
 import { assignMissingProductCodes, createProduct, subscribeProducts, toggleProductActive, toggleProductUnavailable, updateProduct } from '@/src/services/productService';
 import type { DeliveryZone, DeliveryZoneInput, Ingredient, IngredientInput, Product, ProductInput } from '@/src/types/catalog';
@@ -77,6 +77,10 @@ export function useCatalog(ownerId: string | undefined) {
     try { await toggleDeliveryZoneActive(id, active); } catch { setError('Erro ao atualizar taxa.'); }
   };
 
+  const deleteZone = async (id: string) => {
+    try { await deleteDeliveryZone(id); } catch { setError('Erro ao excluir taxa de entrega.'); }
+  };
+
   const saveIngredient = async (input: IngredientInput, editingId?: string): Promise<string | null> => {
     if (!ownerId) return 'Usuário não autenticado.';
     const err = validateIngredientInput(input);
@@ -103,7 +107,7 @@ export function useCatalog(ownerId: string | undefined) {
 
   return {
     products, zones, ingredients, loading, error,
-    saveProduct, generateMissingProductCodes, setProductActive, setProductUnavailable, saveZone, createZoneInline, setZoneActive,
+    saveProduct, generateMissingProductCodes, setProductActive, setProductUnavailable, saveZone, createZoneInline, setZoneActive, deleteZone,
     saveIngredient, createIngredientInline, setIngredientActive,
   };
 }

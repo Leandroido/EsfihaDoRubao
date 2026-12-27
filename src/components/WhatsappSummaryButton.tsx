@@ -1,31 +1,11 @@
 import { useState } from 'react';
 import { Check, Copy, MessageCircle } from 'lucide-react';
+import { copyTextToClipboard } from '@/src/utils/clipboard';
 import { buildWhatsappOrderSummary, type WhatsappSummaryInput } from '@/src/utils/whatsappSummary';
 
 interface WhatsappSummaryButtonProps {
   summaryInput: WhatsappSummaryInput;
   compact?: boolean;
-}
-
-async function copyTextToClipboard(text: string): Promise<boolean> {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch {
-    // Fallback below for restricted clipboard permissions
-  }
-  const textarea = document.createElement('textarea');
-  textarea.value = text;
-  textarea.setAttribute('readonly', '');
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  const ok = document.execCommand('copy');
-  document.body.removeChild(textarea);
-  return ok;
 }
 
 /** Botões para copiar o resumo do pedido para WhatsApp e a chave Pix separadamente. */
@@ -63,26 +43,30 @@ export function WhatsappSummaryButton({ summaryInput, compact = false }: Whatsap
 
   if (compact) {
     return (
-      <div className={hasPixKey ? 'grid w-full grid-cols-1 gap-2 sm:grid-cols-2' : 'grid w-full grid-cols-1 gap-2'}>
+      <>
         <button
           type="button"
+          aria-label="Copiar resumo do pedido"
+          title="Copiar resumo do pedido"
           onClick={() => void handleCopy()}
-          className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-center text-xs font-semibold text-[#1E1916] transition-colors hover:bg-[#FAF9F6]"
+          className="inline-flex min-h-[36px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#E6E2DC] bg-white px-2 text-xs font-semibold text-[#1E1916] transition-colors hover:bg-[#FAF9F6]"
         >
           {copied ? <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" /> : <MessageCircle className="h-3.5 w-3.5 shrink-0 text-emerald-700" />}
-          <span>{copied ? 'Resumo copiado!' : 'Copiar resumo do pedido'}</span>
+          <span className="truncate">{copied ? 'Copiado!' : 'Resumo'}</span>
         </button>
         {hasPixKey && (
           <button
             type="button"
+            aria-label="Copiar chave PIX"
+            title="Copiar chave PIX"
             onClick={() => void handleCopyPix()}
-            className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-center text-xs font-semibold text-[#1E1916] transition-colors hover:bg-[#FAF9F6]"
+            className="inline-flex min-h-[36px] min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl border border-[#E6E2DC] bg-white px-2 text-xs font-semibold text-[#1E1916] transition-colors hover:bg-[#FAF9F6]"
           >
             {copiedPix ? <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" /> : <Copy className="h-3.5 w-3.5 shrink-0 text-[#5C534E]" />}
-            <span>{copiedPix ? 'Chave PIX copiada!' : 'Copiar chave PIX'}</span>
+            <span className="truncate">{copiedPix ? 'Copiado!' : 'PIX'}</span>
           </button>
         )}
-      </div>
+      </>
     );
   }
 

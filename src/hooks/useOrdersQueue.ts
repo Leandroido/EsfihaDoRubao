@@ -43,9 +43,32 @@ export function useOrdersQueue(ownerId: string | undefined) {
     return orders.filter((order) => order.status === statusFilter);
   }, [orders, statusFilter]);
 
-  const dailyTotalCents = useMemo(
-    () => orders.filter((o) => o.status !== 'cancelado').reduce((acc, o) => acc + o.totalCents, 0),
+  const activeOrders = useMemo(
+    () => orders.filter((o) => o.status !== 'cancelado'),
     [orders],
+  );
+
+  const dailyTotalCents = useMemo(
+    () => activeOrders.reduce((acc, o) => acc + o.totalCents, 0),
+    [activeOrders],
+  );
+
+  const dailyItemsTotalCents = useMemo(
+    () => activeOrders.reduce((acc, o) => acc + o.subtotalCents, 0),
+    [activeOrders],
+  );
+
+  const dailyDeliveryOrders = useMemo(
+    () =>
+      activeOrders
+        .filter((o) => o.fulfillmentType !== 'retirada')
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    [activeOrders],
+  );
+
+  const dailyFeesTotalCents = useMemo(
+    () => dailyDeliveryOrders.reduce((acc, o) => acc + o.deliveryFeeCents, 0),
+    [dailyDeliveryOrders],
   );
 
   const changeStatus = async (orderId: string, nextStatus: OrderStatus): Promise<boolean> => {
@@ -78,6 +101,9 @@ export function useOrdersQueue(ownerId: string | undefined) {
     orders,
     filteredOrders,
     dailyTotalCents,
+    dailyItemsTotalCents,
+    dailyFeesTotalCents,
+    dailyDeliveryOrders,
     loading,
     error,
     changeStatus,

@@ -168,6 +168,11 @@ export function NewOrderPage({
     setZeroFeeConfirmOpen(false);
     void handleSubmit(true);
   };
+  const handleCancelEdit = () => {
+    if (!orderTabs.activeTab || !editingOrder) return;
+    orderTabs.closeTab(orderTabs.activeTab.id);
+    setSuccessMsg(`Edição do pedido #${editingOrder.orderNumber} cancelada.`);
+  };
 
   const handleSubmitRef = useRef(handleSubmit);
   handleSubmitRef.current = handleSubmit;
@@ -241,6 +246,7 @@ export function NewOrderPage({
               onClearZoneFeePending={clearZoneFeePending}
               onSaveZone={onSaveZone}
               onCreateZoneInline={onCreateZoneInline}
+              onCancelEdit={editingOrder ? handleCancelEdit : undefined}
               onSubmit={() => void handleSubmit(false)}
             />
           </div>

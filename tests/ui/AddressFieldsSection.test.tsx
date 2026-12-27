@@ -149,7 +149,7 @@ describe('AddressFieldsSection', () => {
     }];
 
     render(<Harness />);
-    await user.click(screen.getByRole('button', { name: /Rua Principal/i }));
+    await user.click(screen.getByRole('option', { name: /Rua Principal/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
@@ -172,7 +172,7 @@ describe('AddressFieldsSection', () => {
     }];
 
     render(<Harness onCreateZoneInline={onCreateZoneInline} onSaveZone={onSaveZone} />);
-    await user.click(screen.getByRole('button', { name: /Av\. das Flores/i }));
+    await user.click(screen.getByRole('option', { name: /Av\. das Flores/i }));
 
     await waitFor(() => {
       expect(onCreateZoneInline).toHaveBeenCalledWith({
@@ -241,5 +241,35 @@ describe('AddressFieldsSection', () => {
     await user.click(numberInput);
     await user.tab();
     expect(complementInput).toHaveFocus();
+  });
+
+  it('navega sugestões de rua com setas e Enter sem Tab, foca Número primeiro e depois o valor da taxa pendente', async () => {
+    const user = userEvent.setup();
+    const onCreateZoneInline = vi.fn(async () => ({ id: 'z-novo' }));
+    mockSuggestions = [
+      { cep: '11660-001', street: 'Rua Um', neighborhood: 'Centro', city: 'Caraguatatuba', state: 'SP' },
+      { cep: '11660-002', street: 'Rua Dois', neighborhood: 'Bairro Novo', city: 'Caraguatatuba', state: 'SP' },
+    ];
+
+    render(<Harness onCreateZoneInline={onCreateZoneInline} />);
+
+    const streetInput = screen.getByLabelText('Rua ou Avenida');
+    await user.click(streetInput);
+    await user.keyboard('{ArrowDown}{Enter}');
+
+    await waitFor(() => {
+      expect(onCreateZoneInline).toHaveBeenCalledWith({
+        neighborhood: 'Bairro Novo',
+        feeCents: 0,
+        active: true,
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Número')).toHaveFocus();
+    });
+
+    await user.tab();
+    expect(screen.getByLabelText('Valor da taxa do novo bairro')).toHaveFocus();
   });
 });

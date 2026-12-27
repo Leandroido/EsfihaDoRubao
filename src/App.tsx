@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { AppHeader, type AppTab } from '@/src/components/AppHeader';
 import { BottomNav } from '@/src/components/BottomNav';
+import { DailyFeesModal } from '@/src/components/DailyFeesModal';
+import { DailyFeesPrintView } from '@/src/components/DailyFeesPrintView';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { PrintPreviewModal } from '@/src/components/PrintPreviewModal';
@@ -89,6 +91,7 @@ function AuthenticatedApp() {
             isAdmin={isAdmin}
             storeSettings={storeConfig.settings}
             onPrintOrder={printer.openPrintPreview}
+            onOpenFeesReport={printer.openFeesPreview}
             onEditOrder={handleEditOrder}
           />
         )}
@@ -109,6 +112,7 @@ function AuthenticatedApp() {
             onToggleProductUnavailable={catalog.setProductUnavailable}
             onSaveZone={catalog.saveZone}
             onToggleZoneActive={catalog.setZoneActive}
+            onDeleteZone={catalog.deleteZone}
             onSaveIngredient={catalog.saveIngredient}
             onCreateIngredient={catalog.createIngredientInline}
             onToggleIngredientActive={catalog.setIngredientActive}
@@ -155,6 +159,24 @@ function AuthenticatedApp() {
       <ReceiptPrintView
         order={printer.orderToPrint}
         products={catalog.products}
+        width={printer.receiptWidth}
+        leftMarginMm={printer.receiptLeftMarginMm}
+        contentWidthMm={printer.receiptContentWidthMm}
+        fontSizePx={printer.receiptFontSizePx}
+      />
+      <DailyFeesModal
+        report={printer.feesReportToPrint}
+        open={printer.feesPreviewOpen}
+        width={printer.receiptWidth}
+        leftMarginMm={printer.receiptLeftMarginMm}
+        contentWidthMm={printer.receiptContentWidthMm}
+        fontSizePx={printer.receiptFontSizePx}
+        onChangeWidth={printer.setReceiptWidth}
+        onPrint={() => { if (printer.feesReportToPrint) printer.triggerFeesPrint(printer.feesReportToPrint); }}
+        onClose={printer.closeFeesPreview}
+      />
+      <DailyFeesPrintView
+        report={printer.feesReportToPrint}
         width={printer.receiptWidth}
         leftMarginMm={printer.receiptLeftMarginMm}
         contentWidthMm={printer.receiptContentWidthMm}

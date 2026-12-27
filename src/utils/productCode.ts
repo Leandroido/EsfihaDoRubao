@@ -32,24 +32,64 @@ export function hasDuplicateProductCode(products: Product[], code: string | unde
   return products.some((product) => product.id !== editingId && normalizeProductCode(product.code) === target);
 }
 
-function getSearchRank(product: Product, term: string): number {
-  const code = (product.code ?? '').trim().toLowerCase();
-  if (code) {
-    if (code === term) return 0;
-    if (code.startsWith(term)) return 1;
-    if (code.includes(term)) return 2;
-  }
-  return product.name.toLowerCase().includes(term) ? 3 : -1;
+interface SearchScore {
+  rank: number;
+  position: number;
+  length: number;
 }
 
-/** Filtra produtos por código ou nome, priorizando correspondência exata e prefixo de código. */
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function findWordStartIndex(text: string, term: string): number {
+  let from = 0;
+  while (from <= text.length - term.length) {
+    const idx = text.indexOf(term, from);
+    if (idx === -1) return -1;
+    if (idx === 0 || !/[a-z0-9]/.test(text[idx - 1])) return idx;
+    from = idx + 1;
+  }
+  return -1;
+}
+
+function getSearchScore(product: Product, term: string): SearchScore | null {
+  const code = normalizeSearchText(product.code ?? '');
+  if (code) {
+    if (code === term) return { rank: 0, position: 0, length: code.length };
+    if (code.startsWith(term)) return { rank: 1, position: 0, length: code.length };
+    if (code.includes(term)) return { rank: 2, position: code.indexOf(term), length: code.length };
+  }
+
+  const name = normalizeSearchText(product.name);
+  if (name.startsWith(term)) return { rank: 3, position: 0, length: name.length };
+
+  const wordIdx = findWordStartIndex(name, term);
+  if (wordIdx > 0) return { rank: 4, position: wordIdx, length: name.length };
+
+  const subIdx = name.indexOf(term);
+  if (subIdx >= 0) return { rank: 5, position: subIdx, length: name.length };
+
+  return null;
+}
+
+/** Filtra produtos por código ou nome, priorizando correspondência exata, início do nome e posição anterior da palavra. */
 export function filterAndSortProductsByQuery(products: Product[], rawQuery: string): Product[] {
-  const term = rawQuery.trim().toLowerCase();
+  const term = normalizeSearchText(rawQuery);
   if (!term) return products;
 
   return products
-    .map((product, index) => ({ product, index, rank: getSearchRank(product, term) }))
-    .filter((entry) => entry.rank >= 0)
-    .sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.index - b.index))
+    .map((product, index) => ({ product, index, score: getSearchScore(product, term) }))
+    .filter((entry): entry is { product: Product; index: number; score: SearchScore } => entry.score !== null)
+    .sort((a, b) => {
+      if (a.score.rank !== b.score.rank) return a.score.rank - b.score.rank;
+      if (a.score.position !== b.score.position) return a.score.position - b.score.position;
+      if (a.score.length !== b.score.length) return a.score.length - b.score.length;
+      return a.index - b.index;
+    })
     .map((entry) => entry.product);
 }

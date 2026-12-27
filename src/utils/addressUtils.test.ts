@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGoogleMapsDirectionUrl, formatCep, normalizeCep } from './addressUtils';
+import { buildGoogleMapsDirectionUrl, buildRouteShareText, buildWazeDirectionUrl, formatCep, normalizeCep } from './addressUtils';
 
 describe('addressUtils', () => {
   it('limpa e formata CEP no padrão 00000-000', () => {
@@ -33,5 +33,28 @@ describe('addressUtils', () => {
     });
     const decoded = decodeURIComponent(url.split('query=')[1] ?? '');
     expect(decoded).toBe('Rua das Flores, 55, Indaiá, São Sebastião - SP, Brasil');
+  });
+
+  it('gera URL do Waze e texto compartilhável com links para Maps e Waze', () => {
+    const address = {
+      street: 'Rua das Flores',
+      number: '55',
+      neighborhood: 'Indaiá',
+      complement: 'Casa 2',
+      city: 'Caraguatatuba',
+      state: 'SP',
+    };
+    const wazeUrl = buildWazeDirectionUrl(address);
+    expect(wazeUrl).toContain('https://waze.com/ul?q=');
+    expect(wazeUrl).toContain('&navigate=yes');
+
+    const shareText = buildRouteShareText(address, 'Portão azul');
+    expect(shareText).toContain('Rua das Flores, 55 - Indaiá - Casa 2');
+    expect(shareText).toContain('Obs: Portão azul');
+    expect(shareText).toContain('Google Maps: https://www.google.com/maps/search/?api=1&query=');
+    expect(shareText).toContain(`Waze: ${wazeUrl}`);
+
+    const duplicateNoteText = buildRouteShareText(address, 'casa 2');
+    expect(duplicateNoteText).not.toContain('Obs:');
   });
 });

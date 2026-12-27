@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { AlertCircle, Check, Loader2, MapPin, Pencil } from 'lucide-react';
 import { useAddressLookup } from '@/src/hooks/useAddressLookup';
 import type { AddressSuggestion } from '@/src/services/addressLookupService';
@@ -67,10 +67,21 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
   const [inlineFeeText, setInlineFeeText] = useState('');
   const [inlineFeeError, setInlineFeeError] = useState<string | null>(null);
   const [savingInlineFee, setSavingInlineFee] = useState(false);
+  const [highlightedSuggestionIdx, setHighlightedSuggestionIdx] = useState(0);
+  const suggestionRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const city = address.city || DEFAULT_CITY;
   const state = address.state || DEFAULT_STATE;
   const lookup = useAddressLookup({ city, state });
+
+  useEffect(() => {
+    setHighlightedSuggestionIdx(0);
+  }, [lookup.suggestions]);
+
+  useEffect(() => {
+    if (lookup.suggestions.length === 0) return;
+    suggestionRefs.current[highlightedSuggestionIdx]?.scrollIntoView?.({ block: 'nearest' });
+  }, [highlightedSuggestionIdx, lookup.suggestions.length]);
 
   const applySuggestion = async (item: AddressSuggestion) => {
     props.onUpdateAddress('cep', item.cep);
@@ -104,7 +115,7 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
               props.onMarkZoneFeePending?.(created.id);
               props.onSelectZone(created.id, neighborhood);
               setInlineFeeText('');
-              window.setTimeout(() => pendingFeeInputRef.current?.focus(), 0);
+              window.setTimeout(() => numberInputRef.current?.focus(), 0);
               return;
             }
             if (created.error) {
@@ -123,6 +134,25 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
   const handleStreetChange = (value: string) => {
     props.onUpdateAddress('street', value);
     lookup.queryStreet(value);
+  };
+
+  const handleStreetKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    const count = lookup.suggestions.length;
+    if (count === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setHighlightedSuggestionIdx((prev) => Math.min(count - 1, prev + 1));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setHighlightedSuggestionIdx((prev) => Math.max(0, prev - 1));
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const target = lookup.suggestions[highlightedSuggestionIdx] ?? lookup.suggestions[0];
+      if (target) void applySuggestion(target);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      lookup.clearSuggestions();
+    }
   };
 
   const handleSaveInlineFee = async () => {
@@ -162,32 +192,52 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
             maxLength={120}
             value={address.street}
             onChange={(e) => handleStreetChange(e.target.value)}
+            onKeyDown={handleStreetKeyDown}
             placeholder="Rua / Avenida *"
             aria-label="Rua ou Avenida"
+            aria-expanded={lookup.suggestions.length > 0}
+            aria-autocomplete="list"
+            aria-activedescendant={
+              lookup.suggestions.length > 0 ? `street-suggestion-${highlightedSuggestionIdx}` : undefined
+            }
             className={`${INPUT_CLASS} pr-9`}
           />
           {lookup.loading && (
             <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-[#B73116]" />
           )}
           {lookup.suggestions.length > 0 && (
-            <ul className="absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-xl border border-[#E6E2DC] bg-white py-1 shadow-lg">
-              {lookup.suggestions.map((item, idx) => (
-                <li key={`${item.cep}-${idx}`}>
-                  <button
-                    type="button"
-                    onClick={() => void applySuggestion(item)}
-                    className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs hover:bg-[#FDF2EE]"
-                  >
-                    <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B73116]" />
-                    <span>
-                      <strong className="block text-[#1E1916]">{item.street}</strong>
-                      <span className="text-[#5C534E]">
-                        {item.neighborhood || 'Sem bairro'} · {item.city}/{item.state} {item.cep && `· ${item.cep}`}
+            <ul
+              role="listbox"
+              aria-label="Sugestões de endereço"
+              className="absolute right-0 left-0 z-20 mt-1 max-h-52 overflow-y-auto rounded-xl border border-[#E6E2DC] bg-white py-1 shadow-lg"
+            >
+              {lookup.suggestions.map((item, idx) => {
+                const isActive = idx === highlightedSuggestionIdx;
+                return (
+                  <li key={`${item.cep}-${idx}`} role="presentation">
+                    <button
+                      ref={(el) => { suggestionRefs.current[idx] = el; }}
+                      id={`street-suggestion-${idx}`}
+                      type="button"
+                      role="option"
+                      aria-selected={isActive}
+                      onMouseEnter={() => setHighlightedSuggestionIdx(idx)}
+                      onClick={() => void applySuggestion(item)}
+                      className={`flex w-full items-start gap-2 px-3 py-2 text-left text-xs transition-colors ${
+                        isActive ? 'bg-[#FDF2EE] ring-1 ring-inset ring-[#B73116]/30' : 'hover:bg-[#FDF2EE]'
+                      }`}
+                    >
+                      <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#B73116]" />
+                      <span>
+                        <strong className="block text-[#1E1916]">{item.street}</strong>
+                        <span className="text-[#5C534E]">
+                          {item.neighborhood || 'Sem bairro'} · {item.city}/{item.state} {item.cep && `· ${item.cep}`}
+                        </span>
                       </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -198,10 +248,16 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
           value={address.number}
           onChange={(e) => props.onUpdateAddress('number', e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Tab' && !e.shiftKey && isFeeFilled) {
-              e.preventDefault();
-              complementInputRef.current?.focus();
-              complementInputRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+            if (e.key === 'Tab' && !e.shiftKey) {
+              if (isFeePending && pendingFeeInputRef.current) {
+                e.preventDefault();
+                pendingFeeInputRef.current.focus();
+                pendingFeeInputRef.current.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+              } else if (isFeeFilled) {
+                e.preventDefault();
+                complementInputRef.current?.focus();
+                complementInputRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+              }
             }
           }}
           placeholder="Número *"

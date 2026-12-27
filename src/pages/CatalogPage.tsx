@@ -25,6 +25,7 @@ interface CatalogPageProps {
   onToggleProductUnavailable: (id: string, unavailable: boolean) => Promise<void>;
   onSaveZone: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
   onToggleZoneActive: (id: string, active: boolean) => Promise<void>;
+  onDeleteZone?: (id: string) => Promise<void>;
   onSaveIngredient: (input: IngredientInput, editingId?: string) => Promise<string | null>;
   onCreateIngredient: (input: IngredientInput) => Promise<{ id?: string; error?: string }>;
   onToggleIngredientActive: (id: string, active: boolean) => Promise<void>;
@@ -135,9 +136,11 @@ export function CatalogPage(props: CatalogPageProps) {
       {subTab === 'taxas' && (
         <CatalogZonesTab
           zones={props.zones}
+          isAdmin={Boolean(props.isAdmin)}
           onCreate={() => { setEditingZone(null); setZoneModalOpen(true); }}
           onEdit={(zone) => { setEditingZone(zone); setZoneModalOpen(true); }}
           onToggleActive={(id, active) => void props.onToggleZoneActive(id, active)}
+          onDelete={props.onDeleteZone ? (id) => void props.onDeleteZone?.(id) : undefined}
         />
       )}
 

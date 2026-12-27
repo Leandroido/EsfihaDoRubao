@@ -120,3 +120,10 @@ export interface OrderTabsState {
   activeTabId: string | null;
   nextSequence: number;
 }
+
+/** Resumo consolidado das taxas de entrega do dia para conferência e impressão térmica. */
+export interface DailyFeesReport {
+  date: string;
+  orders: Order[];
+  totalFeesCents: number;
+}

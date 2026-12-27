@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Order, ReceiptWidth } from '@/src/types/order';
+import type { DailyFeesReport, Order, ReceiptWidth } from '@/src/types/order';
 
 const WIDTH_STORAGE_KEY = 'esfihadorubao:receipt-width';
 const LEFT_MARGIN_STORAGE_KEY = 'esfihadorubao:receipt-left-margin-mm';
@@ -62,6 +62,8 @@ function readStoredFontSize(paper: ReceiptWidth): number {
 export function usePrintOrder() {
   const [orderToPrint, setOrderToPrint] = useState<Order | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [feesReportToPrint, setFeesReportToPrint] = useState<DailyFeesReport | null>(null);
+  const [feesPreviewOpen, setFeesPreviewOpen] = useState(false);
   const printTimerRef = useRef<number | null>(null);
   const [receiptWidth, setReceiptWidthState] = useState<ReceiptWidth>(() => {
     try {
@@ -130,17 +132,22 @@ export function usePrintOrder() {
   }, [receiptWidth]);
 
   const triggerBrowserPrint = useCallback((order: Order) => {
+    setFeesReportToPrint(null);
     setOrderToPrint(order);
     scheduleBrowserPrint(80);
   }, [scheduleBrowserPrint]);
 
   const openPrintPreview = useCallback((order: Order) => {
+    setFeesPreviewOpen(false);
+    setFeesReportToPrint(null);
     setOrderToPrint(order);
     setPreviewOpen(true);
   }, []);
 
   /** Abre a prévia da comanda imediatamente e tenta disparar window.print() após a renderização. */
   const openAndPrint = useCallback((order: Order) => {
+    setFeesPreviewOpen(false);
+    setFeesReportToPrint(null);
     setOrderToPrint(order);
     setPreviewOpen(true);
     scheduleBrowserPrint(150);
@@ -150,9 +157,28 @@ export function usePrintOrder() {
     setPreviewOpen(false);
   }, []);
 
+  const openFeesPreview = useCallback((report: DailyFeesReport) => {
+    setPreviewOpen(false);
+    setOrderToPrint(null);
+    setFeesReportToPrint(report);
+    setFeesPreviewOpen(true);
+  }, []);
+
+  const triggerFeesPrint = useCallback((report: DailyFeesReport) => {
+    setOrderToPrint(null);
+    setFeesReportToPrint(report);
+    scheduleBrowserPrint(80);
+  }, [scheduleBrowserPrint]);
+
+  const closeFeesPreview = useCallback(() => {
+    setFeesPreviewOpen(false);
+  }, []);
+
   return {
     orderToPrint,
     previewOpen,
+    feesReportToPrint,
+    feesPreviewOpen,
     receiptWidth,
     receiptLeftMarginMm,
     receiptContentWidthMm,
@@ -167,5 +193,8 @@ export function usePrintOrder() {
     openPrintPreview,
     openAndPrint,
     closePrintPreview,
+    openFeesPreview,
+    triggerFeesPrint,
+    closeFeesPreview,
   };
 }

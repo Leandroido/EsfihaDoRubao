@@ -1,6 +1,7 @@
 import {
   addDoc,
   collection,
+  deleteDoc,
   doc,
   limit,
   onSnapshot,
@@ -91,5 +92,14 @@ export async function toggleDeliveryZoneActive(id: string, active: boolean): Pro
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${id}`);
+  }
+}
+
+/** Exclui permanentemente uma taxa de entrega (permitido apenas para administradores). */
+export async function deleteDeliveryZone(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, COLLECTION_NAME, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_NAME}/${id}`);
   }
 }

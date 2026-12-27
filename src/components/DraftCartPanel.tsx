@@ -24,6 +24,7 @@ interface DraftCartPanelProps {
 export function DraftCartPanel(props: DraftCartPanelProps) {
   const { items, subtotalCents, focusRequest } = props;
   const qtyRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const notesRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   useEffect(() => {
     if (!focusRequest) return;
@@ -47,7 +48,13 @@ export function DraftCartPanel(props: DraftCartPanelProps) {
       props.onQtyEnter();
     } else if (event.key === 'Tab' && !event.shiftKey) {
       event.preventDefault();
-      props.onTabToDelivery();
+      const notesInput = notesRefs.current[item.productId];
+      if (notesInput) {
+        notesInput.focus();
+        notesInput.select();
+      } else {
+        props.onTabToDelivery();
+      }
     }
   };
 
@@ -88,6 +95,7 @@ export function DraftCartPanel(props: DraftCartPanelProps) {
               key={item.productId}
               item={item}
               inputRef={(el) => { qtyRefs.current[item.productId] = el; }}
+              notesInputRef={(el) => { notesRefs.current[item.productId] = el; }}
               onIncrement={props.onIncrement}
               onDecrement={props.onDecrement}
               onSetQuantity={props.onSetQuantity}

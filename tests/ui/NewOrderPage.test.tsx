@@ -364,4 +364,50 @@ describe('NewOrderPage', () => {
     await user.click(screen.getByRole('button', { name: 'Sim, finalizar' }));
     expect(createOrderMock).toHaveBeenCalledTimes(1);
   });
+
+  it('exibe botão Cancelar edição ao lado de Salvar alterações e fecha a aba de edição ao clicar', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
+        storeSettings={null}
+        editOrderRequest={{
+          seq: 1,
+          order: {
+            id: 'ord-edit',
+            orderNumber: '2015-01',
+            operationDate: '2026-12-22',
+            status: 'em_preparo',
+            fulfillmentType: 'delivery',
+            items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: '' }],
+            customerName: 'Ana Paula',
+            customerPhone: '',
+            address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
+            subtotalCents: 1300,
+            deliveryFeeCents: 600,
+            totalCents: 1900,
+            paymentMethod: 'pix',
+            changeForCents: null,
+            changeDueCents: 0,
+            notes: '',
+            ownerId: 'u1',
+            createdAt: '2026-12-22T20:15:01.000Z',
+            updatedAt: '2026-12-22T20:15:01.000Z',
+          },
+        }}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    const cancelButton = await screen.findByRole('button', { name: 'Cancelar edição' });
+    const saveButton = screen.getByRole('button', { name: /Salvar alterações/i });
+    expect(cancelButton.parentElement).toBe(saveButton.parentElement);
+
+    await user.click(cancelButton);
+    expect(screen.getByText(/Edição do pedido #2015-01 cancelada\./i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancelar edição' })).not.toBeInTheDocument();
+    expect(createOrderMock).not.toHaveBeenCalled();
+  });
 });

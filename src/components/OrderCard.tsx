@@ -1,10 +1,10 @@
-import { CheckCircle2, Clock, MapPin, Pencil, Printer, RotateCcw, Store, Trash2, Truck, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, Pencil, Printer, RotateCcw, Store, Trash2, Truck, XCircle } from 'lucide-react';
 import type { Order, OrderStatus } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
-import { buildGoogleMapsDirectionUrl } from '@/src/utils/addressUtils';
 import { formatCents } from '@/src/utils/currency';
 import { formatTimeFromIso } from '@/src/utils/date';
 import { formatAddressLine, ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { CopyRouteLinkButton } from './CopyRouteLinkButton';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
 interface OrderCardProps {
@@ -25,7 +25,7 @@ const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }
   cancelado: { className: 'text-stone-600', Icon: XCircle },
 };
 
-/** Card de exibição de pedido na fila diária com reimpressão, edição/reabertura, rota Maps, resumo WhatsApp e exclusão admin. */
+/** Card compacto de pedido na fila diária com ícones de edição/reimpressão/exclusão, itens em 2 colunas, cópias rápidas e ações coloridas. */
 export function OrderCard({
   order,
   storeSettings = null,
@@ -40,7 +40,7 @@ export function OrderCard({
   const isTerminal = order.status === 'concluido' || order.status === 'cancelado';
   const showEditAction = Boolean(onEdit) && (order.status === 'em_preparo' || order.status === 'saiu_para_entrega' || canReopen);
   const isPickup = order.fulfillmentType === 'retirada';
-  const mapsUrl = isPickup ? '' : buildGoogleMapsDirectionUrl(order.address);
+  const editLabel = order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar';
 
   return (
     <article className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
@@ -66,6 +66,17 @@ export function OrderCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          {showEditAction && onEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(order)}
+              aria-label={editLabel}
+              title={editLabel}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
+            >
+              {order.status === 'em_preparo' ? <Pencil className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onPrint(order)}
@@ -89,9 +100,9 @@ export function OrderCard({
         </div>
       </div>
 
-      <ul className="mt-3 space-y-1 text-sm text-[#1E1916]">
+      <ul className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-sm text-[#1E1916]">
         {order.items.map((item, idx) => (
-          <li key={`${item.productId}-${idx}`}>
+          <li key={`${item.productId}-${idx}`} className="min-w-0">
             <span className="font-mono font-semibold tabular-nums">{item.quantity}x</span> {item.productName}
             {(item.isGift || item.unitPriceCents === 0) && <span className="ml-1.5 rounded bg-[#FDF2EE] px-1.5 py-0.5 text-[10px] font-semibold text-[#B73116]">Brinde</span>}
             {item.notes && <span className="block pl-5 text-xs text-[#5C534E]">Obs: {item.notes}</span>}
@@ -114,58 +125,41 @@ export function OrderCard({
         {order.notes && <p className="mt-1 text-[#44403C]">Obs geral: {order.notes}</p>}
       </div>
 
-      <div className="mt-3.5 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => onPrint(order)}
-          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[#1E1916] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#44403C]"
-        >
-          <Printer className="h-3.5 w-3.5" />
-          Imprimir Comanda
-        </button>
+      <div className="mt-3.5 space-y-2">
+        <div className="flex items-center gap-1.5">
+          {!isPickup && <CopyRouteLinkButton address={order.address} notes={order.notes} compact />}
+          <WhatsappSummaryButton
+            compact
+            summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }}
+          />
+        </div>
 
-        {showEditAction && onEdit && (
-          <button
-            type="button"
-            onClick={() => onEdit(order)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
-          >
-            {order.status === 'em_preparo' ? <Pencil className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}
-            {order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar'}
-          </button>
-        )}
-
-        {!isPickup && (
-          <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#B73116] transition-colors hover:bg-[#FDF2EE]">
-            <MapPin className="h-3.5 w-3.5" />Abrir no Maps
-          </a>
-        )}
-        <WhatsappSummaryButton
-          compact
-          summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }}
-        />
-        {!isTerminal && !isPickup && order.status === 'em_preparo' && (
-          <button type="button" onClick={() => onChangeStatus(order.id, 'saiu_para_entrega')} className="min-h-[40px] rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-sky-800 hover:bg-sky-50">
-            Saiu para entrega
-          </button>
-        )}
         {!isTerminal && (
-          <>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!isPickup && order.status === 'em_preparo' && (
+              <button
+                type="button"
+                onClick={() => onChangeStatus(order.id, 'saiu_para_entrega')}
+                className="min-h-[40px] flex-1 rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-sky-700"
+              >
+                Saiu para entrega
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onChangeStatus(order.id, 'concluido')}
-              className="min-h-[40px] rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-emerald-800 hover:bg-emerald-50"
+              className="min-h-[40px] flex-1 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
             >
               Concluir
             </button>
             <button
               type="button"
               onClick={() => onChangeStatus(order.id, 'cancelado')}
-              className="min-h-[40px] rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E] hover:bg-[#F5F5F4]"
+              className="min-h-[40px] flex-1 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700"
             >
               Cancelar
             </button>
-          </>
+          </div>
         )}
       </div>
     </article>

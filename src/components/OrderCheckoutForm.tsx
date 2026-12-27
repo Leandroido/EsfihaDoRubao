@@ -11,6 +11,7 @@ import type { OrderTotals } from '@/src/utils/orderMath';
 import { buildDraftWhatsappSummaryInput } from '@/src/utils/whatsappSummary';
 import { AddressFieldsSection } from './AddressFieldsSection';
 import { CashChangePanel } from './CashChangePanel';
+import { CopyRouteLinkButton } from './CopyRouteLinkButton';
 import { OrderDiscountAndTotals } from './OrderDiscountAndTotals';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
@@ -40,6 +41,7 @@ interface OrderCheckoutFormProps {
   onClearZoneFeePending?: (zoneId: string) => void;
   onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
   onCreateZoneInline?: (input: DeliveryZoneInput) => Promise<{ id?: string; error?: string }>;
+  onCancelEdit?: () => void;
   onSubmit: () => void;
 }
 
@@ -256,6 +258,16 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
         />
       )}
 
+      {!isPickup && draft.address.street.trim() && (
+        <CopyRouteLinkButton
+          address={draft.address}
+          notes={[draft.customerDeliveryNotes?.trim(), draft.notes.trim()]
+            .filter((note, idx, arr): note is string => Boolean(note) && arr.indexOf(note) === idx)
+            .join(' · ')}
+          className="w-full"
+        />
+      )}
+
       <div>
         <p className="mb-2 text-xs font-semibold text-[#5C534E]">Forma de pagamento</p>
         <div className="grid grid-cols-2 gap-2">
@@ -292,14 +304,31 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
 
       {error && <p role="alert" className="rounded-xl bg-[#FDF2EE] px-3 py-2 text-sm font-medium text-[#962610]">{error}</p>}
 
-      <button type="button" disabled={submitting} onClick={props.onSubmit} className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60">
-        <span>{submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(totals.totalCents)}`}</span>
-        {!submitting && (
-          <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white sm:inline">
-            Ctrl+Enter
-          </kbd>
+      <div className={props.onCancelEdit ? 'flex flex-col-reverse gap-2 sm:flex-row' : undefined}>
+        {props.onCancelEdit && (
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={props.onCancelEdit}
+            className="min-h-[48px] shrink-0 whitespace-nowrap rounded-xl border border-[#E6E2DC] bg-white px-4 text-sm font-semibold text-[#44403C] transition-colors hover:bg-[#F5F5F4] disabled:opacity-60"
+          >
+            Cancelar edição
+          </button>
         )}
-      </button>
+        <button
+          type="button"
+          disabled={submitting}
+          onClick={props.onSubmit}
+          className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60 ${props.onCancelEdit ? 'w-full flex-1 sm:w-auto' : 'w-full'}`}
+        >
+          <span>{submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(totals.totalCents)}`}</span>
+          {!submitting && (
+            <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white sm:inline">
+              Ctrl+Enter
+            </kbd>
+          )}
+        </button>
+      </div>
     </section>
   );
 }

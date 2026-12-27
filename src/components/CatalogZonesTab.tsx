@@ -1,16 +1,28 @@
-import { Pencil, Plus } from 'lucide-react';
+import { useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import type { DeliveryZone } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
 
 interface CatalogZonesTabProps {
   zones: DeliveryZone[];
+  isAdmin?: boolean;
   onCreate: () => void;
   onEdit: (zone: DeliveryZone) => void;
   onToggleActive: (id: string, active: boolean) => void;
+  onDelete?: (id: string) => void;
 }
 
-/** Lista de taxas de entrega por bairro com edição e ativação/desativação rápida. */
-export function CatalogZonesTab({ zones, onCreate, onEdit, onToggleActive }: CatalogZonesTabProps) {
+/** Lista de taxas de entrega por bairro com edição, ativação/desativação e exclusão restrita a administradores. */
+export function CatalogZonesTab({ zones, isAdmin = false, onCreate, onEdit, onToggleActive, onDelete }: CatalogZonesTabProps) {
+  const [pendingDeleteZone, setPendingDeleteZone] = useState<DeliveryZone | null>(null);
+  const canDelete = Boolean(isAdmin && onDelete);
+
+  const handleConfirmDelete = () => {
+    if (!pendingDeleteZone || !onDelete) return;
+    onDelete(pendingDeleteZone.id);
+    setPendingDeleteZone(null);
+  };
+
   return (
     <div className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
       <div className="flex items-center justify-between gap-3">
@@ -43,7 +55,7 @@ export function CatalogZonesTab({ zones, onCreate, onEdit, onToggleActive }: Cat
                   <span>{zone.active ? 'Ativo' : 'Inativo'}</span>
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onEdit(zone)}
@@ -59,10 +71,53 @@ export function CatalogZonesTab({ zones, onCreate, onEdit, onToggleActive }: Cat
                 >
                   {zone.active ? 'Desativar' : 'Ativar'}
                 </button>
+                {canDelete && (
+                  <button
+                    type="button"
+                    aria-label={`Excluir taxa ${zone.neighborhood}`}
+                    title={`Excluir taxa ${zone.neighborhood}`}
+                    onClick={() => setPendingDeleteZone(zone)}
+                    className="inline-flex min-h-[40px] items-center rounded-xl border border-[#E6E2DC] px-3 text-[#962610] hover:bg-[#FDF2EE]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </li>
           ))}
         </ul>
+      )}
+
+      {pendingDeleteZone && (
+        <div
+          className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Excluir taxa ${pendingDeleteZone.neighborhood}`}
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <h2 className="text-base font-bold text-[#1E1916]">Excluir taxa de {pendingDeleteZone.neighborhood}?</h2>
+            <p className="mt-1.5 text-sm text-[#5C534E]">
+              Essa ação remove a taxa permanentemente do cadastro. Pedidos já registrados não serão alterados.
+            </p>
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteZone(null)}
+                className="min-h-[44px] flex-1 rounded-xl border border-[#E6E2DC] text-sm font-semibold text-[#1E1916] hover:bg-[#F5F5F4]"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmDelete}
+                className="min-h-[44px] flex-1 rounded-xl bg-[#B73116] text-sm font-semibold text-white hover:bg-[#962610]"
+              >
+                Excluir taxa
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

@@ -45,9 +45,12 @@ describe('OrderCard', () => {
 
     render(<OrderCard order={ORDER} storeSettings={SETTINGS} onPrint={onPrint} onChangeStatus={onChangeStatus} />);
     await user.click(screen.getByRole('button', { name: /Reimprimir pedido #2010-05/i }));
-    await user.click(screen.getByRole('button', { name: /Imprimir Comanda/i }));
     await user.click(screen.getByRole('button', { name: /Saiu para entrega/i }));
     await user.click(screen.getByRole('button', { name: /Copiar resumo do pedido/i }));
+
+    expect(screen.queryByRole('button', { name: /Imprimir Comanda/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Abrir no Maps/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('list')).toHaveClass('grid-cols-2');
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const copiedText = writeText.mock.calls[0][0] as string;
@@ -65,11 +68,39 @@ describe('OrderCard', () => {
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenNthCalledWith(2, '12345678900');
 
-    const mapsLink = screen.getByRole('link', { name: /Abrir no Maps/i });
-    expect(mapsLink).toHaveAttribute('href', expect.stringContaining('https://www.google.com/maps/search/?api=1&query='));
-    expect(mapsLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(onPrint).toHaveBeenCalledTimes(2);
+    await user.click(screen.getByRole('button', { name: /Copiar link Maps\/Waze/i }));
+    expect(writeText).toHaveBeenCalledTimes(3);
+    const routeText = writeText.mock.calls[2][0] as string;
+    expect(routeText).toContain('Av. Brasil, 100 - Vila Nova');
+    expect(routeText).toContain('https://www.google.com/maps/search/?api=1&query=');
+    expect(routeText).toContain('https://waze.com/ul?q=');
+
+    expect(onPrint).toHaveBeenCalledTimes(1);
     expect(onChangeStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega');
+  });
+
+  it('inclui complemento e observação no texto copiado para Maps/Waze', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    render(
+      <OrderCard
+        order={{
+          ...ORDER,
+          address: { ...ORDER.address, complement: 'Casa 2' },
+          notes: 'Portão azul, interfone quebrado',
+        }}
+        storeSettings={SETTINGS}
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Copiar link Maps\/Waze/i }));
+    const routeText = writeText.mock.calls[0][0] as string;
+    expect(routeText).toContain('Av. Brasil, 100 - Vila Nova - Casa 2');
+    expect(routeText).toContain('Obs: Portão azul, interfone quebrado');
   });
 
   it('exibe Retirada no balcão, botão de WhatsApp e oculta Maps em pedidos de retirada', () => {
@@ -85,6 +116,7 @@ describe('OrderCard', () => {
     expect(screen.getByRole('button', { name: /Copiar resumo do pedido/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Copiar chave PIX/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Abrir no Maps/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Copiar link Maps\/Waze/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Saiu para entrega/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Entrega R\$/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
