@@ -1,39 +1,22 @@
 import { useState } from 'react';
+import { CatalogCustomersTab } from '@/src/components/CatalogCustomersTab';
 import { CatalogIngredientsTab } from '@/src/components/CatalogIngredientsTab';
+import { CatalogModalsContainer } from '@/src/components/CatalogModalsContainer';
 import { CatalogProductsTab } from '@/src/components/CatalogProductsTab';
 import { CatalogPurchaseNotesTab } from '@/src/components/CatalogPurchaseNotesTab';
-import { CatalogZonesTab } from '@/src/components/CatalogZonesTab';
 import { CatalogUnitsSection } from '@/src/components/CatalogUnitsSection';
-import { DeliveryZoneFormModal } from '@/src/components/DeliveryZoneFormModal';
-import { IngredientFormModal } from '@/src/components/IngredientFormModal';
-import { IngredientPriceHistoryModal } from '@/src/components/IngredientPriceHistoryModal';
-import { ProductFormModal } from '@/src/components/ProductFormModal';
+import { CatalogZonesTab } from '@/src/components/CatalogZonesTab';
+import { useCustomers } from '@/src/hooks/useCustomers';
 import { useMeasurementUnits } from '@/src/hooks/useMeasurementUnits';
 import { usePurchaseNotes } from '@/src/hooks/usePurchaseNotes';
-import type { DeliveryZone, DeliveryZoneInput, Ingredient, IngredientInput, Product, ProductInput } from '@/src/types/catalog';
+import type { CatalogPageProps, DeliveryZone, Ingredient, Product } from '@/src/types/catalog';
+import type { CustomerRecord } from '@/src/types/customer';
 
-interface CatalogPageProps {
-  ownerId?: string;
-  isAdmin?: boolean;
-  products: Product[];
-  zones: DeliveryZone[];
-  ingredients: Ingredient[];
-  error: string | null;
-  onSaveProduct: (input: ProductInput, editingId?: string) => Promise<string | null>;
-  onGenerateMissingProductCodes?: () => Promise<void>;
-  onToggleProductActive: (id: string, active: boolean) => Promise<void>;
-  onToggleProductUnavailable: (id: string, unavailable: boolean) => Promise<void>;
-  onSaveZone: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
-  onToggleZoneActive: (id: string, active: boolean) => Promise<void>;
-  onDeleteZone?: (id: string) => Promise<void>;
-  onSaveIngredient: (input: IngredientInput, editingId?: string) => Promise<string | null>;
-  onCreateIngredient: (input: IngredientInput) => Promise<{ id?: string; error?: string }>;
-  onToggleIngredientActive: (id: string, active: boolean) => Promise<void>;
-}
+export type { CatalogPageProps };
 
-type CatalogSubTab = 'produtos' | 'ingredientes' | 'unidades' | 'notas' | 'taxas';
+type CatalogSubTab = 'produtos' | 'ingredientes' | 'unidades' | 'notas' | 'taxas' | 'clientes';
 
-/** Página de gestão do cardápio de produtos, ingredientes, unidades, notas de compra e taxas de entrega. */
+/** Página de gestão do cardápio de produtos, ingredientes, unidades, notas de compra, taxas e clientes. */
 export function CatalogPage(props: CatalogPageProps) {
   const [subTab, setSubTab] = useState<CatalogSubTab>('produtos');
   const [productModalOpen, setProductModalOpen] = useState(false);
@@ -43,8 +26,11 @@ export function CatalogPage(props: CatalogPageProps) {
   const [ingredientModalOpen, setIngredientModalOpen] = useState(false);
   const [editingIngredient, setEditingIngredient] = useState<Ingredient | null>(null);
   const [historyIngredient, setHistoryIngredient] = useState<Ingredient | null>(null);
+  const [customerModalOpen, setCustomerModalOpen] = useState(false);
+  const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(null);
   const purchase = usePurchaseNotes(props.ownerId, props.ingredients);
   const unitStore = useMeasurementUnits(props.ownerId);
+  const customerStore = useCustomers(props.ownerId);
 
   const tabs: Array<{ id: CatalogSubTab; label: string }> = [
     { id: 'produtos', label: `Produtos (${props.products.length})` },
@@ -52,6 +38,7 @@ export function CatalogPage(props: CatalogPageProps) {
     { id: 'unidades', label: `Unidades (${unitStore.units.length})` },
     { id: 'notas', label: `Notas (${purchase.purchaseNotes.length})` },
     { id: 'taxas', label: `Taxas (${props.zones.length})` },
+    { id: 'clientes', label: `Clientes (${customerStore.customers.length})` },
   ];
 
   const handleOpenHistory = (ingredient: Ingredient) => {
@@ -68,9 +55,7 @@ export function CatalogPage(props: CatalogPageProps) {
       <div className="mb-4 flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#EAE8E1] p-1">
         {tabs.map((tab) => (
           <button
-            key={tab.id}
-            type="button"
-            onClick={() => setSubTab(tab.id)}
+            key={tab.id} type="button" onClick={() => setSubTab(tab.id)}
             className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold transition-colors ${
               subTab === tab.id ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'
             }`}
@@ -80,7 +65,11 @@ export function CatalogPage(props: CatalogPageProps) {
         ))}
       </div>
 
-      {props.error && <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{props.error}</p>}
+      {(props.error || (subTab === 'clientes' && customerStore.error)) && (
+        <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">
+          {subTab === 'clientes' && customerStore.error ? customerStore.error : props.error}
+        </p>
+      )}
 
       {subTab === 'produtos' && (
         <CatalogProductsTab
@@ -95,48 +84,35 @@ export function CatalogPage(props: CatalogPageProps) {
 
       {subTab === 'ingredientes' && (
         <CatalogIngredientsTab
-          ingredients={props.ingredients}
-          measurementUnits={unitStore.units}
+          ingredients={props.ingredients} measurementUnits={unitStore.units}
           onCreate={() => { setEditingIngredient(null); setIngredientModalOpen(true); }}
           onEdit={(ing) => { setEditingIngredient(ing); setIngredientModalOpen(true); }}
           onToggleActive={(id, active) => void props.onToggleIngredientActive(id, active)}
-          onViewHistory={handleOpenHistory}
-          onOpenPurchaseNote={() => setSubTab('notas')}
+          onViewHistory={handleOpenHistory} onOpenPurchaseNote={() => setSubTab('notas')}
         />
       )}
 
       {subTab === 'unidades' && (
         <CatalogUnitsSection
-          units={unitStore.units}
-          conversions={unitStore.conversions}
-          isAdmin={Boolean(props.isAdmin)}
-          seeding={unitStore.seeding}
-          error={unitStore.error}
-          onSaveUnit={unitStore.saveUnit}
+          units={unitStore.units} conversions={unitStore.conversions} isAdmin={Boolean(props.isAdmin)}
+          seeding={unitStore.seeding} error={unitStore.error} onSaveUnit={unitStore.saveUnit}
           onToggleUnitActive={(id, active) => void unitStore.setUnitActive(id, active)}
-          onDeleteUnit={(id) => void unitStore.removeUnit(id)}
-          onSaveConversion={unitStore.saveConversion}
+          onDeleteUnit={(id) => void unitStore.removeUnit(id)} onSaveConversion={unitStore.saveConversion}
           onToggleConversionActive={(id, active) => void unitStore.setConversionActive(id, active)}
-          onDeleteConversion={(id) => void unitStore.removeConversion(id)}
-          onSeedDefaults={() => void unitStore.seedDefaults()}
+          onDeleteConversion={(id) => void unitStore.removeConversion(id)} onSeedDefaults={() => void unitStore.seedDefaults()}
         />
       )}
 
       {subTab === 'notas' && (
         <CatalogPurchaseNotesTab
-          ingredients={props.ingredients}
-          measurementUnits={unitStore.units}
-          notes={purchase.purchaseNotes}
-          loadingNotes={purchase.loadingNotes}
-          notesError={purchase.notesError}
-          onSaveNote={purchase.savePurchaseNote}
+          ingredients={props.ingredients} measurementUnits={unitStore.units} notes={purchase.purchaseNotes}
+          loadingNotes={purchase.loadingNotes} notesError={purchase.notesError} onSaveNote={purchase.savePurchaseNote}
         />
       )}
 
       {subTab === 'taxas' && (
         <CatalogZonesTab
-          zones={props.zones}
-          isAdmin={Boolean(props.isAdmin)}
+          zones={props.zones} isAdmin={Boolean(props.isAdmin)}
           onCreate={() => { setEditingZone(null); setZoneModalOpen(true); }}
           onEdit={(zone) => { setEditingZone(zone); setZoneModalOpen(true); }}
           onToggleActive={(id, active) => void props.onToggleZoneActive(id, active)}
@@ -144,10 +120,26 @@ export function CatalogPage(props: CatalogPageProps) {
         />
       )}
 
-      <ProductFormModal key={editingProduct?.id ?? (productModalOpen ? 'new-prod' : 'closed-prod')} open={productModalOpen} editingProduct={editingProduct} products={props.products} ingredients={props.ingredients} measurementUnits={unitStore.units} onSave={props.onSaveProduct} onCreateIngredient={props.onCreateIngredient} onClose={() => setProductModalOpen(false)} />
-      <IngredientFormModal key={editingIngredient?.id ?? (ingredientModalOpen ? 'new-ing' : 'closed-ing')} open={ingredientModalOpen} editingIngredient={editingIngredient} ingredients={props.ingredients} measurementUnits={unitStore.units} onSave={props.onSaveIngredient} onClose={() => setIngredientModalOpen(false)} />
-      <DeliveryZoneFormModal key={editingZone?.id ?? (zoneModalOpen ? 'new-zone' : 'closed-zone')} open={zoneModalOpen} editingZone={editingZone} onSave={props.onSaveZone} onClose={() => setZoneModalOpen(false)} />
-      <IngredientPriceHistoryModal ingredient={historyIngredient} entries={purchase.historyEntries} loading={purchase.loadingHistory} error={purchase.historyError} onClose={() => setHistoryIngredient(null)} />
+      {subTab === 'clientes' && (
+        <CatalogCustomersTab
+          customers={customerStore.customers} loading={customerStore.loading} isAdmin={Boolean(props.isAdmin)}
+          onCreate={() => { setEditingCustomer(null); setCustomerModalOpen(true); }}
+          onEdit={(customer) => { setEditingCustomer(customer); setCustomerModalOpen(true); }}
+          onDelete={(phoneKey) => void customerStore.removeCustomer(phoneKey)}
+        />
+      )}
+
+      <CatalogModalsContainer
+        productModalOpen={productModalOpen} editingProduct={editingProduct} products={props.products}
+        ingredients={props.ingredients} measurementUnits={unitStore.units} onSaveProduct={props.onSaveProduct}
+        onCreateIngredient={props.onCreateIngredient} onCloseProduct={() => setProductModalOpen(false)}
+        ingredientModalOpen={ingredientModalOpen} editingIngredient={editingIngredient} onSaveIngredient={props.onSaveIngredient}
+        onCloseIngredient={() => setIngredientModalOpen(false)} zoneModalOpen={zoneModalOpen} editingZone={editingZone}
+        onSaveZone={props.onSaveZone} onCloseZone={() => setZoneModalOpen(false)} customerModalOpen={customerModalOpen}
+        editingCustomer={editingCustomer} onSaveCustomer={customerStore.saveCustomer} onCloseCustomer={() => setCustomerModalOpen(false)}
+        historyIngredient={historyIngredient} historyEntries={purchase.historyEntries} loadingHistory={purchase.loadingHistory}
+        historyError={purchase.historyError} onCloseHistory={() => setHistoryIngredient(null)}
+      />
     </div>
   );
 }

@@ -83,7 +83,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: process.env.DISABLE_HMR !== 'true',
           type: 'module',
         },
       }),
@@ -101,6 +101,21 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
           }
+        },
+      },
+      // Guards Vite 8 client ws.send when HMR/WebSocket is unavailable in preview iframes.
+      {
+        name: 'guard-vite-client-ws-send',
+        apply: 'serve',
+        transform(code: string, id: string) {
+          if (!id.endsWith('/vite/dist/client/client.mjs') && !id.endsWith('\\vite\\dist\\client\\client.mjs')) {
+            return null;
+          }
+          if (!code.includes('ws.send(JSON.stringify(data));')) return null;
+          return {
+            code: code.replace('ws.send(JSON.stringify(data));', 'if (ws?.readyState === 1) ws.send(JSON.stringify(data));'),
+            map: null,
+          };
         },
       },
     ],

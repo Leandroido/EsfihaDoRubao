@@ -1,4 +1,4 @@
-import { initializeApp, type FirebaseOptions } from 'firebase/app';
+import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import {
   doc,
@@ -10,54 +10,10 @@ import {
   type Firestore,
   type Timestamp,
 } from 'firebase/firestore';
-import appletConfig from '../../firebase-applet-config.json';
 import { recordErrorLog } from './errorLogService';
+import { resolveFirebaseOptions, resolveFirestoreDatabaseId } from './firebaseOptionsResolver';
 
-interface EnvFirebaseValues {
-  VITE_FIREBASE_API_KEY?: string;
-  VITE_FIREBASE_AUTH_DOMAIN?: string;
-  VITE_FIREBASE_PROJECT_ID?: string;
-  VITE_FIREBASE_STORAGE_BUCKET?: string;
-  VITE_FIREBASE_MESSAGING_SENDER_ID?: string;
-  VITE_FIREBASE_APP_ID?: string;
-  VITE_FIREBASE_DATABASE_ID?: string;
-}
-
-/**
- * Monta a configuração essencial do Firebase.
- * Prioriza variáveis VITE_FIREBASE_* e usa firebase-applet-config.json como padrão.
- */
-export function resolveFirebaseOptions(env: EnvFirebaseValues = import.meta.env): FirebaseOptions {
-  if (env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID && env.VITE_FIREBASE_APP_ID) {
-    return {
-      apiKey: env.VITE_FIREBASE_API_KEY,
-      authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-      projectId: env.VITE_FIREBASE_PROJECT_ID,
-      storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-      messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-      appId: env.VITE_FIREBASE_APP_ID,
-    };
-  }
-  return {
-    apiKey: appletConfig.apiKey,
-    authDomain: appletConfig.authDomain,
-    projectId: appletConfig.projectId,
-    storageBucket: appletConfig.storageBucket,
-    messagingSenderId: appletConfig.messagingSenderId,
-    appId: appletConfig.appId,
-  };
-}
-
-/** Resolve o databaseId do Firestore evitando nomes inválidos como "default" sem parênteses. */
-export function resolveFirestoreDatabaseId(env: EnvFirebaseValues = import.meta.env): string {
-  const activeProjectId = resolveFirebaseOptions(env).projectId;
-  const rawDbId = env.VITE_FIREBASE_DATABASE_ID?.trim();
-  const isDefaultAlias = !rawDbId || rawDbId === 'default' || rawDbId === '(default)';
-  if (activeProjectId === appletConfig.projectId) {
-    return isDefaultAlias ? appletConfig.firestoreDatabaseId : rawDbId;
-  }
-  return isDefaultAlias ? '(default)' : rawDbId;
-}
+export { resolveFirebaseOptions, resolveFirestoreDatabaseId } from './firebaseOptionsResolver';
 
 function createFirestoreInstance(firebaseApp: ReturnType<typeof initializeApp>): Firestore {
   const databaseId = resolveFirestoreDatabaseId();
@@ -69,9 +25,7 @@ function createFirestoreInstance(firebaseApp: ReturnType<typeof initializeApp>):
       firebaseApp,
       {
         experimentalForceLongPolling: true,
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-        }),
+        localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
       },
       databaseId,
     );

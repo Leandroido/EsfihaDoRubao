@@ -1,12 +1,9 @@
 import { useState } from 'react';
 import { AppHeader, type AppTab } from '@/src/components/AppHeader';
+import { AppModalsShell } from '@/src/components/AppModalsShell';
 import { BottomNav } from '@/src/components/BottomNav';
-import { DailyFeesModal } from '@/src/components/DailyFeesModal';
-import { DailyFeesPrintView } from '@/src/components/DailyFeesPrintView';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
 import { OfflineBanner } from '@/src/components/OfflineBanner';
-import { PrintPreviewModal } from '@/src/components/PrintPreviewModal';
-import { ReceiptPrintView } from '@/src/components/ReceiptPrintView';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { useCatalog } from '@/src/hooks/useCatalog';
 import { useInvitedUsers } from '@/src/hooks/useInvitedUsers';
@@ -19,7 +16,7 @@ import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
 import { ReportsPage } from '@/src/pages/ReportsPage';
 import { SettingsPage } from '@/src/pages/SettingsPage';
 import { UnauthorizedPage } from '@/src/pages/UnauthorizedPage';
-import { lookupCustomerByPhone, upsertCustomerFromOrder } from '@/src/services/customerService';
+import { getCustomerRecordByPhone, lookupCustomerByPhone, upsertCustomerFromOrder } from '@/src/services/customerService';
 import type { Order } from '@/src/types/order';
 
 /** Shell principal autenticado e restrito a contas Google convidadas. */
@@ -71,27 +68,18 @@ function AuthenticatedApp() {
       <main className="no-print w-full max-w-full min-w-0 pb-24 md:pb-10">
         {activeTab === 'novo' && (
           <NewOrderPage
-            ownerId={user.uid}
-            products={catalog.products}
-            zones={catalog.zones}
-            storeSettings={storeConfig.settings}
-            focusSignal={searchFocusSignal}
-            editOrderRequest={editOrderRequest}
-            onConsumeEditRequest={() => setEditOrderRequest(null)}
-            onLookupCustomerByPhone={lookupCustomerByPhone}
-            onUpsertCustomer={upsertCustomerFromOrder}
-            onSaveZone={catalog.saveZone}
-            onCreateZoneInline={catalog.createZoneInline}
-            onOrderCreated={handleOrderCreated}
+            ownerId={user.uid} products={catalog.products} zones={catalog.zones}
+            storeSettings={storeConfig.settings} focusSignal={searchFocusSignal}
+            editOrderRequest={editOrderRequest} onConsumeEditRequest={() => setEditOrderRequest(null)}
+            onLookupCustomerByPhone={lookupCustomerByPhone} onGetCustomerRecordByPhone={getCustomerRecordByPhone}
+            onUpsertCustomer={upsertCustomerFromOrder} onSaveZone={catalog.saveZone}
+            onCreateZoneInline={catalog.createZoneInline} onOrderCreated={handleOrderCreated}
           />
         )}
         {activeTab === 'fila' && (
           <OrdersQueuePage
-            ownerId={user.uid}
-            isAdmin={isAdmin}
-            storeSettings={storeConfig.settings}
-            onPrintOrder={printer.openPrintPreview}
-            onOpenFeesReport={printer.openFeesPreview}
+            ownerId={user.uid} isAdmin={isAdmin} storeSettings={storeConfig.settings}
+            onPrintOrder={printer.openPrintPreview} onOpenFeesReport={printer.openFeesPreview}
             onEditOrder={handleEditOrder}
           />
         )}
@@ -100,38 +88,22 @@ function AuthenticatedApp() {
         )}
         {activeTab === 'catalogo' && (
           <CatalogPage
-            ownerId={user.uid}
-            isAdmin={isAdmin}
-            products={catalog.products}
-            zones={catalog.zones}
-            ingredients={catalog.ingredients}
-            error={catalog.error}
-            onSaveProduct={catalog.saveProduct}
-            onGenerateMissingProductCodes={catalog.generateMissingProductCodes}
-            onToggleProductActive={catalog.setProductActive}
-            onToggleProductUnavailable={catalog.setProductUnavailable}
-            onSaveZone={catalog.saveZone}
-            onToggleZoneActive={catalog.setZoneActive}
-            onDeleteZone={catalog.deleteZone}
-            onSaveIngredient={catalog.saveIngredient}
-            onCreateIngredient={catalog.createIngredientInline}
-            onToggleIngredientActive={catalog.setIngredientActive}
+            ownerId={user.uid} isAdmin={isAdmin} products={catalog.products}
+            zones={catalog.zones} ingredients={catalog.ingredients} error={catalog.error}
+            onSaveProduct={catalog.saveProduct} onGenerateMissingProductCodes={catalog.generateMissingProductCodes}
+            onToggleProductActive={catalog.setProductActive} onToggleProductUnavailable={catalog.setProductUnavailable}
+            onSaveZone={catalog.saveZone} onToggleZoneActive={catalog.setZoneActive}
+            onDeleteZone={catalog.deleteZone} onSaveIngredient={catalog.saveIngredient}
+            onCreateIngredient={catalog.createIngredientInline} onToggleIngredientActive={catalog.setIngredientActive}
           />
         )}
         {activeTab === 'configuracoes' && (
           <SettingsPage
-            ownerId={user.uid}
-            isAdmin={isAdmin}
-            currentUserEmail={user.email ?? ''}
-            storeSettings={storeConfig.settings}
-            settingsLoading={storeConfig.loading}
-            settingsError={storeConfig.error}
-            onSaveSettings={storeConfig.updateSettings}
-            users={invited.users}
-            usersLoading={invited.loading}
-            usersError={invited.error}
-            onInvite={invited.addInvitedUser}
-            onToggleActive={invited.setInvitedActive}
+            ownerId={user.uid} isAdmin={isAdmin} currentUserEmail={user.email ?? ''}
+            storeSettings={storeConfig.settings} settingsLoading={storeConfig.loading}
+            settingsError={storeConfig.error} onSaveSettings={storeConfig.updateSettings}
+            users={invited.users} usersLoading={invited.loading} usersError={invited.error}
+            onInvite={invited.addInvitedUser} onToggleActive={invited.setInvitedActive}
             onRemove={invited.deleteInvited}
           />
         )}
@@ -139,48 +111,10 @@ function AuthenticatedApp() {
 
       <BottomNav activeTab={activeTab} isAdmin={isAdmin} onChangeTab={handleChangeTab} />
 
-      <PrintPreviewModal
-        order={printer.orderToPrint}
+      <AppModalsShell
+        printer={printer}
         products={catalog.products}
-        open={printer.previewOpen}
-        width={printer.receiptWidth}
-        leftMarginMm={printer.receiptLeftMarginMm}
-        contentWidthMm={printer.receiptContentWidthMm}
-        contentWidthBounds={printer.receiptContentWidthBounds}
-        fontSizePx={printer.receiptFontSizePx}
-        fontSizeBounds={printer.receiptFontSizeBounds}
-        onChangeWidth={printer.setReceiptWidth}
-        onChangeLeftMargin={printer.setReceiptLeftMarginMm}
-        onChangeContentWidth={printer.setReceiptContentWidthMm}
-        onChangeFontSize={printer.setReceiptFontSizePx}
-        onPrint={() => { if (printer.orderToPrint) printer.triggerBrowserPrint(printer.orderToPrint); }}
-        onClose={handleClosePrintPreview}
-      />
-      <ReceiptPrintView
-        order={printer.orderToPrint}
-        products={catalog.products}
-        width={printer.receiptWidth}
-        leftMarginMm={printer.receiptLeftMarginMm}
-        contentWidthMm={printer.receiptContentWidthMm}
-        fontSizePx={printer.receiptFontSizePx}
-      />
-      <DailyFeesModal
-        report={printer.feesReportToPrint}
-        open={printer.feesPreviewOpen}
-        width={printer.receiptWidth}
-        leftMarginMm={printer.receiptLeftMarginMm}
-        contentWidthMm={printer.receiptContentWidthMm}
-        fontSizePx={printer.receiptFontSizePx}
-        onChangeWidth={printer.setReceiptWidth}
-        onPrint={() => { if (printer.feesReportToPrint) printer.triggerFeesPrint(printer.feesReportToPrint); }}
-        onClose={printer.closeFeesPreview}
-      />
-      <DailyFeesPrintView
-        report={printer.feesReportToPrint}
-        width={printer.receiptWidth}
-        leftMarginMm={printer.receiptLeftMarginMm}
-        contentWidthMm={printer.receiptContentWidthMm}
-        fontSizePx={printer.receiptFontSizePx}
+        onClosePrintPreview={handleClosePrintPreview}
       />
     </div>
   );

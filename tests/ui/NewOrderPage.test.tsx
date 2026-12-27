@@ -97,12 +97,12 @@ describe('NewOrderPage', () => {
     await user.type(searchInput, 'Choc');
     await user.keyboard('{ArrowRight}');
 
-    const qtyChoc = screen.getByRole('spinbutton', { name: /Quantidade de Esfiha Chocolate/i });
+    const qtyChoc = screen.getByRole('textbox', { name: /Quantidade de Esfiha Chocolate/i });
     expect(qtyChoc).toHaveFocus();
     await user.keyboard('{ArrowRight}');
-    expect(qtyChoc).toHaveValue(2);
+    expect(qtyChoc).toHaveValue('2');
     await user.keyboard('{ArrowLeft}');
-    expect(qtyChoc).toHaveValue(1);
+    expect(qtyChoc).toHaveValue('1');
     await user.keyboard('{Enter}');
     expect(searchInput).toHaveFocus();
     expect(searchInput).toHaveValue('');
@@ -110,7 +110,7 @@ describe('NewOrderPage', () => {
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
     await user.keyboard('{ArrowLeft}');
-    expect(screen.queryByRole('spinbutton', { name: /Quantidade de Esfiha Carne/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /Quantidade de Esfiha Carne/i })).not.toBeInTheDocument();
     expect(searchInput).toHaveFocus();
   });
 
@@ -475,7 +475,7 @@ describe('NewOrderPage', () => {
     await user.keyboard('{ArrowRight}');
 
     await user.click(screen.getByRole('button', { name: 'A prazo' }));
-    expect(screen.getByText(/preencha nome e telefone do cliente/i)).toBeInTheDocument();
+    expect(screen.getByText(/informe o telefone do cliente/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
     expect(screen.getByRole('alert')).toHaveTextContent(/Informe o nome do cliente/i);
@@ -496,6 +496,100 @@ describe('NewOrderPage', () => {
         appNetProfitCents: 2850,
         paymentMethod: 'a_prazo',
         customerName: 'Carlos',
+        customerPhone: '12991234567',
+      }),
+    );
+  });
+
+  it('pergunta se é nova pessoa para pagamento a prazo quando o telefone não está cadastrado', async () => {
+    const user = userEvent.setup();
+    const getCustomerRecordMock = vi.fn().mockResolvedValue(null);
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onGetCustomerRecordByPhone={getCustomerRecordMock}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, '');
+    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+    await user.type(screen.getByPlaceholderText(/Nome do cliente \*/i), 'Novo Cliente');
+    await user.type(screen.getByLabelText('Telefone'), '12988887777');
+
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    expect(await screen.findByRole('dialog')).toHaveTextContent(/Nova pessoa para pagamento a prazo/i);
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Não, revisar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    await user.click(await screen.findByRole('button', { name: 'Sim, cadastrar' }));
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        paymentMethod: 'a_prazo',
+        customerName: 'Novo Cliente',
+        customerPhone: '12988887777',
+      }),
+    );
+  });
+
+  it('trava e mantém sempre o nome cadastrado em vendas a prazo quando o telefone já existe', async () => {
+    const user = userEvent.setup();
+    const getCustomerRecordMock = vi.fn().mockResolvedValue({
+      phoneKey: '12991234567',
+      phone: '(12) 99123-4567',
+      name: 'Maria Cadastrada',
+      address: { street: '', number: '', neighborhood: '', complement: '' },
+      deliveryFeeCents: 0,
+      deliveryNotes: '',
+      ownerId: 'u1',
+      createdAt: '',
+      updatedAt: '',
+    });
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onGetCustomerRecordByPhone={getCustomerRecordMock}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, '');
+    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.type(screen.getByPlaceholderText(/Nome do cliente/i), 'Outro Nome');
+    await user.type(screen.getByLabelText('Telefone'), '12991234567');
+    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+
+    const nameInput = screen.getByPlaceholderText(/Nome do cliente \*/i) as HTMLInputElement;
+    await vi.waitFor(() => {
+      expect(nameInput).toHaveValue('Maria Cadastrada');
+      expect(nameInput).toHaveAttribute('readonly');
+    });
+
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        paymentMethod: 'a_prazo',
+        customerName: 'Maria Cadastrada',
         customerPhone: '12991234567',
       }),
     );

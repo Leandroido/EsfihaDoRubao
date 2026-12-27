@@ -91,4 +91,18 @@ describe('useOrderTabs', () => {
     expect(result.current.draft.items).toHaveLength(0);
     expect(result.current.draft.customerName).toBe('Maria');
   });
+
+  it('salva o rascunho em localStorage ao receber visibilitychange hidden', () => {
+    const { result } = renderHook(() => useOrderTabs('u1', ZONES));
+    act(() => { result.current.openTab('Lucas'); });
+    localStorage.clear();
+
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+    act(() => { document.dispatchEvent(new Event('visibilitychange')); });
+
+    const flushed = JSON.parse(localStorage.getItem(ORDER_TABS_STORAGE_KEY) ?? '{}');
+    expect(flushed.tabs).toHaveLength(1);
+    expect(flushed.tabs[0].draft.customerName).toBe('Lucas');
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  });
 });

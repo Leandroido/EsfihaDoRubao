@@ -35,17 +35,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAuthReady(true);
         return;
       }
-      setAuthReady(false);
       void checkUserAccess(currentUser.email, {
         uid: currentUser.uid,
         displayName: currentUser.displayName,
         emailVerified: currentUser.emailVerified,
-      }).then((access) => {
-        setIsAuthorized(access.authorized && currentUser.emailVerified);
-        setIsAdmin(access.isAdmin && currentUser.emailVerified);
-        setRole(access.role);
-        setAuthReady(true);
-      });
+      })
+        .then((access) => {
+          setIsAuthorized(access.authorized && currentUser.emailVerified);
+          setIsAdmin(access.isAdmin && currentUser.emailVerified);
+          setRole(access.role);
+          setAuthReady(true);
+        })
+        .catch(() => {
+          setIsAuthorized(false);
+          setIsAdmin(false);
+          setRole(null);
+          setAuthReady(true);
+        });
     });
     return unsubscribe;
   }, []);

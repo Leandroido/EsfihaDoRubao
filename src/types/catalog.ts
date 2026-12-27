@@ -193,3 +193,24 @@ export interface DeliveryZoneInput {
   feeCents: number;
   active: boolean;
 }
+
+/** Propriedades da tela de gestão de cadastros. */
+export interface CatalogPageProps {
+  ownerId?: string;
+  isAdmin?: boolean;
+  products: Product[];
+  zones: DeliveryZone[];
+  ingredients: Ingredient[];
+  error: string | null;
+  onSaveProduct: (input: ProductInput, editingId?: string) => Promise<string | null>;
+  onGenerateMissingProductCodes?: () => Promise<void>;
+  onToggleProductActive: (id: string, active: boolean) => Promise<void>;
+  onToggleProductUnavailable: (id: string, unavailable: boolean) => Promise<void>;
+  onSaveZone: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
+  onToggleZoneActive: (id: string, active: boolean) => Promise<void>;
+  onDeleteZone?: (id: string) => Promise<void>;
+  onSaveIngredient: (input: IngredientInput, editingId?: string) => Promise<string | null>;
+  onCreateIngredient: (input: IngredientInput) => Promise<{ id?: string; error?: string }>;
+  onToggleIngredientActive: (id: string, active: boolean) => Promise<void>;
+}
+

@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, UserCheck, UserRound } from 'lucide-react';
 import { useAutoFocus } from '@/src/hooks/useAutoFocus';
+import { useNewOrderTabPrompt } from '@/src/hooks/useNewOrderTabPrompt';
 import type { CustomerLookupResult } from '@/src/types/customer';
-import { normalizePhoneDigits } from '@/src/utils/customerLookup';
 
 interface NewOrderTabPromptProps {
   variant: 'inline' | 'modal';
@@ -12,62 +11,19 @@ interface NewOrderTabPromptProps {
   onCancel?: () => void;
 }
 
+const INPUT_CLASS =
+  'min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none';
+
 /** Card inline ou modal para informar nome e telefone do cliente ao abrir uma nova aba de pedido. */
 export function NewOrderTabPrompt({
-  variant,
-  nextNumber,
-  onLookupCustomerByPhone,
-  onConfirm,
-  onCancel,
+  variant, nextNumber, onLookupCustomerByPhone, onConfirm, onCancel,
 }: NewOrderTabPromptProps) {
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [customerMatch, setCustomerMatch] = useState<CustomerLookupResult | null>(null);
   const nameInputRef = useAutoFocus<HTMLInputElement>(true);
-  const lookupTimerRef = useRef<number | null>(null);
-  const lookupSeqRef = useRef(0);
+  const { name, setName, phone, customerMatch, handlePhoneChange, handleSubmit } = useNewOrderTabPrompt({
+    onLookupCustomerByPhone,
+    onConfirm,
+  });
   const fallbackLabel = `Pedido ${nextNumber}`;
-
-  useEffect(() => () => {
-    if (lookupTimerRef.current !== null) window.clearTimeout(lookupTimerRef.current);
-  }, []);
-
-  const handlePhoneChange = (value: string) => {
-    setPhone(value);
-    if (lookupTimerRef.current !== null) {
-      window.clearTimeout(lookupTimerRef.current);
-      lookupTimerRef.current = null;
-    }
-
-    const digits = normalizePhoneDigits(value);
-    if (!onLookupCustomerByPhone || digits.length < 8) {
-      setCustomerMatch(null);
-      return;
-    }
-
-    const seq = ++lookupSeqRef.current;
-    lookupTimerRef.current = window.setTimeout(async () => {
-      try {
-        const match = await onLookupCustomerByPhone(value);
-        if (seq !== lookupSeqRef.current) return;
-        setCustomerMatch(match);
-        if (match && match.customerName.trim()) {
-          setName((prev) => (prev.trim() ? prev : match.customerName.trim()));
-        }
-      } catch {
-        if (seq === lookupSeqRef.current) setCustomerMatch(null);
-      }
-    }, 300);
-  };
-
-  const handleSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    const resolvedName = name.trim() || customerMatch?.customerName.trim() || '';
-    onConfirm(resolvedName, phone.trim(), customerMatch);
-    setName('');
-    setPhone('');
-    setCustomerMatch(null);
-  };
 
   const formContent = (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -91,18 +47,10 @@ export function NewOrderTabPrompt({
             Nome do cliente (opcional)
           </label>
           <input
-            id="new-order-tab-customer"
-            ref={nameInputRef}
-            autoFocus
-            type="text"
-            maxLength={80}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && onCancel) onCancel();
-            }}
-            placeholder={`Ex.: Maria (${fallbackLabel})`}
-            className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
+            id="new-order-tab-customer" ref={nameInputRef} autoFocus type="text" maxLength={80}
+            value={name} onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape' && onCancel) onCancel(); }}
+            placeholder={`Ex.: Maria (${fallbackLabel})`} className={INPUT_CLASS}
           />
         </div>
 
@@ -111,16 +59,10 @@ export function NewOrderTabPrompt({
             Telefone (opcional)
           </label>
           <input
-            id="new-order-tab-phone"
-            type="tel"
-            maxLength={30}
-            value={phone}
-            onChange={(e) => handlePhoneChange(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && onCancel) onCancel();
-            }}
-            placeholder="Ex.: (12) 99999-8888"
-            className="min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
+            id="new-order-tab-phone" type="tel" maxLength={30}
+            value={phone} onChange={(e) => handlePhoneChange(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Escape' && onCancel) onCancel(); }}
+            placeholder="Ex.: (12) 99999-8888" className={INPUT_CLASS}
           />
         </div>
 
@@ -145,8 +87,7 @@ export function NewOrderTabPrompt({
       <div className="flex gap-2.5">
         {variant === 'modal' && onCancel && (
           <button
-            type="button"
-            onClick={onCancel}
+            type="button" onClick={onCancel}
             className="min-h-[44px] flex-1 rounded-xl border border-[#E6E2DC] bg-white px-4 text-sm font-semibold text-[#44403C] transition-colors hover:bg-[#FAF9F6]"
           >
             Cancelar
@@ -167,9 +108,7 @@ export function NewOrderTabPrompt({
     return (
       <div
         className="no-print fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Abrir nova aba de pedido"
+        role="dialog" aria-modal="true" aria-label="Abrir nova aba de pedido"
       >
         <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">{formContent}</div>
       </div>

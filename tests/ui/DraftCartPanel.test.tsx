@@ -36,7 +36,7 @@ describe('DraftCartPanel', () => {
       />,
     );
 
-    const qtyInput = screen.getByRole('spinbutton', { name: /Quantidade de Esfiha Carne/i });
+    const qtyInput = screen.getByRole('textbox', { name: /Quantidade de Esfiha Carne/i });
     expect(qtyInput).toHaveFocus();
 
     await user.keyboard('{ArrowRight}{ArrowUp}{Enter}');
@@ -130,9 +130,42 @@ describe('DraftCartPanel', () => {
       />,
     );
 
-    expect(screen.getByRole('spinbutton', { name: /Quantidade de Esfiha Carne/i })).toHaveFocus();
+    expect(screen.getByRole('textbox', { name: /Quantidade de Esfiha Carne/i })).toHaveFocus();
     await user.tab();
     expect(screen.getByPlaceholderText(/Observação do item/i)).toHaveFocus();
     expect(onTabToDelivery).not.toHaveBeenCalled();
+  });
+
+  it('seleciona o número automaticamente ao clicar na quantidade e aceita apenas dígitos numéricos', async () => {
+    const user = userEvent.setup();
+    const onSetQuantity = vi.fn();
+
+    render(
+      <DraftCartPanel
+        items={[{ ...ITEM, quantity: 12 }]}
+        subtotalCents={7800}
+        focusRequest={null}
+        onIncrement={vi.fn()}
+        onDecrement={vi.fn()}
+        onSetQuantity={onSetQuantity}
+        onUpdateNotes={vi.fn()}
+        onQtyEnter={vi.fn()}
+        onQtyZero={vi.fn()}
+        onTabToDelivery={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    const qtyInput = screen.getByRole('textbox', { name: /Quantidade de Esfiha Carne/i }) as HTMLInputElement;
+    await user.click(qtyInput);
+    expect(qtyInput.selectionStart).toBe(0);
+    expect(qtyInput.selectionEnd).toBe(2);
+
+    await user.keyboard('a-.,e');
+    expect(qtyInput.value).toBe('12');
+
+    await user.keyboard('7');
+    expect(onSetQuantity).toHaveBeenCalledWith('p1', 7);
+    expect(qtyInput.value).toBe('7');
   });
 });

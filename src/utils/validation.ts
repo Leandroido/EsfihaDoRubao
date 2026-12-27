@@ -6,24 +6,11 @@ import { buildOrderTotals } from './orderMath';
 
 /** Limites de tamanho sincronizados com firebase-blueprint.json e firestore.rules. */
 export const VALIDATION_LIMITS = {
-  productCodeMax: 20,
-  productNameMax: 80,
-  ingredientNameMax: 80,
-  neighborhoodMax: 80,
-  customerNameMax: 80,
-  customerPhoneMax: 30,
-  streetMax: 120,
-  numberMax: 20,
-  complementMax: 120,
-  notesMax: 300,
-  itemNotesMax: 120,
-  maxItemsPerOrder: 40,
-  maxIngredientsPerProduct: 40,
-  maxComponentsPerProduct: 40,
-  maxPriceCents: 1_000_000,
-  pixKeyMax: 120,
-  pixMerchantNameMax: 25,
-  pixMerchantCityMax: 15,
+  productCodeMax: 20, productNameMax: 80, ingredientNameMax: 80, neighborhoodMax: 80,
+  customerNameMax: 80, customerPhoneMax: 30, streetMax: 120, numberMax: 20, complementMax: 120,
+  notesMax: 300, itemNotesMax: 120, maxItemsPerOrder: 40, maxIngredientsPerProduct: 40,
+  maxComponentsPerProduct: 40, maxPriceCents: 1_000_000,
+  pixKeyMax: 120, pixMerchantNameMax: 25, pixMerchantCityMax: 15,
 } as const;
 
 /** Normaliza e trunca texto para respeitar os limites do schema. */

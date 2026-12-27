@@ -2,13 +2,7 @@ import type { Product, ProductCategory } from '@/src/types/catalog';
 import type { FulfillmentType, OrderAddress, OrderChannel, OrderItem, OrderStatus, PaymentMethod } from '@/src/types/order';
 
 /** Ordem padrão das categorias na exibição e na impressão da comanda. */
-export const PRODUCT_CATEGORY_ORDER: readonly ProductCategory[] = [
-  'esfiha_salgada',
-  'esfiha_doce',
-  'bebida',
-  'combo',
-  'outros',
-];
+export const PRODUCT_CATEGORY_ORDER: readonly ProductCategory[] = ['esfiha_salgada', 'esfiha_doce', 'bebida', 'combo', 'outros'];
 
 /** Rótulos legíveis para as categorias do cardápio. */
 export const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
@@ -55,27 +49,18 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   cancelado: 'Cancelado',
 };
 
-/**
- * Monta uma linha legível com rua, número, bairro e complemento do endereço.
- */
+/** Monta uma linha legível com rua, número, bairro e complemento do endereço. */
 export function formatAddressLine(address: OrderAddress): string {
   const streetPart = [address.street.trim(), address.number.trim()].filter(Boolean).join(', ');
-  const parts = [streetPart, address.neighborhood.trim(), address.complement.trim()].filter(Boolean);
-  return parts.join(' - ');
+  return [streetPart, address.neighborhood.trim(), address.complement.trim()].filter(Boolean).join(' - ');
 }
 
-/**
- * Resume os itens do pedido em uma única linha para visualização rápida na fila.
- */
+/** Resume os itens do pedido em uma única linha para visualização rápida na fila. */
 export function formatItemsSummary(items: readonly OrderItem[]): string {
   return items.map((item) => `${item.quantity}x ${item.productName}`).join(', ');
 }
 
-/**
- * Agrupa os itens do pedido por categoria usando o catálogo atual,
- * mantendo a ordem relativa dentro de cada categoria e a ordem padrão entre elas.
- * Produtos ausentes no catálogo caem em "outros".
- */
+/** Agrupa os itens do pedido por categoria usando o catálogo atual; ausentes caem em "outros". */
 export function groupOrderItemsByCategory(
   items: readonly OrderItem[],
   products: readonly Pick<Product, 'id' | 'category'>[] = [],
@@ -83,11 +68,9 @@ export function groupOrderItemsByCategory(
   if (items.length === 0) return [];
   if (products.length === 0) return [{ category: 'outros', items: [...items] }];
 
-  const categoryByProductId = new Map<string, ProductCategory>();
-  for (const product of products) {
-    categoryByProductId.set(product.id, product.category);
-  }
-
+  const categoryByProductId = new Map<string, ProductCategory>(
+    products.map((product) => [product.id, product.category]),
+  );
   const buckets = new Map<ProductCategory, OrderItem[]>();
   for (const item of items) {
     const category = categoryByProductId.get(item.productId) ?? 'outros';

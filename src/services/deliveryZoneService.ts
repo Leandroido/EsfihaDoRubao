@@ -1,15 +1,4 @@
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  limit,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  updateDoc,
-  type Unsubscribe,
-} from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, limit, onSnapshot, query, serverTimestamp, updateDoc, type Unsubscribe } from 'firebase/firestore';
 import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
 import { sanitizeText, VALIDATION_LIMITS } from '@/src/utils/validation';
 import { db, timestampToIso } from './firebaseConfig';
@@ -86,10 +75,7 @@ export async function updateDeliveryZone(id: string, input: DeliveryZoneInput): 
 /** Ativa ou desativa uma taxa de entrega. */
 export async function toggleDeliveryZoneActive(id: string, active: boolean): Promise<void> {
   try {
-    await updateDoc(doc(db, COLLECTION_NAME, id), {
-      active,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, COLLECTION_NAME, id), { active, updatedAt: serverTimestamp() });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${id}`);
   }

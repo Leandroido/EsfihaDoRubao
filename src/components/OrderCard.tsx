@@ -6,6 +6,7 @@ import { formatTimeFromIso } from '@/src/utils/date';
 import { formatAddressLine, ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 import { CopyRouteLinkButton } from './CopyRouteLinkButton';
 import { OrderChannelBadge } from './OrderChannelPicker';
+import { OrderStatusActions } from './OrderStatusActions';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
 interface OrderCardProps {
@@ -26,19 +27,12 @@ const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }
   cancelado: { className: 'text-stone-600', Icon: XCircle },
 };
 
-/** Card compacto de pedido na fila diária com ícones de edição/reimpressão/exclusão, itens em 2 colunas, cópias rápidas e ações coloridas. */
+/** Card compacto de pedido na fila diária com ações de status, reimpressão e cópias rápidas. */
 export function OrderCard({
-  order,
-  storeSettings = null,
-  canDelete = false,
-  canReopen = false,
-  onChangeStatus,
-  onPrint,
-  onEdit,
-  onRequestDelete,
+  order, storeSettings = null, canDelete = false, canReopen = false,
+  onChangeStatus, onPrint, onEdit, onRequestDelete,
 }: OrderCardProps) {
   const { className, Icon } = STATUS_META[order.status];
-  const isTerminal = order.status === 'concluido' || order.status === 'cancelado';
   const showEditAction = Boolean(onEdit) && (order.status === 'em_preparo' || order.status === 'saiu_para_entrega' || canReopen);
   const isPickup = order.fulfillmentType === 'retirada';
   const editLabel = order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar';
@@ -70,30 +64,21 @@ export function OrderCard({
         <div className="flex shrink-0 items-center gap-1.5">
           {showEditAction && onEdit && (
             <button
-              type="button"
-              onClick={() => onEdit(order)}
-              aria-label={editLabel}
-              title={editLabel}
+              type="button" onClick={() => onEdit(order)} aria-label={editLabel} title={editLabel}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
             >
               {order.status === 'em_preparo' ? <Pencil className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
             </button>
           )}
           <button
-            type="button"
-            onClick={() => onPrint(order)}
-            aria-label={`Reimprimir pedido #${order.orderNumber}`}
-            title="Reimprimir comanda"
+            type="button" onClick={() => onPrint(order)} aria-label={`Reimprimir pedido #${order.orderNumber}`} title="Reimprimir comanda"
             className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
           >
             <Printer className="h-4 w-4" />
           </button>
           {canDelete && onRequestDelete && (
             <button
-              type="button"
-              onClick={() => onRequestDelete(order)}
-              aria-label={`Excluir pedido #${order.orderNumber}`}
-              title="Excluir pedido"
+              type="button" onClick={() => onRequestDelete(order)} aria-label={`Excluir pedido #${order.orderNumber}`} title="Excluir pedido"
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#5C534E] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
             >
               <Trash2 className="h-4 w-4" />
@@ -139,11 +124,8 @@ export function OrderCard({
         <div className="flex items-center gap-1.5">
           {!isPickup && (
             <CopyRouteLinkButton
-              address={order.address}
-              customerName={order.customerName}
-              paymentMethod={order.paymentMethod}
-              notes={order.notes}
-              compact
+              address={order.address} customerName={order.customerName}
+              paymentMethod={order.paymentMethod} notes={order.notes} compact
             />
           )}
           <WhatsappSummaryButton
@@ -152,33 +134,12 @@ export function OrderCard({
           />
         </div>
 
-        {!isTerminal && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {!isPickup && order.status === 'em_preparo' && (
-              <button
-                type="button"
-                onClick={() => onChangeStatus(order.id, 'saiu_para_entrega')}
-                className="min-h-[40px] flex-1 rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-sky-700"
-              >
-                Saiu para entrega
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onChangeStatus(order.id, 'concluido')}
-              className="min-h-[40px] flex-1 rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-emerald-700"
-            >
-              Concluir
-            </button>
-            <button
-              type="button"
-              onClick={() => onChangeStatus(order.id, 'cancelado')}
-              className="min-h-[40px] flex-1 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700"
-            >
-              Cancelar
-            </button>
-          </div>
-        )}
+        <OrderStatusActions
+          orderId={order.id}
+          status={order.status}
+          isPickup={isPickup}
+          onChangeStatus={onChangeStatus}
+        />
       </div>
     </article>
   );

@@ -3,22 +3,29 @@ import { generateOrderNumber, getLocalDateIso } from './date';
 import { buildOrderTotals } from './orderMath';
 import { sanitizeText, VALIDATION_LIMITS } from './validation';
 
+const SETTLED_METHODS: readonly SettledPaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
+
 /** Normaliza o canal de origem do pedido para 'loja', '99' ou 'ifood'. */
 function normalizeOrderChannel(value: unknown): OrderChannel {
-  if (value === '99' || value === 'ifood') return value;
-  return 'loja';
+  return value === '99' || value === 'ifood' ? value : 'loja';
 }
 
-/**
- * Converte um documento bruto do Firestore em um objeto Order tipado.
- */
-export function mapFirestoreDocToOrder(
-  id: string,
-  data: Record<string, unknown>,
-  fallbackDate: string,
-  toIso: (value: unknown) => string,
-): Order {
+function sanitizeAddress(address: OrderInput['address']): Order['address'] {
+  return {
+    street: sanitizeText(address.street, VALIDATION_LIMITS.streetMax),
+    number: sanitizeText(address.number, VALIDATION_LIMITS.numberMax),
+    neighborhood: sanitizeText(address.neighborhood, VALIDATION_LIMITS.neighborhoodMax),
+    complement: sanitizeText(address.complement, VALIDATION_LIMITS.complementMax),
+    ...(address.cep ? { cep: sanitizeText(address.cep, 9) } : {}),
+    ...(address.city ? { city: sanitizeText(address.city, 80) } : {}),
+    ...(address.state ? { state: sanitizeText(address.state, 2).toUpperCase() } : {}),
+  };
+}
+
+/** Converte um documento bruto do Firestore em um objeto Order tipado. */
+export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>, fallbackDate: string, toIso: (value: unknown) => string): Order {
   const fulfillmentType: FulfillmentType = data.fulfillmentType === 'retirada' ? 'retirada' : 'delivery';
+  const settled = SETTLED_METHODS.includes(data.creditSettledMethod as SettledPaymentMethod) ? (data.creditSettledMethod as SettledPaymentMethod) : null;
   return {
     id,
     orderNumber: String(data.orderNumber ?? ''),
@@ -38,13 +45,7 @@ export function mapFirestoreDocToOrder(
     paymentMethod: data.paymentMethod as Order['paymentMethod'],
     ...(typeof data.creditPaid === 'boolean' ? { creditPaid: data.creditPaid } : {}),
     creditPaidAt: data.creditPaidAt ? toIso(data.creditPaidAt) : null,
-    creditSettledMethod:
-      data.creditSettledMethod === 'pix' ||
-      data.creditSettledMethod === 'dinheiro' ||
-      data.creditSettledMethod === 'cartao_credito' ||
-      data.creditSettledMethod === 'cartao_debito'
-        ? (data.creditSettledMethod as SettledPaymentMethod)
-        : null,
+    creditSettledMethod: settled,
     changeForCents: typeof data.changeForCents === 'number' ? data.changeForCents : null,
     changeDueCents: Number(data.changeDueCents ?? 0),
     notes: String(data.notes ?? ''),
@@ -54,9 +55,7 @@ export function mapFirestoreDocToOrder(
   };
 }
 
-/**
- * Sanitiza entrada e monta o payload de pedido com snapshot de preços em centavos.
- */
+/** Sanitiza entrada e monta o payload de pedido com snapshot de preços em centavos. */
 export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date = new Date()) {
   const fulfillmentType: FulfillmentType = input.fulfillmentType === 'retirada' ? 'retirada' : 'delivery';
   const cleanItems: OrderItem[] = input.items.map((item) => {
@@ -70,20 +69,12 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
       notes: sanitizeText(item.notes, VALIDATION_LIMITS.itemNotesMax),
     };
   });
-  const changeForCents =
-    input.paymentMethod === 'dinheiro' && input.changeForCents !== null
-      ? Math.trunc(input.changeForCents)
-      : null;
+  const changeForCents = input.paymentMethod === 'dinheiro' && input.changeForCents !== null ? Math.trunc(input.changeForCents) : null;
   const effectiveFee = fulfillmentType === 'retirada' ? 0 : input.deliveryFeeCents;
   const totals = buildOrderTotals(cleanItems, effectiveFee, input.paymentMethod, changeForCents, input.discountCents ?? 0);
   const channel = normalizeOrderChannel(input.channel);
-  const hasAppProfit =
-    (channel === '99' || channel === 'ifood') &&
-    typeof input.appNetProfitCents === 'number' &&
-    Number.isFinite(input.appNetProfitCents) &&
-    input.appNetProfitCents >= 0;
+  const hasAppProfit = (channel === '99' || channel === 'ifood') && typeof input.appNetProfitCents === 'number' && Number.isFinite(input.appNetProfitCents) && input.appNetProfitCents >= 0;
   const appNetProfitCents = hasAppProfit ? Math.min(10_000_000, Math.trunc(input.appNetProfitCents!)) : undefined;
-  const isCredit = input.paymentMethod === 'a_prazo';
   return {
     orderNumber: generateOrderNumber(now),
     operationDate: getLocalDateIso(now),
@@ -93,21 +84,11 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
     items: cleanItems,
     customerName: sanitizeText(input.customerName, VALIDATION_LIMITS.customerNameMax),
     customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
-    address: fulfillmentType === 'retirada'
-      ? { street: '', number: '', neighborhood: '', complement: '' }
-      : {
-          street: sanitizeText(input.address.street, VALIDATION_LIMITS.streetMax),
-          number: sanitizeText(input.address.number, VALIDATION_LIMITS.numberMax),
-          neighborhood: sanitizeText(input.address.neighborhood, VALIDATION_LIMITS.neighborhoodMax),
-          complement: sanitizeText(input.address.complement, VALIDATION_LIMITS.complementMax),
-          ...(input.address.cep ? { cep: sanitizeText(input.address.cep, 9) } : {}),
-          ...(input.address.city ? { city: sanitizeText(input.address.city, 80) } : {}),
-          ...(input.address.state ? { state: sanitizeText(input.address.state, 2).toUpperCase() } : {}),
-        },
+    address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address),
     ...totals,
     ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}),
     paymentMethod: input.paymentMethod,
-    ...(isCredit ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
+    ...(input.paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
     changeForCents,
     notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax),
     ownerId,

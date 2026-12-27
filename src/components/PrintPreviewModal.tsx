@@ -4,6 +4,7 @@ import { useAutoFocus } from '@/src/hooks/useAutoFocus';
 import type { Product } from '@/src/types/catalog';
 import type { Order, ReceiptWidth } from '@/src/types/order';
 import { ReceiptPrintView } from './ReceiptPrintView';
+import { ReceiptStepperControl } from './ReceiptStepperControl';
 
 interface PrintPreviewModalProps {
   order: Order | null;
@@ -25,21 +26,9 @@ interface PrintPreviewModalProps {
 
 /** Modal de prévia da comanda com alternância entre bobina 58mm/80mm, ajuste de largura útil, margem esquerda e fonte. */
 export function PrintPreviewModal({
-  order,
-  products,
-  open,
-  width,
-  leftMarginMm = 2,
-  contentWidthMm,
-  contentWidthBounds,
-  fontSizePx,
-  fontSizeBounds,
-  onChangeWidth,
-  onChangeLeftMargin,
-  onChangeContentWidth,
-  onChangeFontSize,
-  onPrint,
-  onClose,
+  order, products, open, width, leftMarginMm = 2,
+  contentWidthMm, contentWidthBounds, fontSizePx, fontSizeBounds,
+  onChangeWidth, onChangeLeftMargin, onChangeContentWidth, onChangeFontSize, onPrint, onClose,
 }: PrintPreviewModalProps) {
   const printBtnRef = useAutoFocus<HTMLButtonElement>(open && Boolean(order));
 
@@ -96,88 +85,27 @@ export function PrintPreviewModal({
           {(onChangeLeftMargin || onChangeContentWidth || onChangeFontSize) && (
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {onChangeLeftMargin && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#5C534E]">Margem esq.</span>
-                  <div className="flex items-center gap-1 rounded-lg bg-[#F5F5F4] p-1">
-                    <button
-                      type="button"
-                      aria-label="Diminuir margem esquerda"
-                      disabled={leftMarginMm <= 0}
-                      onClick={() => onChangeLeftMargin(leftMarginMm - 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
-                    >
-                      -
-                    </button>
-                    <span className="min-w-[38px] text-center font-mono text-xs font-semibold tabular-nums text-[#1E1916]">
-                      {leftMarginMm}mm
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Aumentar margem esquerda"
-                      disabled={leftMarginMm >= 10}
-                      onClick={() => onChangeLeftMargin(leftMarginMm + 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
+                <ReceiptStepperControl
+                  label="Margem esq." value={leftMarginMm} unit="mm" min={0} max={10}
+                  decreaseLabel="Diminuir margem esquerda" increaseLabel="Aumentar margem esquerda"
+                  onChange={onChangeLeftMargin}
+                />
               )}
               {onChangeContentWidth && contentWidthMm !== undefined && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#5C534E]">Área útil</span>
-                  <div className="flex items-center gap-1 rounded-lg bg-[#F5F5F4] p-1">
-                    <button
-                      type="button"
-                      aria-label="Diminuir área útil"
-                      disabled={contentWidthMm <= (contentWidthBounds?.min ?? 38)}
-                      onClick={() => onChangeContentWidth(contentWidthMm - 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
-                    >
-                      -
-                    </button>
-                    <span className="min-w-[38px] text-center font-mono text-xs font-semibold tabular-nums text-[#1E1916]">
-                      {contentWidthMm}mm
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Aumentar área útil"
-                      disabled={contentWidthMm >= (contentWidthBounds?.max ?? 80)}
-                      onClick={() => onChangeContentWidth(contentWidthMm + 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
+                <ReceiptStepperControl
+                  label="Área útil" value={contentWidthMm} unit="mm"
+                  min={contentWidthBounds?.min ?? 38} max={contentWidthBounds?.max ?? 80}
+                  decreaseLabel="Diminuir área útil" increaseLabel="Aumentar área útil"
+                  onChange={onChangeContentWidth}
+                />
               )}
               {onChangeFontSize && fontSizePx !== undefined && (
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-[#5C534E]">Tamanho fonte</span>
-                  <div className="flex items-center gap-1 rounded-lg bg-[#F5F5F4] p-1">
-                    <button
-                      type="button"
-                      aria-label="Diminuir tamanho da fonte"
-                      disabled={fontSizePx <= (fontSizeBounds?.min ?? 8)}
-                      onClick={() => onChangeFontSize(fontSizePx - 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
-                    >
-                      -
-                    </button>
-                    <span className="min-w-[38px] text-center font-mono text-xs font-semibold tabular-nums text-[#1E1916]">
-                      {fontSizePx}px
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Aumentar tamanho da fonte"
-                      disabled={fontSizePx >= (fontSizeBounds?.max ?? 18)}
-                      onClick={() => onChangeFontSize(fontSizePx + 1)}
-                      className="flex h-7 w-7 items-center justify-center rounded-md text-sm font-bold text-[#1E1916] hover:bg-white disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
+                <ReceiptStepperControl
+                  label="Tamanho fonte" value={fontSizePx} unit="px"
+                  min={fontSizeBounds?.min ?? 8} max={fontSizeBounds?.max ?? 18}
+                  decreaseLabel="Diminuir tamanho da fonte" increaseLabel="Aumentar tamanho da fonte"
+                  onChange={onChangeFontSize}
+                />
               )}
             </div>
           )}
@@ -185,13 +113,8 @@ export function PrintPreviewModal({
 
         <div className="overflow-y-auto bg-[#FAF9F6] p-5">
           <ReceiptPrintView
-            order={order}
-            products={products}
-            width={width}
-            leftMarginMm={leftMarginMm}
-            contentWidthMm={contentWidthMm}
-            fontSizePx={fontSizePx}
-            preview
+            order={order} products={products} width={width}
+            leftMarginMm={leftMarginMm} contentWidthMm={contentWidthMm} fontSizePx={fontSizePx} preview
           />
         </div>
 

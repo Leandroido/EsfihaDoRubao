@@ -1,8 +1,9 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
-import { Gift, Minus, Plus } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Minus, Plus } from 'lucide-react';
 import type { OrderItem } from '@/src/types/order';
-import { formatCents, formatCentsToInput, parseReaisToCents } from '@/src/utils/currency';
+import { formatCents } from '@/src/utils/currency';
 import { calculateItemSubtotalCents } from '@/src/utils/orderMath';
+import { DraftCartItemPriceBar } from './DraftCartItemPriceBar';
 
 interface DraftCartItemRowProps {
   item: OrderItem;
@@ -22,24 +23,42 @@ interface DraftCartItemRowProps {
 export function DraftCartItemRow(props: DraftCartItemRowProps) {
   const { item, inputRef } = props;
   const isGift = Boolean(item.isGift || item.unitPriceCents === 0);
-  const [editingPrice, setEditingPrice] = useState(false);
-  const [priceText, setPriceText] = useState(() => formatCentsToInput(item.unitPriceCents));
+  const [qtyText, setQtyText] = useState(() => String(item.quantity));
+  const selectOnMouseUpRef = useRef(false);
 
   useEffect(() => {
-    if (!editingPrice) setPriceText(formatCentsToInput(item.unitPriceCents));
-  }, [item.unitPriceCents, editingPrice]);
+    setQtyText(String(item.quantity));
+  }, [item.quantity]);
 
   const handleQtyChange = (raw: string) => {
-    const parsed = Number.parseInt(raw, 10);
-    if (Number.isFinite(parsed) && parsed > 0) props.onSetQuantity(item.productId, parsed);
+    const digits = raw.replace(/\D/g, '').slice(0, 3);
+    setQtyText(digits);
+    if (!digits) return;
+    const parsed = Number.parseInt(digits, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      props.onSetQuantity(item.productId, Math.min(999, parsed));
+    }
   };
 
-  const handlePriceChange = (raw: string) => {
-    setPriceText(raw);
-    const parsed = parseReaisToCents(raw);
-    if (parsed !== null && props.onUpdateUnitPrice) {
-      props.onUpdateUnitPrice(item.productId, parsed);
+  const handleQtyBlur = () => {
+    const parsed = Number.parseInt(qtyText, 10);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      const clamped = Math.min(999, parsed);
+      if (clamped !== item.quantity) props.onSetQuantity(item.productId, clamped);
+      setQtyText(String(clamped));
+    } else {
+      setQtyText(String(item.quantity));
     }
+  };
+
+  const handleQtyKeyDownInternal = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (
+      event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && !/^[0-9]$/.test(event.key)
+    ) {
+      event.preventDefault();
+      return;
+    }
+    props.onQtyKeyDown(event, item);
   };
 
   return (
@@ -63,15 +82,17 @@ export function DraftCartItemRow(props: DraftCartItemRowProps) {
             <Minus className="h-3.5 w-3.5" />
           </button>
           <input
-            ref={inputRef}
-            type="number"
-            min={1}
-            max={999}
-            inputMode="numeric"
+            ref={inputRef} type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3}
             aria-label={`Quantidade de ${item.productName}`}
-            value={item.quantity}
+            value={qtyText}
+            onFocus={(e) => { e.currentTarget.select(); selectOnMouseUpRef.current = true; }}
+            onMouseUp={(e) => {
+              if (selectOnMouseUpRef.current) { e.preventDefault(); selectOnMouseUpRef.current = false; }
+            }}
+            onClick={(e) => e.currentTarget.select()}
+            onBlur={handleQtyBlur}
             onChange={(e) => handleQtyChange(e.target.value)}
-            onKeyDown={(e) => props.onQtyKeyDown(e, item)}
+            onKeyDown={handleQtyKeyDownInternal}
             className="h-10 w-14 rounded-lg border border-[#E6E2DC] bg-[#FAF9F6] text-center font-mono text-sm font-bold text-[#1E1916] tabular-nums focus:border-[#B73116] focus:bg-white focus:outline-none"
           />
           <button type="button" aria-label={`Aumentar ${item.productName}`} onClick={() => props.onIncrement(item)} className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#E6E2DC] bg-white text-[#1E1916]">
@@ -80,42 +101,15 @@ export function DraftCartItemRow(props: DraftCartItemRowProps) {
         </div>
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-1.5 text-xs text-[#5C534E]">
-          <span>Valor un. R$</span>
-          <input
-            type="text"
-            inputMode="decimal"
-            aria-label={`Valor unitário de ${item.productName}`}
-            value={priceText}
-            onFocus={() => setEditingPrice(true)}
-            onBlur={() => { setEditingPrice(false); setPriceText(formatCentsToInput(item.unitPriceCents)); }}
-            onChange={(e) => handlePriceChange(e.target.value)}
-            className="min-h-[34px] w-20 rounded-lg border border-[#E6E2DC] bg-[#FAF9F6] px-2 font-mono text-xs font-semibold text-[#1E1916] focus:border-[#B73116] focus:bg-white focus:outline-none"
-          />
-        </label>
-        {props.onToggleGift && (
-          <button
-            type="button"
-            aria-pressed={isGift}
-            aria-label={`Marcar ${item.productName} como brinde`}
-            onClick={() => props.onToggleGift?.(item.productId)}
-            className={`inline-flex min-h-[34px] items-center gap-1 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
-              isGift
-                ? 'border-[#B73116] bg-[#FDF2EE] text-[#B73116]'
-                : 'border-[#E6E2DC] bg-white text-[#5C534E] hover:bg-[#FAF9F6]'
-            }`}
-          >
-            <Gift className="h-3.5 w-3.5" />
-            Brinde
-          </button>
-        )}
-      </div>
+      <DraftCartItemPriceBar
+        item={item}
+        isGift={isGift}
+        onUpdateUnitPrice={props.onUpdateUnitPrice}
+        onToggleGift={props.onToggleGift}
+      />
 
       <input
-        ref={props.notesInputRef}
-        type="text"
-        maxLength={120}
+        ref={props.notesInputRef} type="text" maxLength={120}
         value={item.notes}
         onChange={(e) => props.onUpdateNotes(item.productId, e.target.value)}
         onKeyDown={(e) => props.onNotesKeyDown?.(e)}
