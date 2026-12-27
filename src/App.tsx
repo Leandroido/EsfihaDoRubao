@@ -18,6 +18,7 @@ import { SettingsPage } from '@/src/pages/SettingsPage';
 import { UnauthorizedPage } from '@/src/pages/UnauthorizedPage';
 import { getCustomerRecordByPhone, lookupCustomerByPhone, upsertCustomerFromOrder } from '@/src/services/customerService';
 import type { Order } from '@/src/types/order';
+import { buildTestPrintOrder } from '@/src/utils/testPrintOrder';
 
 /** Shell principal autenticado e restrito a contas Google convidadas. */
 function AuthenticatedApp() {
@@ -74,6 +75,7 @@ function AuthenticatedApp() {
             onLookupCustomerByPhone={lookupCustomerByPhone} onGetCustomerRecordByPhone={getCustomerRecordByPhone}
             onUpsertCustomer={upsertCustomerFromOrder} onSaveZone={catalog.saveZone}
             onCreateZoneInline={catalog.createZoneInline} onOrderCreated={handleOrderCreated}
+            onTestPrint={() => printer.openPrintPreview(buildTestPrintOrder(user.uid))}
           />
         )}
         {activeTab === 'fila' && (

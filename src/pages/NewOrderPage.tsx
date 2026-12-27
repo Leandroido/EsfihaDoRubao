@@ -22,6 +22,7 @@ interface NewOrderPageProps {
   onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
   onCreateZoneInline?: (input: DeliveryZoneInput) => Promise<{ id?: string; error?: string }>;
   onOrderCreated: (order: Order, shouldPrint: boolean) => void;
+  onTestPrint?: () => void;
 }
 
 /** Tela de lançamento rápido com múltiplas abas de pedidos salvas em localStorage e edição de pedidos reabertos. */
@@ -93,6 +94,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
       <NewOrderHeader
         editingOrder={editingOrder} successMsg={successMsg} tabs={orderTabs.tabs} activeTabId={orderTabs.activeTabId}
         onSelectTab={orderTabs.selectTab} onRequestCloseTab={(t) => (t.draft.items.length > 0 ? setPendingCloseTab(t) : orderTabs.closeTab(t.id))} onRequestNewTab={() => setNewTabModalOpen(true)}
+        onTestPrint={props.onTestPrint}
       />
       {!hasActiveTab ? (
         <NewOrderTabPrompt variant="inline" nextNumber={orderTabs.nextSequence} onLookupCustomerByPhone={props.onLookupCustomerByPhone} onConfirm={handleOpenTab} />

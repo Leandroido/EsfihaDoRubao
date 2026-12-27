@@ -594,4 +594,25 @@ describe('NewOrderPage', () => {
       }),
     );
   });
+
+  it('exibe o botão pequeno de teste de impressão e aciona o callback ao clicar', async () => {
+    const user = userEvent.setup();
+    const onTestPrint = vi.fn();
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onOrderCreated={vi.fn()}
+        onTestPrint={onTestPrint}
+      />,
+    );
+
+    const btn = screen.getByRole('button', { name: /Testar impressão/i });
+    expect(btn).toBeInTheDocument();
+    await user.click(btn);
+    expect(onTestPrint).toHaveBeenCalledTimes(1);
+  });
 });
