@@ -37,6 +37,15 @@ describe('orderMapper', () => {
     expect(order.operationDate).toBe('2026-12-21');
     expect(order.changeForCents).toBeNull();
     expect(order.fulfillmentType).toBe('delivery');
+    expect(order.channel).toBe('loja');
+
+    const ifoodOrder = mapFirestoreDocToOrder(
+      'ord-2',
+      { orderNumber: '1935-01', status: 'em_preparo', channel: 'ifood', totalCents: 1800, items: [], address: { street: 'R', number: '1', neighborhood: 'C', complement: '' }, paymentMethod: 'pix', ownerId: 'u1' },
+      '2026-12-21',
+      () => '2026-12-21T22:35:01.000Z',
+    );
+    expect(ifoodOrder.channel).toBe('ifood');
   });
 
   it('zera taxa e limpa endereço ao montar payload de retirada', () => {

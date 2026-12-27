@@ -31,3 +31,26 @@ export async function fetchOrdersByDateRange(startDate: string, endDate: string)
     handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
   }
 }
+
+/** Busca vendas com pagamento "a prazo" (ordenadas da mais recente para a mais antiga). */
+export async function fetchCreditOrders(): Promise<OrdersRangeResult> {
+  const q = query(
+    collection(db, COLLECTION_NAME),
+    where('paymentMethod', '==', 'a_prazo'),
+    limit(MAX_REPORT_ORDERS),
+  );
+  try {
+    const snapshot = await getDocs(q);
+    const orders = snapshot.docs
+      .map((snap) => {
+        const data = snap.data();
+        const opDate = String(data.operationDate ?? '');
+        return mapFirestoreDocToOrder(snap.id, data, opDate, timestampToIso);
+      })
+      .filter((order) => order.status !== 'cancelado')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return { orders, truncated: snapshot.docs.length >= MAX_REPORT_ORDERS };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
+  }
+}

@@ -4,6 +4,7 @@ import { DEFAULT_CITY, DEFAULT_STATE } from './addressUtils';
 
 /** Estado inicial vazio do rascunho de pedido. */
 export const EMPTY_ORDER_DRAFT: OrderDraft = {
+  channel: 'loja',
   fulfillmentType: 'delivery',
   items: [],
   customerName: '',
@@ -14,6 +15,7 @@ export const EMPTY_ORDER_DRAFT: OrderDraft = {
   paymentMethod: 'pix',
   changeForText: '',
   discountText: '',
+  appNetProfitText: '',
   notes: '',
   customerDeliveryNotes: '',
 };

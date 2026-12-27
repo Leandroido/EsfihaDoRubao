@@ -249,7 +249,7 @@ service cloud.firestore {
             data.changeDueCents == data.changeForCents - data.totalCents)
         )
       ) || (
-        data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito'] &&
+        data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo'] &&
         data.changeForCents == null &&
         data.changeDueCents == 0
       );
@@ -264,6 +264,7 @@ service cloud.firestore {
         data.operationDate is string && data.operationDate.size() == 10 &&
         data.operationDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         data.status in ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'] &&
+        (!('channel' in data) || data.channel in ['loja', '99', 'ifood']) &&
         data.fulfillmentType in ['delivery', 'retirada'] &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 40 &&
         isValidOrderItem(data.items[0]) &&
@@ -274,6 +275,11 @@ service cloud.firestore {
         data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
         (!isPickupOrder(data) || data.deliveryFeeCents == 0) &&
         (!('discountCents' in data) || (data.discountCents is int && data.discountCents >= 0 && data.discountCents <= data.subtotalCents + data.deliveryFeeCents)) &&
+        (!('appNetProfitCents' in data) || (data.appNetProfitCents is int && data.appNetProfitCents >= 0 && data.appNetProfitCents <= 10000000)) &&
+        (!('creditPaid' in data) || data.creditPaid is bool) &&
+        (!('creditPaidAt' in data) || data.creditPaidAt == null || data.creditPaidAt is timestamp) &&
+        (!('creditSettledMethod' in data) || data.creditSettledMethod == null || data.creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']) &&
+        (data.paymentMethod != 'a_prazo' || (data.customerName.size() >= 1 && data.customerPhone.size() >= 8)) &&
         data.totalCents is int && data.totalCents >= 0 &&
         (
           (!('discountCents' in data) && data.totalCents == data.subtotalCents + data.deliveryFeeCents) ||
@@ -515,8 +521,9 @@ service cloud.firestore {
           'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         incoming().keys().hasOnly([
-          'orderNumber', 'operationDate', 'status', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
-          'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'totalCents', 'paymentMethod',
+          'orderNumber', 'operationDate', 'status', 'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
+          'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'totalCents', 'paymentMethod',
+          'creditPaid', 'creditPaidAt', 'creditSettledMethod',
           'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         incoming().status == 'em_preparo' &&
@@ -538,10 +545,17 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
           (existing().status == 'em_preparo' && incoming().status == 'em_preparo' &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'fulfillmentType', 'items', 'customerName', 'customerPhone', 'address',
-              'subtotalCents', 'deliveryFeeCents', 'discountCents', 'totalCents',
-              'paymentMethod', 'changeForCents', 'changeDueCents', 'notes', 'updatedAt'
-            ]))
+              'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone', 'address',
+              'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'totalCents',
+              'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
+              'changeForCents', 'changeDueCents', 'notes', 'updatedAt'
+            ])) ||
+          (existing().paymentMethod == 'a_prazo' && existing().status != 'cancelado' &&
+            incoming().paymentMethod == 'a_prazo' && incoming().status == existing().status &&
+            incoming().creditPaid == true &&
+            incoming().creditPaidAt == request.time &&
+            incoming().creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['creditPaid', 'creditPaidAt', 'creditSettledMethod', 'updatedAt']))
         );
       allow delete: if isValidId(orderId) && isAdmin();
     }

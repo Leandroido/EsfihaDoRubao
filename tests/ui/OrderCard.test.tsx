@@ -99,8 +99,12 @@ describe('OrderCard', () => {
 
     await user.click(screen.getByRole('button', { name: /Copiar link Maps\/Waze/i }));
     const routeText = writeText.mock.calls[0][0] as string;
-    expect(routeText).toContain('Av. Brasil, 100 - Vila Nova - Casa 2');
+    expect(routeText).toContain('Nome: Pedro');
+    expect(routeText).toContain('Pagamento: Pix');
+    expect(routeText).toContain('Endereço: Av. Brasil, 100 - Vila Nova - Casa 2');
     expect(routeText).toContain('Obs: Portão azul, interfone quebrado');
+    expect(routeText).toContain('\n\nGoogle Maps:\nhttps://www.google.com/maps/search/?api=1&query=');
+    expect(routeText).toContain('\n\nWaze:\nhttps://waze.com/ul?q=');
   });
 
   it('exibe Retirada no balcão, botão de WhatsApp e oculta Maps em pedidos de retirada', () => {
@@ -155,5 +159,17 @@ describe('OrderCard', () => {
     rerender(<OrderCard order={doneOrder} canReopen onPrint={vi.fn()} onChangeStatus={vi.fn()} onEdit={onEdit} />);
     await user.click(screen.getByRole('button', { name: /Reabrir e editar/i }));
     expect(onEdit).toHaveBeenCalledWith(doneOrder);
+  });
+
+  it('exibe selo 99 e iFood na fila e oculta para canal padrão loja', () => {
+    const { rerender } = render(<OrderCard order={{ ...ORDER, channel: 'loja' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
+    expect(screen.queryByText('iFood')).not.toBeInTheDocument();
+    expect(screen.queryByText('99')).not.toBeInTheDocument();
+
+    rerender(<OrderCard order={{ ...ORDER, channel: '99' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
+    expect(screen.getByText('99', { selector: 'span' })).toBeInTheDocument();
+
+    rerender(<OrderCard order={{ ...ORDER, channel: 'ifood' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
+    expect(screen.getByText('iFood', { selector: 'span' })).toBeInTheDocument();
   });
 });

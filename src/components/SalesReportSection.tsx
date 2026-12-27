@@ -8,7 +8,7 @@ interface SalesReportSectionProps {
   report: SalesPeriodReport;
 }
 
-const PAYMENT_KEYS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
+const PAYMENT_KEYS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
 
 /** Exibe indicadores consolidados de vendas, custos de ingredientes, lucro e detalhamento diário. */
 export function SalesReportSection({ report }: SalesReportSectionProps) {
@@ -59,7 +59,7 @@ export function SalesReportSection({ report }: SalesReportSectionProps) {
 
       <div className="rounded-2xl border border-[#E6E2DC] bg-white p-4">
         <h2 className="text-xs font-bold tracking-wide text-[#5C534E] uppercase">Por forma de pagamento</h2>
-        <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
           {PAYMENT_KEYS.map((method) => (
             <div key={method} className="rounded-xl bg-[#FAF9F6] px-3 py-2">
               <p className="text-[11px] font-medium text-[#5C534E]">{PAYMENT_METHOD_LABELS[method]}</p>

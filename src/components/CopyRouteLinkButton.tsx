@@ -1,21 +1,30 @@
 import { useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
-import type { OrderAddress } from '@/src/types/order';
+import type { OrderAddress, PaymentMethod } from '@/src/types/order';
 import { buildRouteShareText } from '@/src/utils/addressUtils';
 import { copyTextToClipboard } from '@/src/utils/clipboard';
 
 interface CopyRouteLinkButtonProps {
   address: OrderAddress;
+  customerName?: string;
+  paymentMethod?: PaymentMethod;
   notes?: string;
   compact?: boolean;
   className?: string;
 }
 
-/** Botão para copiar o endereço com observações e links prontos para abrir no Google Maps ou no Waze. */
-export function CopyRouteLinkButton({ address, notes, compact = false, className = '' }: CopyRouteLinkButtonProps) {
+/** Botão para copiar nome, pagamento, endereço, observações e links separados para Google Maps e Waze. */
+export function CopyRouteLinkButton({
+  address,
+  customerName,
+  paymentMethod,
+  notes,
+  compact = false,
+  className = '',
+}: CopyRouteLinkButtonProps) {
   const [copied, setCopied] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
-  const shareText = buildRouteShareText(address, notes);
+  const shareText = buildRouteShareText(address, { customerName, paymentMethod, notes });
 
   const handleCopy = async () => {
     const ok = await copyTextToClipboard(shareText);
@@ -51,7 +60,7 @@ export function CopyRouteLinkButton({ address, notes, compact = false, className
       {showFallback && (
         <textarea
           readOnly
-          rows={3}
+          rows={6}
           value={shareText}
           aria-label="Links do endereço para Maps e Waze"
           onFocus={(e) => e.currentTarget.select()}

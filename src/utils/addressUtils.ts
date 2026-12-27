@@ -1,4 +1,5 @@
-import type { OrderAddress } from '@/src/types/order';
+import type { OrderAddress, PaymentMethod } from '@/src/types/order';
+import { PAYMENT_METHOD_LABELS } from './orderFormat';
 
 /** Cidade padrão utilizada nas buscas e rotas quando não informada no pedido. */
 export const DEFAULT_CITY = (import.meta.env.VITE_DEFAULT_CITY as string | undefined)?.trim() || 'Caraguatatuba';
@@ -48,22 +49,41 @@ export function buildWazeDirectionUrl(address: OrderAddress): string {
   return `https://waze.com/ul?q=${encodeURIComponent(buildFullAddressQuery(address))}&navigate=yes`;
 }
 
+/** Dados opcionais do pedido incluídos no texto compartilhado com o entregador. */
+export interface RouteShareDetails {
+  customerName?: string;
+  paymentMethod?: PaymentMethod;
+  notes?: string;
+}
+
 /**
- * Monta texto pronto para compartilhar com o entregador contendo o endereço,
- * observações de entrega/endereço e links clicáveis para Google Maps e Waze.
+ * Monta texto pronto para compartilhar com o entregador contendo nome, forma de
+ * pagamento, endereço, observações e links separados para Google Maps e Waze.
  */
-export function buildRouteShareText(address: OrderAddress, notes?: string): string {
+export function buildRouteShareText(address: OrderAddress, details?: string | RouteShareDetails): string {
+  const opts: RouteShareDetails = typeof details === 'string' ? { notes: details } : (details ?? {});
+  const customerName = opts.customerName?.trim() ?? '';
+  const paymentLabel = opts.paymentMethod ? PAYMENT_METHOD_LABELS[opts.paymentMethod] : '';
   const streetPart = [address.street.trim(), address.number.trim()].filter(Boolean).join(', ');
   const complement = address.complement.trim();
-  const header = [streetPart, address.neighborhood.trim(), complement].filter(Boolean).join(' - ');
-  const cleanNotes = notes?.trim() ?? '';
+  const addressLine = [streetPart, address.neighborhood.trim(), complement].filter(Boolean).join(' - ');
+  const cleanNotes = opts.notes?.trim() ?? '';
   const shouldShowNotes = Boolean(cleanNotes) && cleanNotes.toLowerCase() !== complement.toLowerCase();
   const mapsUrl = buildGoogleMapsDirectionUrl(address);
   const wazeUrl = buildWazeDirectionUrl(address);
-  return [
-    ...(header ? [header] : []),
+
+  const infoLines = [
+    ...(customerName ? [`Nome: ${customerName}`] : []),
+    ...(paymentLabel ? [`Pagamento: ${paymentLabel}`] : []),
+    ...(addressLine ? [`Endereço: ${addressLine}`] : []),
     ...(shouldShowNotes ? [`Obs: ${cleanNotes}`] : []),
-    `Google Maps: ${mapsUrl}`,
-    `Waze: ${wazeUrl}`,
-  ].join('\n');
+  ];
+
+  const blocks = [
+    ...(infoLines.length > 0 ? [infoLines.join('\n')] : []),
+    `Google Maps:\n${mapsUrl}`,
+    `Waze:\n${wazeUrl}`,
+  ];
+
+  return blocks.join('\n\n');
 }

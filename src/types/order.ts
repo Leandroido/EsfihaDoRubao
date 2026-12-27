@@ -3,7 +3,11 @@ export type PaymentMethod =
   | 'pix'
   | 'dinheiro'
   | 'cartao_credito'
-  | 'cartao_debito';
+  | 'cartao_debito'
+  | 'a_prazo';
+
+/** Formas aceitas para quitar uma venda feita a prazo. */
+export type SettledPaymentMethod = Exclude<PaymentMethod, 'a_prazo'>;
 
 /** Estados do ciclo de vida do pedido na fila do dia. */
 export type OrderStatus =
@@ -43,12 +47,16 @@ export interface OrderAddress {
 /** Modalidade de entrega do pedido: delivery ou retirada no balcão. */
 export type FulfillmentType = 'delivery' | 'retirada';
 
+/** Canal de origem do pedido: Loja (Esfiha do Rubão), 99 ou iFood. */
+export type OrderChannel = 'loja' | '99' | 'ifood';
+
 /** Registro completo de pedido armazenado no Firestore. */
 export interface Order {
   id: string;
   orderNumber: string;
   operationDate: string;
   status: OrderStatus;
+  channel?: OrderChannel;
   fulfillmentType: FulfillmentType;
   items: OrderItem[];
   customerName: string;
@@ -57,8 +65,12 @@ export interface Order {
   subtotalCents: number;
   deliveryFeeCents: number;
   discountCents?: number;
+  appNetProfitCents?: number;
   totalCents: number;
   paymentMethod: PaymentMethod;
+  creditPaid?: boolean;
+  creditPaidAt?: string | null;
+  creditSettledMethod?: SettledPaymentMethod | null;
   changeForCents: number | null;
   changeDueCents: number;
   notes: string;
@@ -69,6 +81,7 @@ export interface Order {
 
 /** Payload validado enviado pelo formulário de lançamento de pedido. */
 export interface OrderInput {
+  channel?: OrderChannel;
   fulfillmentType: FulfillmentType;
   items: OrderItem[];
   customerName: string;
@@ -76,6 +89,7 @@ export interface OrderInput {
   address: OrderAddress;
   deliveryFeeCents: number;
   discountCents?: number;
+  appNetProfitCents?: number;
   paymentMethod: PaymentMethod;
   changeForCents: number | null;
   notes: string;
@@ -83,6 +97,7 @@ export interface OrderInput {
 
 /** Rascunho temporário de pedido salvo em localStorage. */
 export interface OrderDraft {
+  channel?: OrderChannel;
   fulfillmentType: FulfillmentType;
   items: OrderItem[];
   customerName: string;
@@ -93,6 +108,7 @@ export interface OrderDraft {
   paymentMethod: PaymentMethod;
   changeForText: string;
   discountText: string;
+  appNetProfitText?: string;
   notes: string;
   customerDeliveryNotes?: string;
 }

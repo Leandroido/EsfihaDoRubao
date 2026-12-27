@@ -3,7 +3,8 @@ import { sanitizeText } from './validation';
 const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 const UNIT_REGEX = /^[a-zA-Z0-9_-]{1,12}$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const PAYMENTS = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
+const PAYMENTS = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
+const CHANNELS = ['loja', '99', 'ifood'];
 const STATUSES = ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
 export const str = (v: unknown, max: number): string => sanitizeText(typeof v === 'string' ? v : '', max);
@@ -48,12 +49,17 @@ export function sanitizeOrderRecord(
       ? int(r.changeForCents, totalCents, 10_000_000)
       : null;
   const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
+  const channel = typeof r.channel === 'string' && CHANNELS.includes(r.channel) ? r.channel : undefined;
   return {
     targetStatus,
     payload: {
       orderNumber: str(r.orderNumber, 20) || 'IMPORT', operationDate: validDate(r.operationDate), status: 'em_preparo',
+      ...(channel ? { channel } : {}),
       fulfillmentType, items, customerName: str(r.customerName, 80), customerPhone: str(r.customerPhone, 30), address,
-      subtotalCents, deliveryFeeCents, ...(discountCents > 0 ? { discountCents } : {}), totalCents, paymentMethod,
+      subtotalCents, deliveryFeeCents, ...(discountCents > 0 ? { discountCents } : {}),
+      ...(typeof r.appNetProfitCents === 'number' && Number.isFinite(r.appNetProfitCents) && r.appNetProfitCents >= 0 ? { appNetProfitCents: int(r.appNetProfitCents, 0, 10_000_000) } : {}),
+      totalCents, paymentMethod,
+      ...(paymentMethod === 'a_prazo' ? { creditPaid: Boolean(r.creditPaid), creditPaidAt: null, creditSettledMethod: null } : {}),
       changeForCents: rawChange, changeDueCents: rawChange === null ? 0 : rawChange - totalCents, notes: str(r.notes, 300), ownerId,
     },
   };

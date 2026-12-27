@@ -69,6 +69,7 @@ export function orderToDraft(order: Order, zones: DeliveryZone[]): OrderDraft {
     !isPickup && selectedZoneId === 'custom' ? formatCentsToInput(order.deliveryFeeCents) : '';
 
   return {
+    channel: order.channel ?? 'loja',
     fulfillmentType: order.fulfillmentType,
     items: order.items.map((item) => ({ ...item })),
     customerName: order.customerName,
@@ -91,6 +92,10 @@ export function orderToDraft(order: Order, zones: DeliveryZone[]): OrderDraft {
         : '',
     discountText:
       (order.discountCents ?? 0) > 0 ? formatCentsToInput(order.discountCents ?? 0) : '',
+    appNetProfitText:
+      typeof order.appNetProfitCents === 'number' && order.appNetProfitCents > 0
+        ? formatCentsToInput(order.appNetProfitCents)
+        : '',
     notes: order.notes,
   };
 }

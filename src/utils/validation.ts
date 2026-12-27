@@ -1,6 +1,7 @@
 import type { DeliveryZoneInput, IngredientInput, ProductInput } from '@/src/types/catalog';
 import type { OrderInput } from '@/src/types/order';
 import type { StoreSettingsInput } from '@/src/types/settings';
+import { normalizePhoneDigits } from './customerLookup';
 import { buildOrderTotals } from './orderMath';
 
 /** Limites de tamanho sincronizados com firebase-blueprint.json e firestore.rules. */
@@ -85,6 +86,9 @@ export function validateOrderInput(input: OrderInput): string | null {
   if (input.items.length > VALIDATION_LIMITS.maxItemsPerOrder) return 'Limite de itens por pedido atingido.';
   const invalid = input.items.find((i) => !Number.isInteger(i.quantity) || i.quantity <= 0 || !Number.isInteger(i.unitPriceCents) || i.unitPriceCents < 0);
   if (invalid) return 'Todos os itens devem ter quantidade válida e preço não negativo.';
+  if (input.channel !== undefined && input.channel !== 'loja' && input.channel !== '99' && input.channel !== 'ifood') {
+    return 'Canal do pedido inválido.';
+  }
   const isPickup = input.fulfillmentType === 'retirada';
   if (!isPickup && (!input.address.street.trim() || !input.address.number.trim() || !input.address.neighborhood.trim())) return 'Preencha rua, número e bairro para entrega.';
   const feeCents = isPickup ? 0 : input.deliveryFeeCents;
@@ -93,6 +97,13 @@ export function validateOrderInput(input: OrderInput): string | null {
   if (!Number.isInteger(discount) || discount < 0) return 'Desconto inválido.';
   const { subtotalCents, totalCents } = buildOrderTotals(input.items, feeCents, input.paymentMethod, input.changeForCents, discount);
   if (discount > subtotalCents + feeCents) return 'Desconto não pode ser maior que o total do pedido.';
+  if (input.paymentMethod === 'a_prazo') {
+    if (!input.customerName.trim()) return 'Informe o nome do cliente para vendas a prazo.';
+    if (normalizePhoneDigits(input.customerPhone).length < 8) return 'Informe um telefone válido para vendas a prazo.';
+  }
+  if (input.appNetProfitCents !== undefined && (!Number.isInteger(input.appNetProfitCents) || input.appNetProfitCents < 0 || input.appNetProfitCents > 10_000_000)) {
+    return 'Informe um valor válido para o lucro presumido do app.';
+  }
   if (input.paymentMethod === 'dinheiro' && input.changeForCents !== null && input.changeForCents < totalCents) return 'O valor "Troco para" deve ser maior ou igual ao total do pedido.';
   return null;
 }

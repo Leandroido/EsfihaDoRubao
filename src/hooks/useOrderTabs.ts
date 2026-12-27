@@ -136,10 +136,17 @@ export function useOrderTabs(
     const editingMeta = activeTab.editingOrder;
     const rawDiscountCents = draft.discountText.trim() ? parseReaisToCents(draft.discountText) : 0;
     if (rawDiscountCents === null) { setError('Informe um desconto válido.'); return null; }
+    const channel = draft.channel ?? 'loja';
+    const isAppChannel = channel === '99' || channel === 'ifood';
+    const rawProfitText = (draft.appNetProfitText ?? '').trim();
+    const parsedAppProfit = isAppChannel && rawProfitText ? parseReaisToCents(rawProfitText) : undefined;
+    if (parsedAppProfit === null) { setError('Informe um valor válido para o lucro presumido do app.'); return null; }
     const payload = {
+      channel,
       fulfillmentType: draft.fulfillmentType, items: draft.items,
       customerName: draft.customerName, customerPhone: draft.customerPhone,
       address: draft.address, deliveryFeeCents, discountCents: rawDiscountCents,
+      ...(parsedAppProfit !== undefined ? { appNetProfitCents: parsedAppProfit } : {}),
       paymentMethod: draft.paymentMethod, changeForCents, notes: draft.notes,
     };
     const validationError = validateOrderInput(payload);

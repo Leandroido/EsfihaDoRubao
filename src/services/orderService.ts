@@ -14,7 +14,7 @@ import {
   where,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { EditingOrderMeta, Order, OrderInput, OrderStatus } from '@/src/types/order';
+import type { EditingOrderMeta, Order, OrderInput, OrderStatus, SettledPaymentMethod } from '@/src/types/order';
 import { findLatestCustomerOrderByPhone, normalizePhoneDigits } from '@/src/utils/customerLookup';
 import { buildOrderPayload, mapFirestoreDocToOrder } from '@/src/utils/orderMapper';
 import { db, timestampToIso } from './firebaseConfig';
@@ -99,6 +99,7 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
   const now = new Date();
   const payload = buildOrderPayload(meta.ownerId, input, now);
   const editableFields = {
+    channel: payload.channel,
     fulfillmentType: payload.fulfillmentType,
     items: payload.items,
     customerName: payload.customerName,
@@ -107,8 +108,12 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
     subtotalCents: payload.subtotalCents,
     deliveryFeeCents: payload.deliveryFeeCents,
     discountCents: payload.discountCents,
+    appNetProfitCents: payload.appNetProfitCents ?? 0,
     totalCents: payload.totalCents,
     paymentMethod: payload.paymentMethod,
+    ...(payload.paymentMethod === 'a_prazo'
+      ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null }
+      : {}),
     changeForCents: payload.changeForCents,
     changeDueCents: payload.changeDueCents,
     notes: payload.notes,
@@ -195,5 +200,23 @@ export async function findLatestOrderByPhone(rawPhone: string): Promise<Order | 
     return findLatestCustomerOrderByPhone(cachedRecentOrders.items, rawPhone);
   } catch {
     return null;
+  }
+}
+
+/** Dá baixa em uma venda feita a prazo registrando a forma de pagamento recebida. */
+export async function settleCreditOrder(
+  orderId: string,
+  settledMethod: SettledPaymentMethod,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, COLLECTION_NAME, orderId), {
+      creditPaid: true,
+      creditPaidAt: serverTimestamp(),
+      creditSettledMethod: settledMethod,
+      updatedAt: serverTimestamp(),
+    });
+    invalidateRecentOrdersCache();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`);
   }
 }

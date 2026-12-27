@@ -5,6 +5,7 @@ import { formatCents } from '@/src/utils/currency';
 import { formatTimeFromIso } from '@/src/utils/date';
 import { formatAddressLine, ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 import { CopyRouteLinkButton } from './CopyRouteLinkButton';
+import { OrderChannelBadge } from './OrderChannelPicker';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
 interface OrderCardProps {
@@ -48,6 +49,7 @@ export function OrderCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-mono text-base font-bold text-[#1E1916]">#{order.orderNumber}</h3>
+            <OrderChannelBadge channel={order.channel} />
             <span className={`inline-flex items-center gap-1 text-xs font-semibold ${className}`}>
               <Icon className="h-3.5 w-3.5" />
               <span className="truncate">{ORDER_STATUS_LABELS[order.status]}</span>
@@ -114,6 +116,11 @@ export function OrderCard({
         <p className="font-medium text-[#1E1916]">{isPickup ? 'Retirada no balcão' : formatAddressLine(order.address)}</p>
         <p className="mt-1">
           <span>{PAYMENT_METHOD_LABELS[order.paymentMethod]}</span>
+          {order.paymentMethod === 'a_prazo' && (
+            <span className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${order.creditPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+              {order.creditPaid ? 'Pago' : 'Em aberto'}
+            </span>
+          )}
           {order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (
             <><span className="mx-1.5" aria-hidden="true">·</span><span>Troco p/ {formatCents(order.changeForCents)} (levar {formatCents(order.changeDueCents)})</span></>
           )}
@@ -121,13 +128,24 @@ export function OrderCard({
           {(order.discountCents ?? 0) > 0 && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="text-[#B73116]">Desc. -{formatCents(order.discountCents ?? 0)}</span></>)}
           <span className="mx-1.5" aria-hidden="true">·</span>
           <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(order.totalCents)}</span>
+          {(order.channel === '99' || order.channel === 'ifood') && (order.appNetProfitCents ?? 0) > 0 && (
+            <><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-emerald-700">Repasse {formatCents(order.appNetProfitCents ?? 0)}</span></>
+          )}
         </p>
         {order.notes && <p className="mt-1 text-[#44403C]">Obs geral: {order.notes}</p>}
       </div>
 
       <div className="mt-3.5 space-y-2">
         <div className="flex items-center gap-1.5">
-          {!isPickup && <CopyRouteLinkButton address={order.address} notes={order.notes} compact />}
+          {!isPickup && (
+            <CopyRouteLinkButton
+              address={order.address}
+              customerName={order.customerName}
+              paymentMethod={order.paymentMethod}
+              notes={order.notes}
+              compact
+            />
+          )}
           <WhatsappSummaryButton
             compact
             summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }}

@@ -6,12 +6,13 @@ import type { FulfillmentType, OrderAddress, OrderDraft, PaymentMethod } from '@
 import type { StoreSettings } from '@/src/types/settings';
 import { formatCents } from '@/src/utils/currency';
 import { normalizePhoneDigits } from '@/src/utils/customerLookup';
-import { FULFILLMENT_TYPE_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { FULFILLMENT_TYPE_LABELS, ORDER_CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 import type { OrderTotals } from '@/src/utils/orderMath';
 import { buildDraftWhatsappSummaryInput } from '@/src/utils/whatsappSummary';
 import { AddressFieldsSection } from './AddressFieldsSection';
 import { CashChangePanel } from './CashChangePanel';
 import { CopyRouteLinkButton } from './CopyRouteLinkButton';
+import { OrderChannelPicker } from './OrderChannelPicker';
 import { OrderDiscountAndTotals } from './OrderDiscountAndTotals';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
@@ -47,7 +48,7 @@ interface OrderCheckoutFormProps {
 
 const INPUT_CLASS =
   'min-h-[44px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none';
-const PAYMENTS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
+const PAYMENTS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
 
 const FULFILLMENT_OPTIONS: { type: FulfillmentType; Icon: typeof Truck }[] = [
   { type: 'delivery', Icon: Truck },
@@ -129,6 +130,31 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
     <section className="w-full max-w-full min-w-0 space-y-4 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
       <h2 className="text-base font-bold text-[#1E1916]">{isPickup ? 'Retirada e Pagamento' : 'Entrega e Pagamento'}</h2>
 
+      <OrderChannelPicker
+        value={draft.channel ?? 'loja'}
+        onChange={(channel) => props.onUpdateField('channel', channel)}
+      />
+
+      {(draft.channel === '99' || draft.channel === 'ifood') && (
+        <div>
+          <label
+            htmlFor="app-net-profit"
+            className="mb-1 block text-xs font-semibold text-[#5C534E]"
+          >
+            Lucro presumido / repasse {ORDER_CHANNEL_LABELS[draft.channel]} (R$)
+          </label>
+          <input
+            id="app-net-profit"
+            type="text"
+            inputMode="decimal"
+            value={draft.appNetProfitText ?? ''}
+            onChange={(e) => props.onUpdateField('appNetProfitText', e.target.value)}
+            placeholder="Ex.: 32,50"
+            className={INPUT_CLASS}
+          />
+        </div>
+      )}
+
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de pedido">
         {FULFILLMENT_OPTIONS.map(({ type, Icon }) => {
           const active = draft.fulfillmentType === type;
@@ -147,6 +173,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
             ref={deliveryFirstFieldRef}
             type="text"
             maxLength={80}
+            required={draft.paymentMethod === 'a_prazo'}
             value={draft.customerName}
             onChange={(e) => props.onUpdateField('customerName', e.target.value)}
             onKeyDown={(e) => {
@@ -155,15 +182,16 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
                 props.onShiftTabToSearch();
               }
             }}
-            placeholder="Nome do cliente (opcional)"
+            placeholder={draft.paymentMethod === 'a_prazo' ? 'Nome do cliente *' : 'Nome do cliente (opcional)'}
             className={INPUT_CLASS}
           />
           <input
             type="tel"
             maxLength={30}
+            required={draft.paymentMethod === 'a_prazo'}
             value={draft.customerPhone}
             onChange={(e) => handlePhoneChange(e.target.value)}
-            placeholder="Telefone (opcional)"
+            placeholder={draft.paymentMethod === 'a_prazo' ? 'Telefone *' : 'Telefone (opcional)'}
             aria-label="Telefone"
             className={INPUT_CLASS}
           />
@@ -261,6 +289,8 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
       {!isPickup && draft.address.street.trim() && (
         <CopyRouteLinkButton
           address={draft.address}
+          customerName={draft.customerName}
+          paymentMethod={draft.paymentMethod}
           notes={[draft.customerDeliveryNotes?.trim(), draft.notes.trim()]
             .filter((note, idx, arr): note is string => Boolean(note) && arr.indexOf(note) === idx)
             .join(' · ')}
@@ -273,13 +303,25 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
         <div className="grid grid-cols-2 gap-2">
           {PAYMENTS.map((method) => {
             const active = draft.paymentMethod === method;
+            const spanFull = method === 'a_prazo';
             return (
-              <button key={method} type="button" aria-pressed={active} onClick={() => handleSelectPayment(method)} className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors ${active ? 'border-[#B73116] bg-[#FDF2EE] text-[#B73116]' : 'border-[#E6E2DC] bg-white text-[#44403C] hover:bg-[#FAF9F6]'}`}>
+              <button
+                key={method}
+                type="button"
+                aria-pressed={active}
+                onClick={() => handleSelectPayment(method)}
+                className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors ${spanFull ? 'col-span-2' : ''} ${active ? 'border-[#B73116] bg-[#FDF2EE] text-[#B73116]' : 'border-[#E6E2DC] bg-white text-[#44403C] hover:bg-[#FAF9F6]'}`}
+              >
                 {PAYMENT_METHOD_LABELS[method]}
               </button>
             );
           })}
         </div>
+        {draft.paymentMethod === 'a_prazo' && (
+          <p className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+            Para venda a prazo, preencha nome e telefone do cliente.
+          </p>
+        )}
       </div>
 
       {draft.items.length > 0 && (

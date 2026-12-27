@@ -48,11 +48,14 @@ describe('addressUtils', () => {
     expect(wazeUrl).toContain('https://waze.com/ul?q=');
     expect(wazeUrl).toContain('&navigate=yes');
 
-    const shareText = buildRouteShareText(address, 'Portão azul');
-    expect(shareText).toContain('Rua das Flores, 55 - Indaiá - Casa 2');
-    expect(shareText).toContain('Obs: Portão azul');
-    expect(shareText).toContain('Google Maps: https://www.google.com/maps/search/?api=1&query=');
-    expect(shareText).toContain(`Waze: ${wazeUrl}`);
+    const shareText = buildRouteShareText(address, {
+      customerName: 'Maria',
+      paymentMethod: 'cartao_debito',
+      notes: 'Portão azul',
+    });
+    expect(shareText).toContain('Nome: Maria\nPagamento: Cartão de Débito\nEndereço: Rua das Flores, 55 - Indaiá - Casa 2\nObs: Portão azul');
+    expect(shareText).toContain('\n\nGoogle Maps:\nhttps://www.google.com/maps/search/?api=1&query=');
+    expect(shareText).toContain(`\n\nWaze:\n${wazeUrl}`);
 
     const duplicateNoteText = buildRouteShareText(address, 'casa 2');
     expect(duplicateNoteText).not.toContain('Obs:');

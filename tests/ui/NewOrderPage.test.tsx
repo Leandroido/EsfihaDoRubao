@@ -410,4 +410,94 @@ describe('NewOrderPage', () => {
     expect(screen.queryByRole('button', { name: 'Cancelar edição' })).not.toBeInTheDocument();
     expect(createOrderMock).not.toHaveBeenCalled();
   });
+
+  it('exibe opções Loja (padrão), 99 e iFood lado a lado e envia o canal selecionado ao salvar', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, 'Cliente App');
+    const lojaBtn = screen.getByRole('button', { name: 'Loja' });
+    const app99Btn = screen.getByRole('button', { name: '99' });
+    const ifoodBtn = screen.getByRole('button', { name: 'iFood' });
+
+    expect(lojaBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(lojaBtn).toHaveAttribute('title', 'Esfiha do Rubão');
+    expect(app99Btn).toHaveAttribute('aria-pressed', 'false');
+    expect(ifoodBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(lojaBtn.parentElement).toHaveClass('grid-cols-3');
+
+    await user.click(ifoodBtn);
+    expect(ifoodBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(lojaBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({ channel: 'ifood' }),
+    );
+  });
+
+  it('exibe campo de lucro presumido ao escolher 99 ou iFood e exige nome e telefone para pagamento A prazo', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, '');
+    expect(screen.queryByLabelText(/Lucro presumido/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '99' }));
+    const profitInput = screen.getByLabelText(/Lucro presumido \/ repasse 99/i);
+    await user.type(profitInput, '28,50');
+
+    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+
+    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+    expect(screen.getByText(/preencha nome e telefone do cliente/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Informe o nome do cliente/i);
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    await user.type(screen.getByPlaceholderText(/Nome do cliente \*/i), 'Carlos');
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Informe um telefone válido/i);
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Telefone'), '12991234567');
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        channel: '99',
+        appNetProfitCents: 2850,
+        paymentMethod: 'a_prazo',
+        customerName: 'Carlos',
+        customerPhone: '12991234567',
+      }),
+    );
+  });
 });

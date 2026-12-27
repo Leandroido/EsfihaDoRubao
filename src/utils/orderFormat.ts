@@ -1,5 +1,5 @@
 import type { Product, ProductCategory } from '@/src/types/catalog';
-import type { FulfillmentType, OrderAddress, OrderItem, OrderStatus, PaymentMethod } from '@/src/types/order';
+import type { FulfillmentType, OrderAddress, OrderChannel, OrderItem, OrderStatus, PaymentMethod } from '@/src/types/order';
 
 /** Ordem padrão das categorias na exibição e na impressão da comanda. */
 export const PRODUCT_CATEGORY_ORDER: readonly ProductCategory[] = [
@@ -31,12 +31,20 @@ export const FULFILLMENT_TYPE_LABELS: Record<FulfillmentType, string> = {
   retirada: 'Retirada',
 };
 
+/** Rótulos legíveis para os canais de venda do pedido. */
+export const ORDER_CHANNEL_LABELS: Record<OrderChannel, string> = {
+  loja: 'Loja',
+  '99': '99',
+  ifood: 'iFood',
+};
+
 /** Rótulos legíveis para as formas de pagamento. */
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   pix: 'Pix',
   dinheiro: 'Dinheiro',
   cartao_credito: 'Cartão de Crédito',
   cartao_debito: 'Cartão de Débito',
+  a_prazo: 'A prazo',
 };
 
 /** Rótulos legíveis para os status da fila de pedidos. */

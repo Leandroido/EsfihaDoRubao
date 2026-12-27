@@ -48,7 +48,7 @@ export function buildSalesPeriodReport(
   const { byId, byName } = buildProductCostLookups(products);
   const dailyMap = new Map<string, SalesDaySummary>();
   const itemsMap = new Map<string, SoldItemSummary>();
-  const paymentTotals: Record<PaymentMethod, number> = { pix: 0, dinheiro: 0, cartao_credito: 0, cartao_debito: 0 };
+  const paymentTotals: Record<PaymentMethod, number> = { pix: 0, dinheiro: 0, cartao_credito: 0, cartao_debito: 0, a_prazo: 0 };
   let ordersCount = 0, canceledCount = 0, deliveryCount = 0, pickupCount = 0;
   let totalRevenueCents = 0, itemsRevenueCents = 0, deliveryFeeCents = 0, totalCostCents = 0, totalProfitCents = 0, totalItemsQty = 0, itemsWithCostQty = 0;
 
