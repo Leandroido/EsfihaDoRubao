@@ -3,11 +3,14 @@ import type { Order, OrderStatus } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { formatCents } from '@/src/utils/currency';
 import { formatTimeFromIso } from '@/src/utils/date';
+import { useOrderWaitTime } from '@/src/hooks/useOrderWaitTime';
 import { formatAddressLine, ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { getOrderCardBorderClass } from '@/src/utils/orderTime';
 import { CopyRouteLinkButton } from './CopyRouteLinkButton';
 import { OrderChannelBadge } from './OrderChannelPicker';
 import { OrderMotoboyButton } from './OrderMotoboyButton';
 import { OrderStatusActions } from './OrderStatusActions';
+import { OrderWaitTimeBadge } from './OrderWaitTimeBadge';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
 interface OrderCardProps {
@@ -43,9 +46,17 @@ export function OrderCard({
   const isAppOrder = order.channel === '99' || order.channel === 'ifood';
   const displayedTotalCents = isAppOrder && typeof order.appNetProfitCents === 'number' ? order.appNetProfitCents : order.totalCents;
   const editLabel = order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar';
+  const waitTime = useOrderWaitTime(order.createdAt, order.status, order.updatedAt);
+  const cardBorderClass = getOrderCardBorderClass(waitTime && !waitTime.isFinished ? waitTime.urgency : null);
 
   return (
-    <article className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
+    <article className={`relative w-full max-w-full min-w-0 overflow-hidden rounded-2xl bg-white p-3.5 pt-4 transition-colors sm:p-5 sm:pt-5 ${cardBorderClass}`}>
+      <div className="absolute -top-px -right-px z-10">
+        <OrderWaitTimeBadge
+          waitTime={waitTime}
+          className="rounded-tl-none rounded-br-none rounded-bl-2xl rounded-tr-2xl px-3 py-1.5 shadow-sm"
+        />
+      </div>
       <div className="flex items-start justify-between gap-2 border-b border-[#F0EEE8] pb-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
@@ -67,20 +78,22 @@ export function OrderCard({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          {showEditAction && onEdit && (
-            <button type="button" onClick={() => onEdit(order)} aria-label={editLabel} title={editLabel} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
-              {order.status === 'em_preparo' ? <Pencil className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+        <div className="flex shrink-0 flex-col items-end gap-1.5 pt-8 sm:gap-2 sm:pt-9">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            {showEditAction && onEdit && (
+              <button type="button" onClick={() => onEdit(order)} aria-label={editLabel} title={editLabel} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
+                {order.status === 'em_preparo' ? <Pencil className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
+              </button>
+            )}
+            <button type="button" onClick={() => onPrint(order)} aria-label={`Reimprimir pedido #${order.orderNumber}`} title="Reimprimir comanda" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
+              <Printer className="h-4 w-4" />
             </button>
-          )}
-          <button type="button" onClick={() => onPrint(order)} aria-label={`Reimprimir pedido #${order.orderNumber}`} title="Reimprimir comanda" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
-            <Printer className="h-4 w-4" />
-          </button>
-          {canDelete && onRequestDelete && (
-            <button type="button" onClick={() => onRequestDelete(order)} aria-label={`Excluir pedido #${order.orderNumber}`} title="Excluir pedido" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#5C534E] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
-              <Trash2 className="h-4 w-4" />
-            </button>
-          )}
+            {canDelete && onRequestDelete && (
+              <button type="button" onClick={() => onRequestDelete(order)} aria-label={`Excluir pedido #${order.orderNumber}`} title="Excluir pedido" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#5C534E] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
+                <Trash2 className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
 

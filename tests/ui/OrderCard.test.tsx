@@ -211,4 +211,46 @@ describe('OrderCard', () => {
     );
     expect(screen.queryByRole('button', { name: /Selecionar motoboy/i })).not.toBeInTheDocument();
   });
+
+  it('exibe mostrador de tempo no topo direito e colore toda a borda do card de acordo com a urgência', () => {
+    vi.useFakeTimers();
+    const fakeNow = new Date('2026-12-28T15:00:00Z').getTime();
+    vi.setSystemTime(fakeNow);
+
+    // Pedido criado há 20 minutos (verde)
+    const { container, rerender } = render(
+      <OrderCard
+        order={{ ...ORDER, createdAt: '2026-12-28T14:40:00Z' }}
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+      />,
+    );
+    const card = container.querySelector('article');
+    expect(card).toHaveClass('border-2', 'border-emerald-500');
+    expect(screen.getByLabelText(/Tempo de espera: 20 min/i)).toBeInTheDocument();
+
+    // Pedido criado há 45 minutos (amarelo)
+    rerender(
+      <OrderCard
+        order={{ ...ORDER, createdAt: '2026-12-28T14:15:00Z' }}
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+      />,
+    );
+    expect(card).toHaveClass('border-2', 'border-amber-500');
+
+    // Pedido criado há 75 minutos (vermelho)
+    rerender(
+      <OrderCard
+        order={{ ...ORDER, createdAt: '2026-12-28T13:45:00Z' }}
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+      />,
+    );
+    expect(card).toHaveClass('border-2', 'border-red-500');
+
+    vi.useRealTimers();
+  });
 });
+
+
