@@ -78,3 +78,20 @@ export async function settleCreditOrder(
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`);
   }
 }
+
+/** Vincula, troca ou remove o motoboy de um pedido sem alterar o status operacional. */
+export async function assignOrderMotoboy(orderId: string, motoboyMeta: OrderMotoboyMeta | null): Promise<void> {
+  const payload = motoboyMeta
+    ? {
+        motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128),
+        motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80),
+        motoboyFeeAppliedCents: Math.min(1_000_000, Math.max(0, Math.trunc(Number.isFinite(motoboyMeta.feeAppliedCents) ? motoboyMeta.feeAppliedCents : 0))),
+      }
+    : { motoboyExpenseTypeId: null, motoboyName: null, motoboyFeeAppliedCents: 0 };
+  const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { ...payload, updatedAt: serverTimestamp() });
+  if (isClientOffline()) {
+    void promise.catch((error) => { try { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`); } catch { /* registrado */ } });
+    return;
+  }
+  try { await promise; } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${orderId}`); }
+}

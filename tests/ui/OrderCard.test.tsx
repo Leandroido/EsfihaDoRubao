@@ -166,10 +166,47 @@ describe('OrderCard', () => {
     expect(screen.queryByText('iFood')).not.toBeInTheDocument();
     expect(screen.queryByText('99')).not.toBeInTheDocument();
 
-    rerender(<OrderCard order={{ ...ORDER, channel: '99' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
+    rerender(<OrderCard order={{ ...ORDER, channel: '99', appNetProfitCents: 2000, appCustomerPaidCents: 2590 }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
     expect(screen.getByText('99', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText(/Repasse R\$\s*20,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Pago app R\$\s*25,90/)).toBeInTheDocument();
 
     rerender(<OrderCard order={{ ...ORDER, channel: 'ifood' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
     expect(screen.getByText('iFood', { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('impede concluir direto delivery em preparo e exibe apenas opção de marcar saiu para entrega', async () => {
+    const user = userEvent.setup();
+    const onChangeStatus = vi.fn();
+    render(<OrderCard order={ORDER} onPrint={vi.fn()} onChangeStatus={onChangeStatus} />);
+
+    await user.click(screen.getByRole('button', { name: 'Concluir' }));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Concluir Direto/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Marcar Saiu para Entrega/i }));
+    expect(onChangeStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega');
+  });
+
+  it('exibe botão para selecionar motoboy em delivery quando disponível e oculta em retirada', async () => {
+    const user = userEvent.setup();
+    const onSelectMotoboy = vi.fn();
+    const { rerender } = render(
+      <OrderCard order={ORDER} hasMotoboys onSelectMotoboy={onSelectMotoboy} onPrint={vi.fn()} onChangeStatus={vi.fn()} />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Selecionar motoboy do pedido #2010-05/i }));
+    expect(onSelectMotoboy).toHaveBeenCalledWith(ORDER);
+
+    rerender(
+      <OrderCard
+        order={{ ...ORDER, fulfillmentType: 'retirada', deliveryFeeCents: 0 }}
+        hasMotoboys
+        onSelectMotoboy={onSelectMotoboy}
+        onPrint={vi.fn()}
+        onChangeStatus={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Selecionar motoboy/i })).not.toBeInTheDocument();
   });
 });

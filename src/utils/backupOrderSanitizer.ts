@@ -1,9 +1,10 @@
+import { calculateAppSaleTotalCents } from './orderMath';
 import { sanitizeText } from './validation';
 
 const ID_REGEX = /^[a-zA-Z0-9_-]{1,128}$/;
 const UNIT_REGEX = /^[a-zA-Z0-9_-]{1,12}$/;
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
-const PAYMENTS = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
+const PAYMENTS = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo', '99', 'ifood'];
 const CHANNELS = ['loja', '99', 'ifood'];
 const STATUSES = ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
@@ -41,23 +42,30 @@ export function sanitizeOrderRecord(
   };
   const subtotalCents = items.reduce((acc, item) => acc + Number(item.unitPriceCents) * Number(item.quantity), 0);
   const deliveryFeeCents = fulfillmentType === 'retirada' ? 0 : int(r.deliveryFeeCents);
-  const discountCents = Math.min(subtotalCents + deliveryFeeCents, int(r.discountCents));
-  const totalCents = Math.max(0, subtotalCents + deliveryFeeCents - discountCents);
-  const paymentMethod = typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) ? r.paymentMethod : 'pix';
-  const rawChange =
-    paymentMethod === 'dinheiro' && typeof r.changeForCents === 'number' && r.changeForCents >= totalCents
-      ? int(r.changeForCents, totalCents, 10_000_000)
-      : null;
-  const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
   const channel = typeof r.channel === 'string' && CHANNELS.includes(r.channel) ? r.channel : undefined;
+  const isApp = channel === '99' || channel === 'ifood';
+  const gross = subtotalCents + deliveryFeeCents;
+  const rawProfit = typeof r.appNetProfitCents === 'number' && Number.isFinite(r.appNetProfitCents) && r.appNetProfitCents >= 0 ? int(r.appNetProfitCents, 0, 10_000_000) : undefined;
+  const appNetProfitCents = isApp ? (rawProfit ?? Math.max(0, gross - Math.min(gross, int(r.discountCents)))) : rawProfit;
+  const appCustomerPaidCents = isApp && typeof r.appCustomerPaidCents === 'number' && Number.isFinite(r.appCustomerPaidCents) && r.appCustomerPaidCents >= 0
+    ? int(r.appCustomerPaidCents, 0, 10_000_000)
+    : undefined;
+  const totalCents = isApp && appNetProfitCents !== undefined
+    ? calculateAppSaleTotalCents(appNetProfitCents, deliveryFeeCents)
+    : Math.max(0, gross - Math.min(gross, int(r.discountCents)));
+  const discountCents = isApp && appNetProfitCents !== undefined ? gross - totalCents : Math.min(gross, int(r.discountCents));
+  const paymentMethod = isApp ? channel : (typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) && r.paymentMethod !== '99' && r.paymentMethod !== 'ifood' ? r.paymentMethod : 'pix');
+  const rawChange = paymentMethod === 'dinheiro' && typeof r.changeForCents === 'number' && r.changeForCents >= totalCents ? int(r.changeForCents, totalCents, 10_000_000) : null;
+  const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
   return {
     targetStatus,
     payload: {
       orderNumber: str(r.orderNumber, 20) || 'IMPORT', operationDate: validDate(r.operationDate), status: 'em_preparo',
-      ...(channel ? { channel } : {}),
-      fulfillmentType, items, customerName: str(r.customerName, 80), customerPhone: str(r.customerPhone, 30), address,
-      subtotalCents, deliveryFeeCents, ...(discountCents > 0 ? { discountCents } : {}),
-      ...(typeof r.appNetProfitCents === 'number' && Number.isFinite(r.appNetProfitCents) && r.appNetProfitCents >= 0 ? { appNetProfitCents: int(r.appNetProfitCents, 0, 10_000_000) } : {}),
+      ...(channel ? { channel } : {}), fulfillmentType, items,
+      customerName: str(r.customerName, 80), customerPhone: str(r.customerPhone, 30), address,
+      subtotalCents, deliveryFeeCents, ...(discountCents !== 0 ? { discountCents } : {}),
+      ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}),
+      ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
       totalCents, paymentMethod,
       ...(paymentMethod === 'a_prazo' ? { creditPaid: Boolean(r.creditPaid), creditPaidAt: null, creditSettledMethod: null } : {}),
       changeForCents: rawChange, changeDueCents: rawChange === null ? 0 : rawChange - totalCents, notes: str(r.notes, 300), ownerId,

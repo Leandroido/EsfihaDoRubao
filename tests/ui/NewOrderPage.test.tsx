@@ -436,6 +436,10 @@ describe('NewOrderPage', () => {
     await user.click(ifoodBtn);
     expect(ifoodBtn).toHaveAttribute('aria-pressed', 'true');
     expect(lojaBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.queryByRole('button', { name: 'Pix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dinheiro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'A prazo' })).not.toBeInTheDocument();
+    expect(screen.getByText(/definido automaticamente/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Retirada/i }));
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
@@ -443,31 +447,60 @@ describe('NewOrderPage', () => {
     await user.keyboard('{ArrowRight}');
     await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
 
+    expect(screen.getByRole('alert')).toHaveTextContent(/Informe o valor presumido/i);
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    const profitInput = screen.getByLabelText(/Valor presumido \/ repasse iFood/i);
+    await user.type(profitInput, '500');
+    const paidInput = screen.getByLabelText(/Valor pago pelo cliente no app iFood/i);
+    await user.type(paidInput, '890');
+    expect(screen.getByLabelText(/Desconto no valor total/i)).toHaveValue('1,50');
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
     expect(createOrderMock).toHaveBeenCalledWith(
       'u1',
-      expect.objectContaining({ channel: 'ifood' }),
+      expect.objectContaining({
+        channel: 'ifood',
+        paymentMethod: 'ifood',
+        appNetProfitCents: 500,
+        appCustomerPaidCents: 890,
+        discountCents: 150,
+        changeForCents: null,
+      }),
     );
   });
 
-  it('exibe campo de lucro presumido ao escolher 99 ou iFood e exige nome e telefone para pagamento A prazo', async () => {
+  it('oculta pagamento e define 99 automaticamente ao escolher canal 99 com acréscimo', async () => {
     const user = userEvent.setup();
     render(
-      <NewOrderPage
-        ownerId="u1"
-        products={PRODUCTS}
-        zones={[]}
-        storeSettings={null}
-        onOrderCreated={vi.fn()}
-      />,
+      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />,
+    );
+
+    await openFirstTab(user, 'Carlos');
+    await user.click(screen.getByRole('button', { name: '99' }));
+    expect(screen.queryByRole('button', { name: 'Pix' })).not.toBeInTheDocument();
+    const profitInput = screen.getByLabelText(/Valor presumido \/ repasse 99/i);
+    await user.type(profitInput, '2850');
+    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByLabelText(/Desconto no valor total/i)).toHaveValue('-22,00');
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({ channel: '99', paymentMethod: '99', appNetProfitCents: 2850, discountCents: -2200, changeForCents: null }),
+    );
+  });
+
+  it('exige nome e telefone para pagamento A prazo no canal Loja', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />,
     );
 
     await openFirstTab(user, '');
-    expect(screen.queryByLabelText(/Lucro presumido/i)).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '99' }));
-    const profitInput = screen.getByLabelText(/Lucro presumido \/ repasse 99/i);
-    await user.type(profitInput, '28,50');
-
     await user.click(screen.getByRole('button', { name: /Retirada/i }));
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
     await user.type(searchInput, 'Carne');
@@ -491,8 +524,7 @@ describe('NewOrderPage', () => {
     expect(createOrderMock).toHaveBeenCalledWith(
       'u1',
       expect.objectContaining({
-        channel: '99',
-        appNetProfitCents: 2850,
+        channel: 'loja',
         paymentMethod: 'a_prazo',
         customerName: 'Carlos',
         customerPhone: '12991234567',

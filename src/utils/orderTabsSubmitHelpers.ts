@@ -1,7 +1,8 @@
 import type { DeliveryZone } from '@/src/types/catalog';
 import type { CustomerLookupResult } from '@/src/types/customer';
 import type { OrderDraft, OrderInput } from '@/src/types/order';
-import { formatCentsToInput, parseReaisToCents } from './currency';
+import { formatCentsToInput, parseReaisToCents, parseSignedReaisToCents } from './currency';
+import { calculateAppDiscountCents, calculateItemsSubtotalCents, isAppOrderChannel } from './orderMath';
 import { validateOrderInput } from './validation';
 import { findZoneByNeighborhood } from './zoneLookup';
 
@@ -49,35 +50,42 @@ export function buildCustomerDraftOverrides(
 
 /** Prepara e valida o payload final de criação/edição de pedido a partir do rascunho atual. */
 export function buildValidatedOrderPayload({
-  draft,
-  deliveryFeeCents,
-  changeForCents,
-  customerNameOverride,
+  draft, deliveryFeeCents, changeForCents, customerNameOverride,
 }: BuildOrderPayloadParams): { payload: OrderInput | null; error: string | null } {
-  const rawDiscountCents = draft.discountText.trim() ? parseReaisToCents(draft.discountText) : 0;
+  const channel = draft.channel ?? 'loja';
+  const isAppChannel = isAppOrderChannel(channel);
+  const rawProfitText = (draft.appNetProfitText ?? '').trim();
+  if (isAppChannel && !rawProfitText) return { payload: null, error: 'Informe o valor presumido para pedidos 99/iFood.' };
+  const parsedAppProfit = isAppChannel ? parseReaisToCents(rawProfitText) : undefined;
+  if (parsedAppProfit === null) return { payload: null, error: 'Informe um valor válido para o valor presumido do app.' };
+
+  const rawPaidText = (draft.appCustomerPaidText ?? '').trim();
+  const parsedCustomerPaid = isAppChannel && rawPaidText ? parseReaisToCents(rawPaidText) : undefined;
+  if (parsedCustomerPaid === null) return { payload: null, error: 'Informe um valor válido para o valor pago pelo cliente no app.' };
+
+  const rawDiscountCents = draft.discountText.trim()
+    ? (isAppChannel ? parseSignedReaisToCents(draft.discountText) : parseReaisToCents(draft.discountText))
+    : 0;
   if (rawDiscountCents === null) return { payload: null, error: 'Informe um desconto válido.' };
 
-  const channel = draft.channel ?? 'loja';
-  const isAppChannel = channel === '99' || channel === 'ifood';
-  const rawProfitText = (draft.appNetProfitText ?? '').trim();
-  const parsedAppProfit = isAppChannel && rawProfitText ? parseReaisToCents(rawProfitText) : undefined;
-  if (parsedAppProfit === null) {
-    return { payload: null, error: 'Informe um valor válido para o lucro presumido do app.' };
-  }
+  const effectiveFee = draft.fulfillmentType === 'retirada' ? 0 : deliveryFeeCents;
+  const discountCents = isAppChannel && parsedAppProfit !== undefined
+    ? calculateAppDiscountCents(calculateItemsSubtotalCents(draft.items), effectiveFee, parsedAppProfit)
+    : rawDiscountCents;
 
-  const effectiveCustomerName = customerNameOverride?.trim() || draft.customerName;
   const payload: OrderInput = {
     channel,
     fulfillmentType: draft.fulfillmentType,
     items: draft.items,
-    customerName: effectiveCustomerName,
+    customerName: customerNameOverride?.trim() || draft.customerName,
     customerPhone: draft.customerPhone,
     address: draft.address,
     deliveryFeeCents,
-    discountCents: rawDiscountCents,
+    discountCents,
     ...(parsedAppProfit !== undefined ? { appNetProfitCents: parsedAppProfit } : {}),
-    paymentMethod: draft.paymentMethod,
-    changeForCents,
+    ...(parsedCustomerPaid !== undefined ? { appCustomerPaidCents: parsedCustomerPaid } : {}),
+    paymentMethod: isAppChannel ? channel : draft.paymentMethod,
+    changeForCents: isAppChannel ? null : changeForCents,
     notes: draft.notes,
   };
 

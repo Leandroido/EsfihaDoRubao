@@ -6,12 +6,13 @@ import type { CustomerLookupResult, CustomerRecord } from '@/src/types/customer'
 import type { FulfillmentType, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { formatCents } from '@/src/utils/currency';
-import { FULFILLMENT_TYPE_LABELS, ORDER_CHANNEL_LABELS } from '@/src/utils/orderFormat';
+import { FULFILLMENT_TYPE_LABELS } from '@/src/utils/orderFormat';
 import type { OrderTotals } from '@/src/utils/orderMath';
 import { buildDraftWhatsappSummaryInput } from '@/src/utils/whatsappSummary';
 import { AddressFieldsSection } from './AddressFieldsSection';
 import { CashChangePanel } from './CashChangePanel';
 import { CopyRouteLinkButton } from './CopyRouteLinkButton';
+import { OrderAppFields } from './OrderAppFields';
 import { OrderChannelPicker } from './OrderChannelPicker';
 import { OrderCustomerFields } from './OrderCustomerFields';
 import { OrderDiscountAndTotals } from './OrderDiscountAndTotals';
@@ -20,6 +21,7 @@ import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
 interface OrderCheckoutFormProps {
   draft: OrderDraft; zones: DeliveryZone[]; totals: OrderTotals; storeSettings: StoreSettings | null;
+  discountTextOverride?: string; isAutoDiscount?: boolean;
   deliveryFirstFieldRef?: RefObject<HTMLInputElement | null>; phoneInputRef?: RefObject<HTMLInputElement | null>; streetInputRef?: RefObject<HTMLInputElement | null>;
   printOnSave: boolean; submitting: boolean; submitLabel?: string; error: string | null;
   pendingFeeZoneIds?: readonly string[]; zoneFocusRef?: RefObject<(() => void) | null>;
@@ -62,12 +64,14 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
       <h2 className="text-base font-bold text-[#1E1916]">{isPickup ? 'Retirada e Pagamento' : 'Entrega e Pagamento'}</h2>
       <OrderChannelPicker value={draft.channel ?? 'loja'} onChange={(channel) => props.onUpdateField('channel', channel)} />
       {(draft.channel === '99' || draft.channel === 'ifood') && (
-        <div>
-          <label htmlFor="app-net-profit" className="mb-1 block text-xs font-semibold text-[#5C534E]">
-            Lucro presumido / repasse {ORDER_CHANNEL_LABELS[draft.channel]} (R$)
-          </label>
-          <input id="app-net-profit" type="text" inputMode="decimal" value={draft.appNetProfitText ?? ''} onChange={(e) => props.onUpdateField('appNetProfitText', e.target.value)} placeholder="Ex.: 32,50" className={INPUT_CLASS} />
-        </div>
+        <OrderAppFields
+          channel={draft.channel}
+          appNetProfitText={draft.appNetProfitText ?? ''}
+          appCustomerPaidText={draft.appCustomerPaidText ?? ''}
+          inputClass={INPUT_CLASS}
+          onChangeNetProfit={(value) => props.onUpdateField('appNetProfitText', value)}
+          onChangeCustomerPaid={(value) => props.onUpdateField('appCustomerPaidText', value)}
+        />
       )}
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de pedido">
@@ -111,16 +115,16 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
       )}
 
       <OrderPaymentSection
-        paymentMethod={draft.paymentMethod} isCreditNameLocked={lookup.isCreditNameLocked}
+        channel={draft.channel} paymentMethod={draft.paymentMethod} isCreditNameLocked={lookup.isCreditNameLocked}
         creditLookupState={lookup.creditLookupState} registeredCreditCustomer={lookup.registeredCreditCustomer}
         onSelectPayment={handleSelectPayment}
       />
 
       {draft.items.length > 0 && <WhatsappSummaryButton summaryInput={buildDraftWhatsappSummaryInput(draft, totals, storeSettings?.pixKey, storeSettings?.pixMerchantName)} />}
-      {draft.paymentMethod === 'dinheiro' && <CashChangePanel changeForText={draft.changeForText} changeDueCents={totals.changeDueCents} focusTrigger={cashFocusTrigger} onChange={(v) => props.onUpdateField('changeForText', v)} />}
+      {draft.paymentMethod === 'dinheiro' && draft.channel !== '99' && draft.channel !== 'ifood' && <CashChangePanel changeForText={draft.changeForText} changeDueCents={totals.changeDueCents} focusTrigger={cashFocusTrigger} onChange={(v) => props.onUpdateField('changeForText', v)} />}
 
       <textarea rows={2} maxLength={300} value={draft.notes} onChange={(e) => props.onUpdateField('notes', e.target.value)} placeholder="Observação geral do pedido (opcional)" className="w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] p-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none" />
-      <OrderDiscountAndTotals discountText={draft.discountText} isPickup={isPickup} totals={totals} onChangeDiscount={(v) => props.onUpdateField('discountText', v)} />
+      <OrderDiscountAndTotals discountText={props.discountTextOverride ?? draft.discountText} isAutoDiscount={props.isAutoDiscount} isPickup={isPickup} totals={totals} onChangeDiscount={(v) => props.onUpdateField('discountText', v)} />
 
       <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#44403C]">
         <input type="checkbox" checked={printOnSave} onChange={(e) => props.onTogglePrintOnSave(e.target.checked)} className="h-4 w-4 accent-[#B73116]" />

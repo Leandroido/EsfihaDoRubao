@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Order } from '@/src/types/order';
 
-const { deleteOrderMock } = vi.hoisted(() => ({
+const { assignOrderMotoboyMock, deleteOrderMock } = vi.hoisted(() => ({
+  assignOrderMotoboyMock: vi.fn(async () => undefined),
   deleteOrderMock: vi.fn(async () => undefined),
 }));
 
@@ -61,6 +62,7 @@ vi.mock('@/src/services/orderService', () => ({
     return vi.fn();
   }),
   updateOrderStatus: vi.fn(async () => undefined),
+  assignOrderMotoboy: assignOrderMotoboyMock,
   deleteOrder: deleteOrderMock,
 }));
 
@@ -98,6 +100,7 @@ vi.mock('@/src/services/dailyExpenseOps', () => ({
     return vi.fn();
   }),
   incrementMotoboyExpenseById: (...args: unknown[]) => incrementFeeMock(...args),
+  adjustMotoboyExpenseById: vi.fn(async () => undefined),
 }));
 
 describe('OrdersQueuePage', () => {
@@ -206,5 +209,47 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByRole('button', { name: /Taxas:.*7,00/i })).toBeInTheDocument();
     expect(screen.getAllByText('R$ 32,00').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('Descontos:')).not.toBeInTheDocument();
+  });
+
+  it('permite selecionar motoboy diretamente na fila de pedidos', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd2', operationDate: '2026-12-27', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: /Selecionar motoboy do pedido #2030-00/i }));
+    expect(screen.getByRole('dialog', { name: /Selecionar motoboy/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Motoboy 2/i }));
+    expect(assignOrderMotoboyMock).toHaveBeenCalledWith('o2', {
+      expenseTypeId: 'm2',
+      name: 'Motoboy 2',
+      feeAppliedCents: 0,
+    });
+    expect(incrementFeeMock).not.toHaveBeenCalled();
+  });
+
+  it('ao tentar concluir delivery em preparo aplica saiu para entrega sem opção de concluir direto', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    const completeButtons = screen.getAllByRole('button', { name: 'Concluir' });
+    await user.click(completeButtons[1]);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Concluir Direto/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Marcar Saiu para Entrega/i }));
+    expect(updateOrderStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega', {
+      expenseTypeId: 'm1',
+      name: 'Motoboy 1',
+      feeAppliedCents: 700,
+    });
   });
 });

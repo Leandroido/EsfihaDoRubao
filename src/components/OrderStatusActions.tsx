@@ -10,7 +10,7 @@ interface OrderStatusActionsProps {
 
 /**
  * Botões de transição rápida de status para pedidos ativos na fila diária,
- * exigindo confirmação caso um pedido de entrega em preparo seja concluído diretamente.
+ * exigindo passagem por "Saiu para entrega" antes de concluir pedidos de delivery em preparo.
  */
 export function OrderStatusActions({
   orderId,
@@ -63,7 +63,7 @@ export function OrderStatusActions({
           <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
             <h3 className="text-base font-bold text-[#1E1916]">Pedido ainda em preparo</h3>
             <p className="mt-2 text-xs text-[#5C534E]">
-              Este pedido é para entrega e ainda não foi marcado como &quot;Saiu para entrega&quot;. Deseja marcar como saiu para entrega primeiro ou concluir mesmo assim?
+              Este pedido é para entrega e ainda não passou por &quot;Saiu para entrega&quot;. Aplique &quot;Saiu para entrega&quot; antes de concluir.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
               <button
@@ -82,16 +82,6 @@ export function OrderStatusActions({
                 className="min-h-[38px] rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700"
               >
                 Marcar Saiu para Entrega
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmDeliveryBeforeComplete(false);
-                  onChangeStatus(orderId, 'concluido');
-                }}
-                className="min-h-[38px] rounded-xl bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700"
-              >
-                Concluir Direto
               </button>
             </div>
           </div>

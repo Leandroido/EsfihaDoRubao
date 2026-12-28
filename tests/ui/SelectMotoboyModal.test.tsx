@@ -70,4 +70,24 @@ describe('SelectMotoboyModal', () => {
     await user.click(screen.getByRole('button', { name: /Sair sem vincular motoboy/i }));
     expect(onConfirm).toHaveBeenCalledWith(null);
   });
+
+  it('destaca o motoboy atual no modo de vínculo em preparo', async () => {
+    const user = userEvent.setup();
+    const onConfirm = vi.fn();
+
+    render(
+      <SelectMotoboyModal
+        order={{ ...ORDER, motoboyExpenseTypeId: 'm2', motoboyName: 'Motoboy 2', motoboyFeeAppliedCents: 0 }}
+        options={MOTOBOYS}
+        mode="assign"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText(/quando o pedido sair para entrega/i)).toBeInTheDocument();
+    expect(screen.getByText('Atual')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Remover vínculo/i }));
+    expect(onConfirm).toHaveBeenCalledWith(null);
+  });
 });

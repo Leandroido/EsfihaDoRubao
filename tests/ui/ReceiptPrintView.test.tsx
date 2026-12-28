@@ -118,4 +118,59 @@ describe('ReceiptPrintView', () => {
     );
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
+
+  it('oculta todos os valores monetários na comanda impressa para pedidos 99 e iFood', () => {
+    render(
+      <ReceiptPrintView
+        order={{
+          ...ORDER,
+          channel: 'ifood',
+          paymentMethod: 'ifood',
+          discountCents: 500,
+          appNetProfitCents: 2150,
+          totalCents: 2150,
+          items: [
+            { productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 3, notes: 'sem cebola' },
+            { productId: 'p2', productName: 'Esfiha Doce', unitPriceCents: 0, isGift: true, quantity: 1, notes: '' },
+          ],
+        }}
+        width="80mm"
+        preview
+      />,
+    );
+    expect(screen.getByText(/3x Esfiha Carne/)).toBeInTheDocument();
+    expect(screen.getByText(/1x Esfiha Doce/)).toBeInTheDocument();
+    expect(screen.getByText('iFood')).toBeInTheDocument();
+    expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
+    expect(screen.queryByText('Taxa de entrega')).not.toBeInTheDocument();
+    expect(screen.queryByText('Desconto')).not.toBeInTheDocument();
+    expect(screen.queryByText('TOTAL')).not.toBeInTheDocument();
+    expect(screen.queryByText('BRINDE')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Troco para/i)).not.toBeInTheDocument();
+  });
+
+  it('exibe apenas o TOTAL com o valor pago pelo cliente na comanda impressa de pedidos 99/iFood quando informado', () => {
+    render(
+      <ReceiptPrintView
+        order={{
+          ...ORDER,
+          channel: '99',
+          paymentMethod: '99',
+          discountCents: 1000,
+          appNetProfitCents: 2150,
+          appCustomerPaidCents: 2890,
+          totalCents: 1450,
+          items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 3, notes: '' }],
+        }}
+        width="80mm"
+        preview
+      />,
+    );
+    expect(screen.getByText('TOTAL')).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s*28,90/)).toBeInTheDocument();
+    expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
+    expect(screen.queryByText('Taxa de entrega')).not.toBeInTheDocument();
+    expect(screen.queryByText('Desconto')).not.toBeInTheDocument();
+  });
 });

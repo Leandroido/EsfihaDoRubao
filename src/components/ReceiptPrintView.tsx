@@ -5,7 +5,8 @@ import type { Order, ReceiptWidth } from '@/src/types/order';
 import { buildGoogleMapsDirectionUrl } from '@/src/utils/addressUtils';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr, formatTimeFromIso } from '@/src/utils/date';
-import { formatAddressLine, groupOrderItemsByCategory, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { formatAddressLine, groupOrderItemsByCategory, ORDER_CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { isAppOrderChannel } from '@/src/utils/orderMath';
 import { ReceiptItemsSection } from './ReceiptItemsSection';
 
 interface ReceiptPrintViewProps {
@@ -77,8 +78,8 @@ export function ReceiptPrintView({ order, products = [], width, leftMarginMm = 2
       <ReceiptItemsSection order={order} itemGroups={itemGroups} isPickup={isPickup} />
 
       <div className="space-y-0.5 py-1.5">
-        <p><span className="font-bold">Pagamento:</span> {PAYMENT_METHOD_LABELS[order.paymentMethod]}</p>
-        {order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (
+        <p><span className="font-bold">Pagamento:</span> {isAppOrderChannel(order.channel) ? ORDER_CHANNEL_LABELS[order.channel!] : PAYMENT_METHOD_LABELS[order.paymentMethod]}</p>
+        {!isAppOrderChannel(order.channel) && !isAppOrderChannel(order.paymentMethod) && order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (
           <>
             <p>Troco para: {formatCents(order.changeForCents)}</p>
             <p className="font-bold">Levar troco: {formatCents(order.changeDueCents)}</p>

@@ -1,3 +1,4 @@
+import { describeFirestoreErrorCause } from '@/src/utils/errorLogFormat';
 import { auth } from './firebaseConfig';
 import { recordErrorLog } from './errorLogService';
 
@@ -14,6 +15,8 @@ export enum OperationType {
 /** Contexto estruturado serializado em JSON ao capturar erros do Firestore. */
 interface FirestoreErrorInfo {
   error: string;
+  errorCode: string | null;
+  causeSummary: string;
   operationType: OperationType;
   path: string | null;
   authInfo: {
@@ -24,19 +27,33 @@ interface FirestoreErrorInfo {
     tenantId?: string | null;
     providerInfo: Array<{ providerId?: string | null; email?: string | null }>;
   };
+  debugContext?: Record<string, unknown>;
+}
+
+function extractErrorCode(error: unknown): string | null {
+  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  return null;
 }
 
 /**
- * Propaga erro estruturado do Firestore com contexto de autenticação e operação.
+ * Propaga erro estruturado do Firestore com código, diagnóstico legível, autenticação e metadados sem PII.
  */
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
+  debugContext?: Record<string, unknown>,
 ): never {
   const user = auth.currentUser;
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const errorCode = extractErrorCode(error);
+  const causeSummary = describeFirestoreErrorCause(errorCode, rawMessage, debugContext);
   const info: FirestoreErrorInfo = {
-    error: error instanceof Error ? error.message : String(error),
+    error: rawMessage,
+    errorCode,
+    causeSummary,
     operationType,
     path,
     authInfo: {
@@ -51,10 +68,12 @@ export function handleFirestoreError(
           email: provider.email,
         })) ?? [],
     },
+    ...(debugContext ? { debugContext } : {}),
   };
+  const codeLabel = errorCode ? ` [${errorCode}]` : '';
   recordErrorLog({
     source: 'firestore',
-    message: `${operationType}${path ? ` (${path})` : ''}: ${info.error}`,
+    message: `${operationType}${path ? ` (${path})` : ''}${codeLabel}: ${causeSummary}`,
     details: JSON.stringify(info, null, 2),
   });
   console.error('Firestore Error:', JSON.stringify(info));

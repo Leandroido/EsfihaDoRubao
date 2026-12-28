@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { OrderItem } from '@/src/types/order';
 import {
   buildOrderTotals,
+  calculateAppDiscountCents,
+  calculateAppSaleTotalCents,
   calculateChangeCents,
   calculateItemSubtotalCents,
   calculateItemsSubtotalCents,
@@ -52,5 +54,19 @@ describe('orderMath utils', () => {
       changeDueCents: 1200,
     });
     expect(calculateOrderTotalCents(1000, 0, 5000)).toBe(0);
+  });
+
+  it('calcula total como repasse menos taxa de entrega e diferença positiva ou negativa para apps 99/iFood', () => {
+    expect(calculateAppSaleTotalCents(4200, 800)).toBe(3400);
+    expect(calculateAppSaleTotalCents(500, 800)).toBe(0);
+    expect(calculateAppDiscountCents(4000, 800, 4200)).toBe(1400);
+    expect(calculateAppDiscountCents(4000, 800, 6000)).toBe(-400);
+    expect(buildOrderTotals(SAMPLE_ITEMS, 800, 'pix', null, -400, true)).toEqual({
+      subtotalCents: 4000,
+      deliveryFeeCents: 800,
+      discountCents: -400,
+      totalCents: 5200,
+      changeDueCents: 0,
+    });
   });
 });

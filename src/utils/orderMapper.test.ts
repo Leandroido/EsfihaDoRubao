@@ -123,4 +123,39 @@ describe('orderMapper', () => {
     expect(payload.address.complement).toBe('');
     expect(payload.notes).toBe('');
   });
+
+  it('usa repasse menos taxa de entrega como total e grava diferença e valor pago pelo cliente em 99/iFood', () => {
+    const base = {
+      fulfillmentType: 'delivery' as const,
+      items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 1000, quantity: 2, notes: '' }],
+      customerName: 'Ana',
+      customerPhone: '',
+      address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
+      deliveryFeeCents: 500,
+      paymentMethod: 'pix' as const,
+      changeForCents: null,
+      notes: '',
+    };
+    const lower = buildOrderPayload('u1', { ...base, channel: '99', appNetProfitCents: 2100, appCustomerPaidCents: 2750, changeForCents: 5000 });
+    expect(lower.discountCents).toBe(900);
+    expect(lower.totalCents).toBe(1600);
+    expect(lower.appNetProfitCents).toBe(2100);
+    expect(lower.appCustomerPaidCents).toBe(2750);
+    expect(lower.paymentMethod).toBe('99');
+    expect(lower.changeForCents).toBeNull();
+
+    const higher = buildOrderPayload('u1', { ...base, channel: 'ifood', appNetProfitCents: 3400 });
+    expect(higher.discountCents).toBe(-400);
+    expect(higher.totalCents).toBe(2900);
+    expect(higher.appNetProfitCents).toBe(3400);
+    expect(higher.paymentMethod).toBe('ifood');
+
+    const mapped = mapFirestoreDocToOrder(
+      'ord-app',
+      { orderNumber: '1935-02', status: 'em_preparo', channel: '99', appNetProfitCents: 2100, appCustomerPaidCents: 2750, totalCents: 1600, items: [], address: { street: 'R', number: '1', neighborhood: 'C', complement: '' }, paymentMethod: '99', ownerId: 'u1' },
+      '2026-12-21',
+      () => '2026-12-21T22:35:02.000Z',
+    );
+    expect(mapped.appCustomerPaidCents).toBe(2750);
+  });
 });

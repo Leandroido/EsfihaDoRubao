@@ -68,10 +68,23 @@ export async function incrementMotoboyExpenseById(entryId: string, deliveryFeeCe
       const fresh = await tx.get(ref);
       if (!fresh.exists()) return;
       const current = Number(fresh.data().amountCents ?? 0);
-      tx.update(ref, {
-        amountCents: Math.min(1_000_000, Math.max(0, Math.trunc(current + fee))),
-        updatedAt: serverTimestamp(),
-      });
+      tx.update(ref, { amountCents: Math.min(1_000_000, Math.max(0, Math.trunc(current + fee))), updatedAt: serverTimestamp() });
     });
   } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${entryId}`); }
 }
+
+/** Ajusta (soma ou subtrai) o gasto diário de um motoboy na troca/desvinculação (exclusivo admin nas regras). */
+export async function adjustMotoboyExpenseById(entryId: string, deltaCents: number): Promise<void> {
+  const delta = Math.trunc(deltaCents);
+  if (delta === 0) return;
+  try {
+    const ref = doc(db, COLLECTION_NAME, entryId);
+    await runTransaction(db, async (tx) => {
+      const fresh = await tx.get(ref);
+      if (!fresh.exists()) return;
+      const current = Number(fresh.data().amountCents ?? 0);
+      tx.update(ref, { amountCents: Math.min(1_000_000, Math.max(0, Math.trunc(current + delta))), updatedAt: serverTimestamp() });
+    });
+  } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${entryId}`); }
+}
+

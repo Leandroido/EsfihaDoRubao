@@ -99,4 +99,93 @@ describe('useOrderMotoboyDispatch', () => {
     expect(result.current.pendingPick).toBeNull();
     expect(incrementMotoboyFee).toHaveBeenCalledWith('de-2', 500);
   });
+
+  it('permite selecionar motoboy em preparo e usa o escolhido ao sair para entrega sem abrir modal', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const assignMotoboy = vi.fn(async () => true);
+    const incrementMotoboyFee = vi.fn(async () => null);
+    const motoboys = [makeMotoboy('de-1', 'João', 'm1'), makeMotoboy('de-2', 'Pedro', 'm2')];
+    const order = makeOrder();
+
+    const { result, rerender } = renderHook(
+      ({ orders }) => useOrderMotoboyDispatch({ orders, motoboys, changeStatus, assignMotoboy, incrementMotoboyFee }),
+      { initialProps: { orders: [order] } },
+    );
+
+    act(() => { result.current.requestSelectMotoboy(order); });
+    expect(result.current.pendingPick?.mode).toBe('assign');
+
+    await act(async () => { result.current.confirmMotoboy(motoboys[1]); });
+    expect(assignMotoboy).toHaveBeenCalledWith('ord-1', { expenseTypeId: 'm2', name: 'Pedro', feeAppliedCents: 0 });
+    expect(incrementMotoboyFee).not.toHaveBeenCalled();
+
+    const preselectedOrder = makeOrder({ motoboyExpenseTypeId: 'm2', motoboyName: 'Pedro', motoboyFeeAppliedCents: 0 });
+    rerender({ orders: [preselectedOrder] });
+
+    await act(async () => { result.current.handleChangeStatus('ord-1', 'saiu_para_entrega'); });
+    expect(result.current.pendingPick).toBeNull();
+    expect(changeStatus).toHaveBeenCalledWith('ord-1', 'saiu_para_entrega', { expenseTypeId: 'm2', name: 'Pedro', feeAppliedCents: 500 });
+    expect(incrementMotoboyFee).toHaveBeenCalledWith('de-2', 500);
+  });
+
+  it('redireciona tentativa de concluir delivery em preparo para saiu_para_entrega antes de concluir', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const incrementMotoboyFee = vi.fn(async () => null);
+    const motoboys = [makeMotoboy('de-1', 'João', 'm1')];
+    const order = makeOrder();
+
+    const { result } = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [order], motoboys, changeStatus, incrementMotoboyFee }),
+    );
+
+    await act(async () => { result.current.handleChangeStatus('ord-1', 'concluido'); });
+    expect(changeStatus).toHaveBeenCalledWith('ord-1', 'saiu_para_entrega', { expenseTypeId: 'm1', name: 'João', feeAppliedCents: 500 });
+    expect(incrementMotoboyFee).toHaveBeenCalledWith('de-1', 500);
+    expect(result.current.notice).toMatch(/Antes de concluir:/i);
+  });
+
+  it('permite admin trocar motoboy com taxa já aplicada transferindo o valor nos gastos', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const assignMotoboy = vi.fn(async () => true);
+    const incrementMotoboyFee = vi.fn(async () => null);
+    const adjustMotoboyFee = vi.fn(async () => null);
+    const motoboys = [makeMotoboy('de-1', 'João', 'm1'), makeMotoboy('de-2', 'Pedro', 'm2')];
+    const order = makeOrder({
+      status: 'saiu_para_entrega',
+      deliveryFeeCents: 700,
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'João',
+      motoboyFeeAppliedCents: 700,
+    });
+
+    const { result } = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [order], motoboys, isAdmin: true, changeStatus, assignMotoboy, incrementMotoboyFee, adjustMotoboyFee }),
+    );
+
+    act(() => { result.current.requestSelectMotoboy(order); });
+    await act(async () => { result.current.confirmMotoboy(motoboys[1]); });
+
+    expect(assignMotoboy).toHaveBeenCalledWith('ord-1', { expenseTypeId: 'm2', name: 'Pedro', feeAppliedCents: 700 });
+    expect(adjustMotoboyFee).toHaveBeenCalledWith('de-1', -700);
+    expect(incrementMotoboyFee).toHaveBeenCalledWith('de-2', 700);
+  });
+
+  it('bloqueia saída para entrega quando não há motoboy registrado para o dia', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const incrementMotoboyFee = vi.fn(async () => null);
+    const order = makeOrder();
+
+    const { result } = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [order], motoboys: [], changeStatus, incrementMotoboyFee }),
+    );
+
+    await act(async () => {
+      result.current.handleChangeStatus('ord-1', 'saiu_para_entrega');
+    });
+
+    expect(changeStatus).not.toHaveBeenCalled();
+    expect(incrementMotoboyFee).not.toHaveBeenCalled();
+    expect(result.current.noticeTone).toBe('warning');
+    expect(result.current.notice).toMatch(/Registre um motoboy/i);
+  });
 });

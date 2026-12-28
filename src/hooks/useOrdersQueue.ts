@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { deleteOrder, subscribeOrdersByDate, updateOrderStatus, type OrderMotoboyMeta } from '@/src/services/orderService';
+import {
+  assignOrderMotoboy, deleteOrder, subscribeOrdersByDate, updateOrderStatus, type OrderMotoboyMeta,
+} from '@/src/services/orderService';
 import type { Order, OrderStatus } from '@/src/types/order';
 import { getLocalDateIso } from '@/src/utils/date';
 
@@ -23,59 +25,32 @@ export function useOrdersQueue(ownerId: string | undefined) {
     }
     setLoading(true);
     setError(null);
-    const unsubscribe = subscribeOrdersByDate(
+    return subscribeOrdersByDate(
       ownerId,
       selectedDate,
-      (data) => {
-        setOrders(data);
-        setLoading(false);
-      },
-      () => {
-        setError('Erro ao carregar pedidos do dia.');
-        setLoading(false);
-      },
+      (data) => { setOrders(data); setLoading(false); },
+      () => { setError('Erro ao carregar pedidos do dia.'); setLoading(false); },
     );
-    return unsubscribe;
   }, [ownerId, selectedDate]);
 
-  const filteredOrders = useMemo(() => {
-    if (statusFilter === 'todos') return orders;
-    return orders.filter((order) => order.status === statusFilter);
-  }, [orders, statusFilter]);
-
-  const activeOrders = useMemo(
-    () => orders.filter((o) => o.status !== 'cancelado'),
-    [orders],
+  const filteredOrders = useMemo(
+    () => (statusFilter === 'todos' ? orders : orders.filter((order) => order.status === statusFilter)),
+    [orders, statusFilter],
   );
-
-  const completedOrdersCount = useMemo(
-    () => orders.filter((o) => o.status === 'concluido').length,
-    [orders],
-  );
-
-  const totalOrdersCount = useMemo(
-    () => activeOrders.length,
-    [activeOrders],
-  );
-
-  const dailyTotalCents = useMemo(
-    () => activeOrders.reduce((acc, o) => acc + o.totalCents, 0),
-    [activeOrders],
-  );
-
+  const activeOrders = useMemo(() => orders.filter((o) => o.status !== 'cancelado'), [orders]);
+  const completedOrdersCount = useMemo(() => orders.filter((o) => o.status === 'concluido').length, [orders]);
+  const totalOrdersCount = activeOrders.length;
+  const dailyTotalCents = useMemo(() => activeOrders.reduce((acc, o) => acc + o.totalCents, 0), [activeOrders]);
   const dailyDeliveryOrders = useMemo(
-    () =>
-      activeOrders
-        .filter((o) => o.fulfillmentType !== 'retirada' || o.deliveryFeeCents > 0)
-        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    () => activeOrders
+      .filter((o) => o.fulfillmentType !== 'retirada' || o.deliveryFeeCents > 0)
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     [activeOrders],
   );
-
   const dailyFeesTotalCents = useMemo(
     () => dailyDeliveryOrders.reduce((acc, o) => acc + o.deliveryFeeCents, 0),
     [dailyDeliveryOrders],
   );
-
   const dailySalesWithoutFeesCents = dailyTotalCents - dailyFeesTotalCents;
 
   const changeStatus = async (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta): Promise<boolean> => {
@@ -85,6 +60,17 @@ export function useOrdersQueue(ownerId: string | undefined) {
       return true;
     } catch {
       setError('Não foi possível atualizar o status do pedido.');
+      return false;
+    }
+  };
+
+  const assignMotoboy = async (orderId: string, motoboyMeta: OrderMotoboyMeta | null): Promise<boolean> => {
+    setError(null);
+    try {
+      await assignOrderMotoboy(orderId, motoboyMeta);
+      return true;
+    } catch {
+      setError('Não foi possível vincular o motoboy ao pedido.');
       return false;
     }
   };
@@ -101,21 +87,8 @@ export function useOrdersQueue(ownerId: string | undefined) {
   };
 
   return {
-    selectedDate,
-    setSelectedDate,
-    statusFilter,
-    setStatusFilter,
-    orders,
-    filteredOrders,
-    completedOrdersCount,
-    totalOrdersCount,
-    dailyTotalCents,
-    dailySalesWithoutFeesCents,
-    dailyFeesTotalCents,
-    dailyDeliveryOrders,
-    loading,
-    error,
-    changeStatus,
-    removeOrder,
+    selectedDate, setSelectedDate, statusFilter, setStatusFilter, orders, filteredOrders,
+    completedOrdersCount, totalOrdersCount, dailyTotalCents, dailySalesWithoutFeesCents,
+    dailyFeesTotalCents, dailyDeliveryOrders, loading, error, changeStatus, assignMotoboy, removeOrder,
   };
 }

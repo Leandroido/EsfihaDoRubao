@@ -6,6 +6,7 @@ import { formatTimeFromIso } from '@/src/utils/date';
 import { formatAddressLine, ORDER_STATUS_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 import { CopyRouteLinkButton } from './CopyRouteLinkButton';
 import { OrderChannelBadge } from './OrderChannelPicker';
+import { OrderMotoboyButton } from './OrderMotoboyButton';
 import { OrderStatusActions } from './OrderStatusActions';
 import { WhatsappSummaryButton } from './WhatsappSummaryButton';
 
@@ -14,6 +15,9 @@ interface OrderCardProps {
   storeSettings?: StoreSettings | null;
   canDelete?: boolean;
   canReopen?: boolean;
+  hasMotoboys?: boolean;
+  canEditMotoboy?: boolean;
+  onSelectMotoboy?: (order: Order) => void;
   onChangeStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onPrint: (order: Order) => void;
   onEdit?: (order: Order) => void;
@@ -27,9 +31,10 @@ const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }
   cancelado: { className: 'text-stone-600', Icon: XCircle },
 };
 
-/** Card compacto de pedido na fila diária com ações de status, reimpressão e cópias rápidas. */
+/** Card compacto de pedido na fila diária com ações de status, motoboy, reimpressão e cópias rápidas. */
 export function OrderCard({
   order, storeSettings = null, canDelete = false, canReopen = false,
+  hasMotoboys = false, canEditMotoboy = true, onSelectMotoboy,
   onChangeStatus, onPrint, onEdit, onRequestDelete,
 }: OrderCardProps) {
   const { className, Icon } = STATUS_META[order.status];
@@ -45,8 +50,7 @@ export function OrderCard({
             <h3 className="font-mono text-base font-bold text-[#1E1916]">#{order.orderNumber}</h3>
             <OrderChannelBadge channel={order.channel} />
             <span className={`inline-flex items-center gap-1 text-xs font-semibold ${className}`}>
-              <Icon className="h-3.5 w-3.5" />
-              <span className="truncate">{ORDER_STATUS_LABELS[order.status]}</span>
+              <Icon className="h-3.5 w-3.5" /><span className="truncate">{ORDER_STATUS_LABELS[order.status]}</span>
             </span>
             {isPickup && (
               <span className="inline-flex items-center gap-1 rounded-md bg-[#FDF2EE] px-1.5 py-0.5 text-[11px] font-semibold text-[#B73116]">
@@ -63,24 +67,15 @@ export function OrderCard({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {showEditAction && onEdit && (
-            <button
-              type="button" onClick={() => onEdit(order)} aria-label={editLabel} title={editLabel}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
-            >
+            <button type="button" onClick={() => onEdit(order)} aria-label={editLabel} title={editLabel} className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
               {order.status === 'em_preparo' ? <Pencil className="h-4 w-4" /> : <RotateCcw className="h-4 w-4" />}
             </button>
           )}
-          <button
-            type="button" onClick={() => onPrint(order)} aria-label={`Reimprimir pedido #${order.orderNumber}`} title="Reimprimir comanda"
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
-          >
+          <button type="button" onClick={() => onPrint(order)} aria-label={`Reimprimir pedido #${order.orderNumber}`} title="Reimprimir comanda" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#1E1916] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
             <Printer className="h-4 w-4" />
           </button>
           {canDelete && onRequestDelete && (
-            <button
-              type="button" onClick={() => onRequestDelete(order)} aria-label={`Excluir pedido #${order.orderNumber}`} title="Excluir pedido"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#5C534E] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
-            >
+            <button type="button" onClick={() => onRequestDelete(order)} aria-label={`Excluir pedido #${order.orderNumber}`} title="Excluir pedido" className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] text-[#5C534E] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]">
               <Trash2 className="h-4 w-4" />
             </button>
           )}
@@ -111,36 +106,30 @@ export function OrderCard({
           )}
           {!isPickup && (<><span className="mx-1.5" aria-hidden="true">·</span><span>Entrega {formatCents(order.deliveryFeeCents)}</span></>)}
           {order.motoboyName && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-sky-800">Motoboy: {order.motoboyName}</span></>)}
-          {(order.discountCents ?? 0) > 0 && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="text-[#B73116]">Desc. -{formatCents(order.discountCents ?? 0)}</span></>)}
+          {(order.discountCents ?? 0) !== 0 && (<><span className="mx-1.5" aria-hidden="true">·</span><span className={(order.discountCents ?? 0) > 0 ? 'text-[#B73116]' : 'text-emerald-700'}>{(order.discountCents ?? 0) > 0 ? `Desc. -${formatCents(order.discountCents ?? 0)}` : `Acrésc. +${formatCents(Math.abs(order.discountCents ?? 0))}`}</span></>)}
           <span className="mx-1.5" aria-hidden="true">·</span>
           <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(order.totalCents)}</span>
           {(order.channel === '99' || order.channel === 'ifood') && (order.appNetProfitCents ?? 0) > 0 && (
             <><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-emerald-700">Repasse {formatCents(order.appNetProfitCents ?? 0)}</span></>
+          )}
+          {(order.channel === '99' || order.channel === 'ifood') && typeof order.appCustomerPaidCents === 'number' && (
+            <><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-[#44403C]">Pago app {formatCents(order.appCustomerPaidCents)}</span></>
           )}
         </p>
         {order.notes && <p className="mt-1 text-[#44403C]">Obs geral: {order.notes}</p>}
       </div>
 
       <div className="mt-3.5 space-y-2">
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {!isPickup && (
-            <CopyRouteLinkButton
-              address={order.address} customerName={order.customerName}
-              paymentMethod={order.paymentMethod} notes={order.notes} compact
-            />
+            <CopyRouteLinkButton address={order.address} customerName={order.customerName} paymentMethod={order.paymentMethod} notes={order.notes} compact />
           )}
-          <WhatsappSummaryButton
-            compact
-            summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }}
-          />
+          <WhatsappSummaryButton compact summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }} />
+          {!isPickup && onSelectMotoboy && (
+            <OrderMotoboyButton order={order} hasMotoboys={hasMotoboys} canEdit={canEditMotoboy} onSelectMotoboy={onSelectMotoboy} />
+          )}
         </div>
-
-        <OrderStatusActions
-          orderId={order.id}
-          status={order.status}
-          isPickup={isPickup}
-          onChangeStatus={onChangeStatus}
-        />
+        <OrderStatusActions orderId={order.id} status={order.status} isPickup={isPickup} onChangeStatus={onChangeStatus} />
       </div>
     </article>
   );

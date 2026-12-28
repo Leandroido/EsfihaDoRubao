@@ -118,6 +118,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
             />
             <OrderCheckoutForm
               draft={orderTabs.draft} zones={zones} totals={orderTabs.totals} storeSettings={storeSettings}
+              discountTextOverride={orderTabs.effectiveDiscountText} isAutoDiscount={orderTabs.isAutoDiscount}
               deliveryFirstFieldRef={deliveryFirstFieldRef} phoneInputRef={phoneInputRef} streetInputRef={streetInputRef}
               printOnSave={printOnSave} submitting={orderTabs.submitting} submitLabel={editingOrder ? 'Salvar alterações' : undefined}
               error={orderTabs.error} pendingFeeZoneIds={pendingFeeZoneIds} zoneFocusRef={zoneFocusRef}

@@ -4,10 +4,12 @@ export type PaymentMethod =
   | 'dinheiro'
   | 'cartao_credito'
   | 'cartao_debito'
-  | 'a_prazo';
+  | 'a_prazo'
+  | '99'
+  | 'ifood';
 
 /** Formas aceitas para quitar uma venda feita a prazo. */
-export type SettledPaymentMethod = Exclude<PaymentMethod, 'a_prazo'>;
+export type SettledPaymentMethod = Exclude<PaymentMethod, 'a_prazo' | '99' | 'ifood'>;
 
 /** Estados do ciclo de vida do pedido na fila do dia. */
 export type OrderStatus =
@@ -66,6 +68,7 @@ export interface Order {
   deliveryFeeCents: number;
   discountCents?: number;
   appNetProfitCents?: number;
+  appCustomerPaidCents?: number;
   totalCents: number;
   paymentMethod: PaymentMethod;
   creditPaid?: boolean;
@@ -93,6 +96,7 @@ export interface OrderInput {
   deliveryFeeCents: number;
   discountCents?: number;
   appNetProfitCents?: number;
+  appCustomerPaidCents?: number;
   paymentMethod: PaymentMethod;
   changeForCents: number | null;
   notes: string;
@@ -112,6 +116,7 @@ export interface OrderDraft {
   changeForText: string;
   discountText: string;
   appNetProfitText?: string;
+  appCustomerPaidText?: string;
   notes: string;
   customerDeliveryNotes?: string;
 }

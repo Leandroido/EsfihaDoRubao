@@ -215,18 +215,18 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidAddress(addr, isPickup) {
+    function isValidAddress(addr) {
       return addr is map &&
         addr.keys().hasAll(['street', 'neighborhood']) &&
         addr.keys().hasOnly(['street', 'number', 'neighborhood', 'complement', 'cep', 'city', 'state', 'reference']) &&
         addr.street is string && addr.street.size() <= 120 &&
-        (!('number' in addr) || (addr.number is string && addr.number.size() <= 20)) &&
-        (!('neighborhood' in addr) || (addr.neighborhood is string && addr.neighborhood.size() <= 80)) &&
-        (!('complement' in addr) || (addr.complement is string && addr.complement.size() <= 120)) &&
-        (!('reference' in addr) || (addr.reference is string && addr.reference.size() <= 120)) &&
-        (!('cep' in addr) || (addr.cep is string && addr.cep.size() <= 9)) &&
-        (!('city' in addr) || (addr.city is string && addr.city.size() <= 80)) &&
-        (!('state' in addr) || (addr.state is string && addr.state.size() <= 2));
+        addr.neighborhood is string && addr.neighborhood.size() <= 80 &&
+        (!('number' in addr) || addr.number is string) &&
+        (!('complement' in addr) || addr.complement is string) &&
+        (!('reference' in addr) || addr.reference is string) &&
+        (!('cep' in addr) || addr.cep is string) &&
+        (!('city' in addr) || addr.city is string) &&
+        (!('state' in addr) || addr.state is string);
     }
 
     function isValidOrderItem(item) {
@@ -237,41 +237,54 @@ service cloud.firestore {
         item.productName is string && item.productName.size() >= 1 && item.productName.size() <= 80 &&
         item.quantity is int && item.quantity > 0 && item.quantity <= 999 &&
         item.unitPriceCents is int && item.unitPriceCents >= 0 && item.unitPriceCents <= 1000000 &&
-        (!('originalUnitPriceCents' in item) || (item.originalUnitPriceCents is int && item.originalUnitPriceCents >= 0 && item.originalUnitPriceCents <= 1000000)) &&
-        (!('notes' in item) || (item.notes is string && item.notes.size() <= 120)) &&
-        (!('category' in item) || item.category is string) &&
-        (!('code' in item) || item.code is string) &&
+        (!('notes' in item) || item.notes is string) &&
         (!('isGift' in item) || item.isGift is bool);
     }
 
-    function isValidPaymentAndChange(data) {
-      return (
-        data.paymentMethod == 'dinheiro' &&
-        (
-          (data.changeForCents == null && (!('changeDueCents' in data) || data.changeDueCents == 0)) ||
-          (data.changeForCents is int && data.changeForCents >= data.totalCents && data.changeForCents <= 10000000 &&
-            data.changeDueCents == data.changeForCents - data.totalCents)
-        )
-      ) || (
-        data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo'] &&
-        data.changeForCents == null &&
-        (!('changeDueCents' in data) || data.changeDueCents == 0)
-      );
+    function isAppChannel(data) {
+      return 'channel' in data && data.channel in ['99', 'ifood'];
     }
 
     function isPickupOrder(data) {
       return data.fulfillmentType == 'retirada';
     }
 
-    function isValidOrderMotoboyFields(data) {
+    function isValidPaymentAndChange(data) {
+      return (isAppChannel(data)
+        ? data.paymentMethod == data.channel
+        : data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo', 'dinheiro']) &&
+        (data.changeForCents == null
+          ? data.changeDueCents == 0
+          : (data.paymentMethod == 'dinheiro' && data.changeForCents is int &&
+            data.changeForCents >= data.totalCents && data.changeForCents <= 10000000 &&
+            data.changeDueCents == data.changeForCents - data.totalCents));
+    }
+
+    function isValidOrderMoney(data) {
+      return data.subtotalCents is int && data.subtotalCents >= 0 && data.subtotalCents <= 10000000 &&
+        data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
+        (data.fulfillmentType != 'retirada' || data.deliveryFeeCents == 0) &&
+        data.totalCents is int && data.totalCents >= 0 && data.totalCents <= 10000000 &&
+        (!('discountCents' in data) || data.discountCents == null
+          ? data.totalCents == data.subtotalCents + data.deliveryFeeCents
+          : (data.discountCents is int &&
+            (data.discountCents >= 0 || (isAppChannel(data) && data.discountCents >= -10000000)) &&
+            data.totalCents == data.subtotalCents + data.deliveryFeeCents - data.discountCents)) &&
+        (!('appCustomerPaidCents' in data) || data.appCustomerPaidCents == null ||
+          (data.appCustomerPaidCents is int && data.appCustomerPaidCents >= 0 && data.appCustomerPaidCents <= 10000000)) &&
+        (!isAppChannel(data) || ('appNetProfitCents' in data && data.appNetProfitCents is int && data.appNetProfitCents >= 0 &&
+          data.totalCents == (data.appNetProfitCents >= data.deliveryFeeCents ? data.appNetProfitCents - data.deliveryFeeCents : 0)));
+    }
+
+    function isValidMotoboyFields(data) {
       return (!('motoboyExpenseTypeId' in data) || data.motoboyExpenseTypeId == null || (data.motoboyExpenseTypeId is string && data.motoboyExpenseTypeId.size() <= 128)) &&
         (!('motoboyName' in data) || data.motoboyName == null || (data.motoboyName is string && data.motoboyName.size() <= 80)) &&
         (!('motoboyFeeAppliedCents' in data) || data.motoboyFeeAppliedCents == null || (data.motoboyFeeAppliedCents is int && data.motoboyFeeAppliedCents >= 0 && data.motoboyFeeAppliedCents <= 1000000));
     }
 
     function isValidOrder(data) {
-      return (!('orderNumber' in data) || data.orderNumber == null || (data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 20)) &&
-        (!('operationDate' in data) || data.operationDate == null || (data.operationDate is string && data.operationDate.size() == 10 && data.operationDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+      return data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 20 &&
+        data.operationDate is string && data.operationDate.size() == 10 &&
         data.status in ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'] &&
         (!('channel' in data) || data.channel == null || data.channel in ['loja', '99', 'ifood']) &&
         data.fulfillmentType in ['delivery', 'retirada'] &&
@@ -279,39 +292,25 @@ service cloud.firestore {
         isValidOrderItem(data.items[0]) &&
         data.customerName is string && data.customerName.size() <= 80 &&
         data.customerPhone is string && data.customerPhone.size() <= 30 &&
-        isValidAddress(data.address, isPickupOrder(data)) &&
-        data.subtotalCents is int && data.subtotalCents >= 0 && data.subtotalCents <= 10000000 &&
-        data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
-        (!isPickupOrder(data) || data.deliveryFeeCents == 0) &&
-        (!('discountCents' in data) || data.discountCents == null || (data.discountCents is int && data.discountCents >= 0 && data.discountCents <= data.subtotalCents + data.deliveryFeeCents)) &&
-        (!('appNetProfitCents' in data) || data.appNetProfitCents == null || (data.appNetProfitCents is int && data.appNetProfitCents >= 0 && data.appNetProfitCents <= 10000000)) &&
-        (!('creditPaid' in data) || data.creditPaid == null || data.creditPaid is bool) &&
-        (!('creditPaidAt' in data) || data.creditPaidAt == null || data.creditPaidAt is timestamp || (data.creditPaidAt is string && data.creditPaidAt.size() <= 40)) &&
-        (!('creditSettledMethod' in data) || data.creditSettledMethod == null || data.creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']) &&
+        isValidAddress(data.address) &&
+        isValidOrderMoney(data) &&
         (data.paymentMethod != 'a_prazo' || (data.customerName.size() >= 1 && data.customerPhone.size() >= 8)) &&
-        data.totalCents is int && data.totalCents >= 0 &&
-        (
-          ((!('discountCents' in data) || data.discountCents == null) && data.totalCents == data.subtotalCents + data.deliveryFeeCents) ||
-          (('discountCents' in data) && data.discountCents != null && data.totalCents == data.subtotalCents + data.deliveryFeeCents - data.discountCents)
-        ) &&
         isValidPaymentAndChange(data) &&
-        isValidOrderMotoboyFields(data) &&
         data.notes is string && data.notes.size() <= 300 &&
-        (!('ownerId' in data) || data.ownerId == null || (data.ownerId is string && (data.ownerId.size() == 0 || isValidId(data.ownerId)))) &&
-        (!('createdAt' in data) || data.createdAt == null || data.createdAt is timestamp || (data.createdAt is string && data.createdAt.size() <= 40)) &&
         data.updatedAt is timestamp;
     }
 
     function isValidOrderTransition(oldStatus, newStatus) {
-      return (oldStatus == 'em_preparo' && newStatus in ['saiu_para_entrega', 'concluido', 'cancelado']) ||
-        (oldStatus == 'saiu_para_entrega' && newStatus in ['concluido', 'cancelado']);
+      return (oldStatus == 'em_preparo' && newStatus in ['saiu_para_entrega', 'cancelado']) ||
+        (oldStatus == 'em_preparo' && newStatus == 'concluido' && existing().fulfillmentType == 'retirada') ||
+        (oldStatus == 'saiu_para_entrega' && newStatus in ['concluido', 'cancelado', 'em_preparo']);
     }
 
     function isValidCustomer(data, phoneKey) {
       return data.phoneKey is string && data.phoneKey == phoneKey && isValidPhoneKey(data.phoneKey) &&
         data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 30 &&
         data.name is string && data.name.size() <= 80 &&
-        isValidAddress(data.address, true) &&
+        isValidAddress(data.address) &&
         data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
         data.deliveryNotes is string && data.deliveryNotes.size() <= 300 &&
         data.ownerId is string && isValidId(data.ownerId) &&
@@ -546,10 +545,56 @@ service cloud.firestore {
       allow get: if isValidId(orderId) && isAuthorized();
       allow list: if isAuthorized();
       allow create: if isAuthorized() && isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'em_preparo' &&
+        incoming().keys().hasAll([
+          'orderNumber', 'operationDate', 'status', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
+          'address', 'subtotalCents', 'deliveryFeeCents', 'totalCents', 'paymentMethod',
+          'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'orderNumber', 'operationDate', 'status', 'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
+          'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
+          'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
+          'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        (isPickupOrder(incoming()) || (
+          incoming().address.street.size() >= 1 &&
+          'number' in incoming().address && incoming().address.number.size() >= 1 &&
+          incoming().address.neighborhood.size() >= 1
+        )) &&
+        incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isAuthorized() && isValidId(orderId) &&
-        incoming().updatedAt == request.time;
-      allow delete: if isValidId(orderId) && isAuthorized();
+        incoming().updatedAt == request.time &&
+        (
+          (existing().status == 'em_preparo' && incoming().status == 'em_preparo' &&
+            isValidOrder(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
+              'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
+              'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
+              'changeForCents', 'changeDueCents', 'notes', 'updatedAt'
+            ])) ||
+          (existing().status in ['em_preparo', 'saiu_para_entrega'] &&
+            isValidMotoboyFields(incoming()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt'])) ||
+          (isValidOrderTransition(existing().status, incoming().status) && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+            (incoming().status == 'saiu_para_entrega' && isValidMotoboyFields(incoming()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt']))
+          )) ||
+          (existing().paymentMethod == 'a_prazo' &&
+            incoming().creditPaid == true &&
+            incoming().creditPaidAt == request.time &&
+            incoming().creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['creditPaid', 'creditPaidAt', 'creditSettledMethod', 'updatedAt'])) ||
+          (get(/databases/$(database)/documents/invitedUsers/$(userEmail())).data.role == 'admin' &&
+            incoming().status == 'em_preparo' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isValidId(orderId) && isAdmin();
     }
 
     match /customers/{phoneKey} {

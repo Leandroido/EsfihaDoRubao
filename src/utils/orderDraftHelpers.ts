@@ -16,6 +16,7 @@ export const EMPTY_ORDER_DRAFT: OrderDraft = {
   changeForText: '',
   discountText: '',
   appNetProfitText: '',
+  appCustomerPaidText: '',
   notes: '',
   customerDeliveryNotes: '',
 };

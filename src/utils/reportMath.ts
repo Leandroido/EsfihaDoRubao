@@ -44,7 +44,7 @@ export function buildSalesPeriodReport(
   const { byId, byName } = buildProductCostLookups(products);
   const dailyMap = new Map<string, SalesDaySummary>();
   const itemsMap = new Map<string, SoldItemSummary>();
-  const paymentTotals: Record<PaymentMethod, number> = { pix: 0, dinheiro: 0, cartao_credito: 0, cartao_debito: 0, a_prazo: 0 };
+  const paymentTotals: Record<PaymentMethod, number> = { pix: 0, dinheiro: 0, cartao_credito: 0, cartao_debito: 0, a_prazo: 0, '99': 0, ifood: 0 };
   let ordersCount = 0, canceledCount = 0, deliveryCount = 0, pickupCount = 0;
   let totalRevenueCents = 0, itemsRevenueCents = 0, deliveryFeeCents = 0, totalDiscountCents = 0, totalCostCents = 0, totalProfitCents = 0, totalItemsQty = 0, itemsWithCostQty = 0;
 
@@ -64,7 +64,7 @@ export function buildSalesPeriodReport(
     day.itemsRevenueCents += order.subtotalCents;
     day.deliveryFeeCents += order.deliveryFeeCents;
 
-    const orderDiscount = Math.max(0, Math.trunc(order.discountCents ?? 0));
+    const orderDiscount = Math.trunc(order.discountCents ?? 0);
     totalDiscountCents += orderDiscount;
     let orderCostItemsRev = 0, orderTotalQty = 0, orderCostQty = 0;
     for (const item of order.items) {
@@ -81,7 +81,7 @@ export function buildSalesPeriodReport(
       }
       mergeSoldItem(itemsMap, item, qty, itemRev, unitCost);
     }
-    if (orderCostQty > 0 && orderDiscount > 0) {
+    if (orderCostQty > 0 && orderDiscount !== 0) {
       const discountShare = orderCostQty === orderTotalQty || order.subtotalCents <= 0
         ? orderDiscount
         : Math.round(orderDiscount * (orderCostItemsRev / order.subtotalCents));

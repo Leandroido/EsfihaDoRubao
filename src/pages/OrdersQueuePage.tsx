@@ -45,8 +45,9 @@ export function OrdersQueuePage({
     [queue.orders, products, dailyExpenses.expenses, queue.selectedDate],
   );
   const dispatch = useOrderMotoboyDispatch({
-    orders: queue.orders, motoboys: dailyMotoboys.motoboys,
-    changeStatus: queue.changeStatus, incrementMotoboyFee: dailyMotoboys.incrementMotoboyFee,
+    orders: queue.orders, motoboys: dailyMotoboys.motoboys, isAdmin,
+    changeStatus: queue.changeStatus, assignMotoboy: queue.assignMotoboy,
+    incrementMotoboyFee: dailyMotoboys.incrementMotoboyFee, adjustMotoboyFee: dailyMotoboys.adjustMotoboyFee,
   });
 
   const handleEditOrder = async (order: Order) => {
@@ -99,7 +100,7 @@ export function OrdersQueuePage({
       </div>
 
       {queue.error && <p role="alert" className="mt-3 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{queue.error}</p>}
-      {dispatch.notice && <p role="status" className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">{dispatch.notice}</p>}
+      {dispatch.notice && <p role={dispatch.noticeTone === 'warning' ? 'alert' : 'status'} className={`mt-3 rounded-xl border px-4 py-2.5 text-sm font-medium ${dispatch.noticeTone === 'warning' ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900'}`}>{dispatch.notice}</p>}
 
       {queue.loading ? (
         <p className="py-16 text-center text-sm text-[#5C534E]">Carregando pedidos...</p>
@@ -111,7 +112,10 @@ export function OrdersQueuePage({
         <div className="mt-4 grid gap-3.5 sm:gap-4 md:grid-cols-2">
           {queue.filteredOrders.map((order) => (
             <OrderCard
-              key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={true}
+              key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
+              hasMotoboys={dailyMotoboys.motoboys.length > 0}
+              canEditMotoboy={isAdmin || (order.motoboyFeeAppliedCents ?? 0) === 0}
+              onSelectMotoboy={dispatch.requestSelectMotoboy}
               onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
               onEdit={onEditOrder ? (target) => void handleEditOrder(target) : undefined}
               onRequestDelete={setPendingDeleteOrder}
@@ -132,6 +136,7 @@ export function OrdersQueuePage({
       )}
       <SelectMotoboyModal
         order={dispatch.pendingPick?.order ?? null} options={dispatch.pendingPick?.options ?? []}
+        mode={dispatch.pendingPick?.mode ?? 'dispatch'}
         onConfirm={dispatch.confirmMotoboy} onCancel={dispatch.cancelMotoboy}
       />
       <DeleteOrderConfirmModal

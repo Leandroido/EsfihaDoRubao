@@ -1,7 +1,7 @@
-import type { FulfillmentType, OrderAddress, OrderDraft, OrderItem, PaymentMethod } from '@/src/types/order';
+import type { FulfillmentType, OrderAddress, OrderChannel, OrderDraft, OrderItem, PaymentMethod } from '@/src/types/order';
 import { formatCents, parseReaisToCents } from './currency';
-import { formatAddressLine, PAYMENT_METHOD_LABELS } from './orderFormat';
-import { calculateItemSubtotalCents, type OrderTotals } from './orderMath';
+import { formatAddressLine, ORDER_CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from './orderFormat';
+import { calculateItemSubtotalCents, isAppOrderChannel, type OrderTotals } from './orderMath';
 import { detectPixKeyType } from './pixKeyUtils';
 
 export { detectPixKeyType } from './pixKeyUtils';
@@ -10,12 +10,14 @@ export { detectPixKeyType } from './pixKeyUtils';
 export interface WhatsappSummaryInput {
   orderNumber?: string;
   customerName?: string;
+  channel?: OrderChannel;
   fulfillmentType: FulfillmentType;
   address: OrderAddress;
   items: readonly OrderItem[];
   subtotalCents: number;
   deliveryFeeCents: number;
   discountCents?: number;
+  appCustomerPaidCents?: number;
   totalCents: number;
   paymentMethod: PaymentMethod;
   changeForCents: number | null;
@@ -25,21 +27,21 @@ export interface WhatsappSummaryInput {
   pixMerchantName?: string;
 }
 
-function formatSummaryItem(item: OrderItem): string[] {
+function formatSummaryItem(item: OrderItem, hideValues: boolean): string[] {
   const itemTotal = calculateItemSubtotalCents(item);
   const priceLabel = item.isGift || itemTotal === 0 ? `Brinde (${formatCents(0)})` : formatCents(itemTotal);
-  const lines = [`- ${item.quantity}x ${item.productName} — ${priceLabel}`];
+  const lines = [hideValues ? `- ${item.quantity}x ${item.productName}` : `- ${item.quantity}x ${item.productName} — ${priceLabel}`];
   if (item.notes.trim()) lines.push(`  Obs: ${item.notes.trim()}`);
   return lines;
 }
 
-function formatPaymentLines(input: WhatsappSummaryInput): string[] {
-  const methodLabel = PAYMENT_METHOD_LABELS[input.paymentMethod];
-  if (input.paymentMethod === 'dinheiro' && input.changeForCents !== null) {
+function formatPaymentLines(input: WhatsappSummaryInput, isApp: boolean): string[] {
+  const methodLabel = isAppOrderChannel(input.channel) ? ORDER_CHANNEL_LABELS[input.channel!] : PAYMENT_METHOD_LABELS[input.paymentMethod];
+  if (!isApp && input.paymentMethod === 'dinheiro' && input.changeForCents !== null) {
     return [`Forma de pagamento: ${methodLabel} (troco para ${formatCents(input.changeForCents)} · levar ${formatCents(input.changeDueCents)})`];
   }
   const lines = [`Forma de pagamento: ${methodLabel}`];
-  if (input.paymentMethod === 'pix') {
+  if (!isApp && input.paymentMethod === 'pix') {
     const trimmedRecipient = input.pixMerchantName?.trim() ?? '';
     if (trimmedRecipient) lines.push(`Recebedor: ${trimmedRecipient}`);
     const trimmedPixKey = input.pixKey?.trim() ?? '';
@@ -55,46 +57,40 @@ function formatPaymentLines(input: WhatsappSummaryInput): string[] {
 export function buildDraftWhatsappSummaryInput(
   draft: OrderDraft, totals: OrderTotals, pixKey?: string, pixMerchantName?: string,
 ): WhatsappSummaryInput {
+  const paidRaw = (draft.appCustomerPaidText ?? '').trim();
+  const parsedPaid = isAppOrderChannel(draft.channel) && paidRaw ? parseReaisToCents(paidRaw) : null;
   return {
-    customerName: draft.customerName,
-    fulfillmentType: draft.fulfillmentType,
-    address: draft.address,
-    items: draft.items,
-    subtotalCents: totals.subtotalCents,
-    deliveryFeeCents: totals.deliveryFeeCents,
-    discountCents: totals.discountCents,
-    totalCents: totals.totalCents,
-    paymentMethod: draft.paymentMethod,
+    customerName: draft.customerName, channel: draft.channel, fulfillmentType: draft.fulfillmentType,
+    address: draft.address, items: draft.items, subtotalCents: totals.subtotalCents,
+    deliveryFeeCents: totals.deliveryFeeCents, discountCents: totals.discountCents,
+    ...(parsedPaid !== null ? { appCustomerPaidCents: parsedPaid } : {}),
+    totalCents: totals.totalCents, paymentMethod: draft.paymentMethod,
     changeForCents: draft.paymentMethod === 'dinheiro' ? parseReaisToCents(draft.changeForText) : null,
-    changeDueCents: totals.changeDueCents,
-    notes: draft.notes,
-    pixKey,
-    pixMerchantName,
+    changeDueCents: totals.changeDueCents, notes: draft.notes, pixKey, pixMerchantName,
   };
 }
 
-/** Monta o texto pronto para WhatsApp com agradecimento, itens, endereço e forma de pagamento. */
+/** Monta o texto pronto para WhatsApp separando endereço dos itens; em apps mostra apenas o valor pago pelo cliente se informado. */
 export function buildWhatsappOrderSummary(input: WhatsappSummaryInput): string {
+  const isApp = isAppOrderChannel(input.channel) || isAppOrderChannel(input.paymentMethod);
   const header = input.orderNumber?.trim() ? `Resumo do pedido #${input.orderNumber.trim()}` : 'Resumo do pedido';
-  const summaryLines: string[] = [
-    'Obrigado pelo seu pedido na Esfiha do Rubão!',
-    'Por favor, confira os dados do seu pedido abaixo:',
-    '',
-    header,
-  ];
+  const summaryLines: string[] = ['Obrigado pelo seu pedido na Esfiha do Rubão!', 'Por favor, confira os dados do seu pedido abaixo:', '', header];
   if (input.customerName?.trim()) summaryLines.push(`Cliente: ${input.customerName.trim()}`);
-  if (input.fulfillmentType === 'retirada') {
-    summaryLines.push('Modalidade: Retirada no balcão');
-  } else {
-    const addressLine = formatAddressLine(input.address);
-    summaryLines.push(addressLine ? `Entrega: ${addressLine}` : 'Modalidade: Delivery');
+  if (input.fulfillmentType === 'retirada') summaryLines.push('Modalidade: Retirada no balcão');
+  else summaryLines.push(formatAddressLine(input.address) ? `Entrega: ${formatAddressLine(input.address)}` : 'Modalidade: Delivery');
+  summaryLines.push('', 'Itens do pedido:');
+  for (const item of input.items) summaryLines.push(...formatSummaryItem(item, isApp));
+  const totalsLines: string[] = [];
+  if (!isApp) {
+    if (input.fulfillmentType !== 'retirada' && input.deliveryFeeCents > 0) totalsLines.push(`Taxa de entrega: ${formatCents(input.deliveryFeeCents)}`);
+    const disc = input.discountCents ?? 0;
+    if (disc > 0) totalsLines.push(`Desconto: -${formatCents(disc)}`);
+    if (disc < 0) totalsLines.push(`Acréscimo: +${formatCents(Math.abs(disc))}`);
   }
-  for (const item of input.items) summaryLines.push(...formatSummaryItem(item));
-  if (input.fulfillmentType !== 'retirada' && input.deliveryFeeCents > 0) {
-    summaryLines.push(`Taxa de entrega: ${formatCents(input.deliveryFeeCents)}`);
-  }
-  if ((input.discountCents ?? 0) > 0) summaryLines.push(`Desconto: -${formatCents(input.discountCents ?? 0)}`);
-  if (input.notes?.trim()) summaryLines.push(`Obs. geral: ${input.notes.trim()}`);
-  summaryLines.push(`Valor total: ${formatCents(input.totalCents)}`, '', ...formatPaymentLines(input));
+  if (input.notes?.trim()) totalsLines.push(`Obs. geral: ${input.notes.trim()}`);
+  const displayTotal = isApp ? input.appCustomerPaidCents : input.totalCents;
+  if (typeof displayTotal === 'number') totalsLines.push(`Valor total: ${formatCents(displayTotal)}`);
+  if (totalsLines.length > 0) summaryLines.push('', ...totalsLines);
+  summaryLines.push('', ...formatPaymentLines(input, isApp));
   return summaryLines.join('\n');
 }

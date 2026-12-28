@@ -22,7 +22,7 @@ vi.mock('./orderQueryService', () => ({
   invalidateRecentOrdersCache: invalidateCacheMock,
 }));
 
-import { deleteOrder, settleCreditOrder, updateOrderStatus } from './orderStatusService';
+import { assignOrderMotoboy, deleteOrder, settleCreditOrder, updateOrderStatus } from './orderStatusService';
 
 describe('orderStatusService', () => {
   beforeEach(() => {
@@ -81,6 +81,34 @@ describe('orderStatusService', () => {
         motoboyExpenseTypeId: 'et-motoboy-1',
         motoboyName: 'Entregador 1',
         motoboyFeeAppliedCents: 700,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+  });
+
+  it('vincula ou remove o motoboy sem alterar o status do pedido', async () => {
+    await assignOrderMotoboy('ord-5', {
+      expenseTypeId: ' et-m2 ',
+      name: ' Pedro ',
+      feeAppliedCents: 500,
+    });
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-5' },
+      {
+        motoboyExpenseTypeId: 'et-m2',
+        motoboyName: 'Pedro',
+        motoboyFeeAppliedCents: 500,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+
+    await assignOrderMotoboy('ord-5', null);
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-5' },
+      {
+        motoboyExpenseTypeId: null,
+        motoboyName: null,
+        motoboyFeeAppliedCents: 0,
         updatedAt: 'SERVER_TIME',
       },
     );

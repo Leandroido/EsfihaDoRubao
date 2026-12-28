@@ -45,26 +45,51 @@ describe('orderTabsSubmitHelpers', () => {
     expect(customDraft.customerName).toBe('Ana Editada');
   });
 
-  it('buildValidatedOrderPayload valida desconto, lucro presumido de app e sobrescrita de nome', () => {
+  it('buildValidatedOrderPayload valida desconto, exige valor presumido de app e calcula diferença automática', () => {
     const invalidDiscount = buildValidatedOrderPayload({
       draft: { ...SAMPLE_DRAFT, discountText: 'abc' }, deliveryFeeCents: 700, changeForCents: null,
     });
     expect(invalidDiscount).toEqual({ payload: null, error: 'Informe um desconto válido.' });
 
+    const missingProfit = buildValidatedOrderPayload({
+      draft: { ...SAMPLE_DRAFT, channel: 'ifood', appNetProfitText: '' }, deliveryFeeCents: 700, changeForCents: null,
+    });
+    expect(missingProfit).toEqual({ payload: null, error: 'Informe o valor presumido para pedidos 99/iFood.' });
+
     const invalidProfit = buildValidatedOrderPayload({
       draft: { ...SAMPLE_DRAFT, channel: 'ifood', appNetProfitText: 'xyz' }, deliveryFeeCents: 700, changeForCents: null,
     });
-    expect(invalidProfit).toEqual({ payload: null, error: 'Informe um valor válido para o lucro presumido do app.' });
+    expect(invalidProfit).toEqual({ payload: null, error: 'Informe um valor válido para o valor presumido do app.' });
 
-    const valid = buildValidatedOrderPayload({
-      draft: { ...SAMPLE_DRAFT, channel: '99', appNetProfitText: '18,50', discountText: '1,00' },
+    const lowerTarget = buildValidatedOrderPayload({
+      draft: { ...SAMPLE_DRAFT, channel: '99', appNetProfitText: '18,50', appCustomerPaidText: '24,90' },
       deliveryFeeCents: 700,
-      changeForCents: null,
+      changeForCents: 5000,
       customerNameOverride: 'Ana Cadastro',
     });
-    expect(valid.error).toBeNull();
-    expect(valid.payload?.customerName).toBe('Ana Cadastro');
-    expect(valid.payload?.discountCents).toBe(100);
-    expect(valid.payload?.appNetProfitCents).toBe(1850);
+    expect(lowerTarget.error).toBeNull();
+    expect(lowerTarget.payload?.customerName).toBe('Ana Cadastro');
+    expect(lowerTarget.payload?.paymentMethod).toBe('99');
+    expect(lowerTarget.payload?.changeForCents).toBeNull();
+    expect(lowerTarget.payload?.discountCents).toBe(850);
+    expect(lowerTarget.payload?.appNetProfitCents).toBe(1850);
+    expect(lowerTarget.payload?.appCustomerPaidCents).toBe(2490);
+
+    const invalidPaid = buildValidatedOrderPayload({
+      draft: { ...SAMPLE_DRAFT, channel: '99', appNetProfitText: '18,50', appCustomerPaidText: 'abc' },
+      deliveryFeeCents: 700,
+      changeForCents: null,
+    });
+    expect(invalidPaid).toEqual({ payload: null, error: 'Informe um valor válido para o valor pago pelo cliente no app.' });
+
+    const higherTarget = buildValidatedOrderPayload({
+      draft: { ...SAMPLE_DRAFT, channel: 'ifood', appNetProfitText: '30,00' },
+      deliveryFeeCents: 700,
+      changeForCents: null,
+    });
+    expect(higherTarget.error).toBeNull();
+    expect(higherTarget.payload?.paymentMethod).toBe('ifood');
+    expect(higherTarget.payload?.discountCents).toBe(-300);
+    expect(higherTarget.payload?.appNetProfitCents).toBe(3000);
   });
 });

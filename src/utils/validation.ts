@@ -2,7 +2,7 @@ import type { DeliveryZoneInput, IngredientInput, ProductInput } from '@/src/typ
 import type { OrderInput } from '@/src/types/order';
 import type { StoreSettingsInput } from '@/src/types/settings';
 import { normalizePhoneDigits } from './customerLookup';
-import { buildOrderTotals } from './orderMath';
+import { buildOrderTotals, calculateAppSaleTotalCents } from './orderMath';
 
 /** Limites de tamanho sincronizados com firebase-blueprint.json e firestore.rules. */
 export const VALIDATION_LIMITS = {
@@ -73,24 +73,27 @@ export function validateOrderInput(input: OrderInput): string | null {
   if (input.items.length > VALIDATION_LIMITS.maxItemsPerOrder) return 'Limite de itens por pedido atingido.';
   const invalid = input.items.find((i) => !Number.isInteger(i.quantity) || i.quantity <= 0 || !Number.isInteger(i.unitPriceCents) || i.unitPriceCents < 0);
   if (invalid) return 'Todos os itens devem ter quantidade válida e preço não negativo.';
-  if (input.channel !== undefined && input.channel !== 'loja' && input.channel !== '99' && input.channel !== 'ifood') {
-    return 'Canal do pedido inválido.';
-  }
+  if (input.channel !== undefined && input.channel !== 'loja' && input.channel !== '99' && input.channel !== 'ifood') return 'Canal do pedido inválido.';
+  const isApp = input.channel === '99' || input.channel === 'ifood';
+  if (!['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo', '99', 'ifood'].includes(input.paymentMethod)) return 'Forma de pagamento inválida.';
+  if (isApp && input.paymentMethod !== input.channel) return 'A forma de pagamento deve corresponder ao aplicativo selecionado.';
+  if (!isApp && (input.paymentMethod === '99' || input.paymentMethod === 'ifood')) return 'Forma de pagamento inválida para pedidos da loja.';
+  if (isApp && input.changeForCents !== null) return 'Pedidos 99/iFood não aceitam troco.';
+  const validCents = (v: number | undefined) => v !== undefined && Number.isInteger(v) && v >= 0 && v <= 10_000_000;
+  if (isApp && !validCents(input.appNetProfitCents)) return 'Informe o valor presumido para pedidos 99/iFood.';
+  if (input.appCustomerPaidCents !== undefined && !validCents(input.appCustomerPaidCents)) return 'Informe um valor válido para o valor pago pelo cliente no app.';
   const isPickup = input.fulfillmentType === 'retirada';
   if (!isPickup && (!input.address.street.trim() || !input.address.number.trim() || !input.address.neighborhood.trim())) return 'Preencha rua, número e bairro para entrega.';
   const feeCents = isPickup ? 0 : input.deliveryFeeCents;
   if (!Number.isInteger(feeCents) || feeCents < 0) return 'Taxa de entrega inválida.';
   const discount = input.discountCents ?? 0;
-  if (!Number.isInteger(discount) || discount < 0) return 'Desconto inválido.';
-  const { subtotalCents, totalCents } = buildOrderTotals(input.items, feeCents, input.paymentMethod, input.changeForCents, discount);
+  if (!Number.isInteger(discount) || (!isApp && discount < 0) || discount < -10_000_000) return 'Desconto inválido.';
+  const { subtotalCents, totalCents } = buildOrderTotals(input.items, feeCents, input.paymentMethod, input.changeForCents, discount, isApp);
   if (discount > subtotalCents + feeCents) return 'Desconto não pode ser maior que o total do pedido.';
-  if (input.paymentMethod === 'a_prazo') {
-    if (!input.customerName.trim()) return 'Informe o nome do cliente para vendas a prazo.';
-    if (normalizePhoneDigits(input.customerPhone).length < 8) return 'Informe um telefone válido para vendas a prazo.';
-  }
-  if (input.appNetProfitCents !== undefined && (!Number.isInteger(input.appNetProfitCents) || input.appNetProfitCents < 0 || input.appNetProfitCents > 10_000_000)) {
-    return 'Informe um valor válido para o lucro presumido do app.';
-  }
+  if (isApp && totalCents !== calculateAppSaleTotalCents(input.appNetProfitCents!, feeCents)) return 'O total do pedido 99/iFood deve ser o repasse menos a taxa de entrega.';
+  if (input.paymentMethod === 'a_prazo' && !input.customerName.trim()) return 'Informe o nome do cliente para vendas a prazo.';
+  if (input.paymentMethod === 'a_prazo' && normalizePhoneDigits(input.customerPhone).length < 8) return 'Informe um telefone válido para vendas a prazo.';
+  if (!isApp && input.appNetProfitCents !== undefined && !validCents(input.appNetProfitCents)) return 'Informe um valor válido para o valor presumido do app.';
   if (input.paymentMethod === 'dinheiro' && input.changeForCents !== null && input.changeForCents < totalCents) return 'O valor "Troco para" deve ser maior ou igual ao total do pedido.';
   return null;
 }

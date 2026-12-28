@@ -1,6 +1,6 @@
 import type { FulfillmentType, Order, OrderChannel, OrderInput, OrderItem, OrderStatus, SettledPaymentMethod } from '@/src/types/order';
 import { generateOrderNumber, getLocalDateIso } from './date';
-import { buildOrderTotals } from './orderMath';
+import { buildOrderTotals, calculateAppDiscountCents, calculateItemsSubtotalCents, isAppOrderChannel } from './orderMath';
 import { sanitizeText, VALIDATION_LIMITS } from './validation';
 
 const SETTLED_METHODS: readonly SettledPaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
@@ -45,6 +45,7 @@ export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>
     subtotalCents: Number(data.subtotalCents ?? 0), deliveryFeeCents: Number(data.deliveryFeeCents ?? 0),
     discountCents: typeof data.discountCents === 'number' ? data.discountCents : 0,
     ...(typeof data.appNetProfitCents === 'number' ? { appNetProfitCents: data.appNetProfitCents } : {}),
+    ...(typeof data.appCustomerPaidCents === 'number' ? { appCustomerPaidCents: data.appCustomerPaidCents } : {}),
     totalCents: Number(data.totalCents ?? 0), paymentMethod: data.paymentMethod as Order['paymentMethod'],
     ...(typeof data.creditPaid === 'boolean' ? { creditPaid: data.creditPaid } : {}),
     creditPaidAt: data.creditPaidAt ? toIso(data.creditPaidAt) : null, creditSettledMethod: settled,
@@ -70,10 +71,19 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
       notes: sanitizeText(item.notes ?? '', VALIDATION_LIMITS.itemNotesMax),
     };
   });
-  const changeForCents = input.paymentMethod === 'dinheiro' && input.changeForCents !== null ? Math.trunc(input.changeForCents) : null;
-  const totals = buildOrderTotals(cleanItems, fulfillmentType === 'retirada' ? 0 : input.deliveryFeeCents, input.paymentMethod, changeForCents, input.discountCents ?? 0);
   const channel = normalizeChannel(input.channel);
-  const hasAppProfit = (channel === '99' || channel === 'ifood') && typeof input.appNetProfitCents === 'number' && Number.isFinite(input.appNetProfitCents) && input.appNetProfitCents >= 0;
+  const isAppChannel = isAppOrderChannel(channel);
+  const paymentMethod = isAppChannel ? channel : input.paymentMethod;
+  const changeForCents = paymentMethod === 'dinheiro' && input.changeForCents !== null ? Math.trunc(input.changeForCents) : null;
+  const feeCents = fulfillmentType === 'retirada' ? 0 : input.deliveryFeeCents;
+  const hasAppProfit = isAppChannel && typeof input.appNetProfitCents === 'number' && Number.isFinite(input.appNetProfitCents) && input.appNetProfitCents >= 0;
+  const appNetProfitCents = hasAppProfit ? Math.min(10_000_000, Math.trunc(input.appNetProfitCents!)) : undefined;
+  const hasCustomerPaid = isAppChannel && typeof input.appCustomerPaidCents === 'number' && Number.isFinite(input.appCustomerPaidCents) && input.appCustomerPaidCents >= 0;
+  const appCustomerPaidCents = hasCustomerPaid ? Math.min(10_000_000, Math.trunc(input.appCustomerPaidCents!)) : undefined;
+  const effectiveDiscountCents = appNetProfitCents !== undefined
+    ? calculateAppDiscountCents(calculateItemsSubtotalCents(cleanItems), feeCents, appNetProfitCents)
+    : (input.discountCents ?? 0);
+  const totals = buildOrderTotals(cleanItems, feeCents, paymentMethod, changeForCents, effectiveDiscountCents, isAppChannel);
   return {
     orderNumber: generateOrderNumber(now), operationDate: getLocalDateIso(now), status: 'em_preparo' as OrderStatus,
     channel, fulfillmentType, items: cleanItems,
@@ -81,9 +91,10 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
     customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
     address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address),
     ...totals,
-    ...(hasAppProfit ? { appNetProfitCents: Math.min(10_000_000, Math.trunc(input.appNetProfitCents!)) } : {}),
-    paymentMethod: input.paymentMethod,
-    ...(input.paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
+    ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}),
+    ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
+    paymentMethod,
+    ...(paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
     changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ownerId,
   };
 }

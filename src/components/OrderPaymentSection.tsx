@@ -1,12 +1,13 @@
 import { AlertCircle, Lock } from 'lucide-react';
 import type { CreditLookupState } from '@/src/hooks/useCustomerLookup';
 import type { CustomerRecord } from '@/src/types/customer';
-import type { PaymentMethod } from '@/src/types/order';
-import { PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import type { OrderChannel, PaymentMethod } from '@/src/types/order';
+import { ORDER_CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
 
 const PAYMENTS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo'];
 
 interface OrderPaymentSectionProps {
+  channel?: OrderChannel;
   paymentMethod: PaymentMethod;
   isCreditNameLocked: boolean;
   creditLookupState: CreditLookupState;
@@ -14,14 +15,22 @@ interface OrderPaymentSectionProps {
   onSelectPayment: (method: PaymentMethod) => void;
 }
 
-/** Seletor de forma de pagamento com orientação contextual para vendas a prazo. */
+/** Seletor de forma de pagamento (oculto em apps 99/iFood) com orientação contextual para vendas a prazo. */
 export function OrderPaymentSection({
+  channel = 'loja',
   paymentMethod,
   isCreditNameLocked,
   creditLookupState,
   registeredCreditCustomer,
   onSelectPayment,
 }: OrderPaymentSectionProps) {
+  if (channel === '99' || channel === 'ifood') {
+    return (
+      <div className="rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 py-2.5 text-xs text-[#5C534E]">
+        Forma de pagamento: <strong className="text-[#1E1916]">{ORDER_CHANNEL_LABELS[channel]}</strong> (definido automaticamente)
+      </div>
+    );
+  }
   return (
     <div>
       <p className="mb-2 text-xs font-semibold text-[#5C534E]">Forma de pagamento</p>

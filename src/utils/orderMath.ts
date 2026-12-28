@@ -21,12 +21,36 @@ export function calculateItemsSubtotalCents(items: readonly OrderItem[]): number
   return items.reduce((acc, item) => acc + calculateItemSubtotalCents(item), 0);
 }
 
-/** Soma o subtotal com a taxa de entrega e subtrai o desconto em centavos inteiros. */
-export function calculateOrderTotalCents(subtotalCents: number, deliveryFeeCents: number, discountCents: number = 0): number {
+const MAX_NEGATIVE_DISCOUNT_CENTS = -10_000_000;
+
+/** Indica se o canal do pedido é um aplicativo de terceiros (99 ou iFood). */
+export function isAppOrderChannel(channel: string | undefined): channel is '99' | 'ifood' {
+  return channel === '99' || channel === 'ifood';
+}
+
+/** Calcula o total líquido da venda por app (repasse menos taxa de entrega, mínimo 0). */
+export function calculateAppSaleTotalCents(appNetProfitCents: number, deliveryFeeCents: number): number {
+  const safeProfit = Math.min(10_000_000, Math.max(0, Math.trunc(appNetProfitCents)));
+  const safeFee = Math.max(0, Math.trunc(deliveryFeeCents));
+  return Math.max(0, safeProfit - safeFee);
+}
+
+/** Calcula a diferença (bruto - total da venda no app) para registrar no campo desconto em pedidos 99/iFood. */
+export function calculateAppDiscountCents(subtotalCents: number, deliveryFeeCents: number, appNetProfitCents: number): number {
+  const safeFee = Math.max(0, Math.trunc(deliveryFeeCents));
+  const gross = Math.max(0, Math.trunc(subtotalCents)) + safeFee;
+  return gross - calculateAppSaleTotalCents(appNetProfitCents, safeFee);
+}
+
+/** Soma o subtotal com a taxa de entrega e subtrai o desconto (ou soma quando negativo em apps). */
+export function calculateOrderTotalCents(
+  subtotalCents: number, deliveryFeeCents: number, discountCents: number = 0, allowNegativeDiscount: boolean = false,
+): number {
   const safeSubtotal = Number.isFinite(subtotalCents) ? Math.max(0, Math.trunc(subtotalCents)) : 0;
   const safeFee = Number.isFinite(deliveryFeeCents) ? Math.max(0, Math.trunc(deliveryFeeCents)) : 0;
   const gross = safeSubtotal + safeFee;
-  const safeDiscount = Number.isFinite(discountCents) ? Math.min(gross, Math.max(0, Math.trunc(discountCents))) : 0;
+  const minDiscount = allowNegativeDiscount ? MAX_NEGATIVE_DISCOUNT_CENTS : 0;
+  const safeDiscount = Number.isFinite(discountCents) ? Math.min(gross, Math.max(minDiscount, Math.trunc(discountCents))) : 0;
   return Math.max(0, gross - safeDiscount);
 }
 
@@ -49,12 +73,14 @@ export function buildOrderTotals(
   paymentMethod: PaymentMethod,
   changeForCents: number | null,
   discountCents: number = 0,
+  allowNegativeDiscount: boolean = false,
 ): OrderTotals {
   const subtotalCents = calculateItemsSubtotalCents(items);
   const safeFee = Number.isFinite(deliveryFeeCents) ? Math.max(0, Math.trunc(deliveryFeeCents)) : 0;
   const gross = subtotalCents + safeFee;
-  const safeDiscount = Number.isFinite(discountCents) ? Math.min(gross, Math.max(0, Math.trunc(discountCents))) : 0;
-  const totalCents = calculateOrderTotalCents(subtotalCents, safeFee, safeDiscount);
+  const minDiscount = allowNegativeDiscount ? MAX_NEGATIVE_DISCOUNT_CENTS : 0;
+  const safeDiscount = Number.isFinite(discountCents) ? Math.min(gross, Math.max(minDiscount, Math.trunc(discountCents))) : 0;
+  const totalCents = calculateOrderTotalCents(subtotalCents, safeFee, safeDiscount, allowNegativeDiscount);
   const changeDueCents = calculateChangeCents(paymentMethod, totalCents, changeForCents);
   return { subtotalCents, deliveryFeeCents: safeFee, discountCents: safeDiscount, totalCents, changeDueCents };
 }

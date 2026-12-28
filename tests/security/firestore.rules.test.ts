@@ -44,10 +44,24 @@ describe('firestore.rules invariants', () => {
     expect(RULES_CONTENT).toContain("!('code' in data) || (data.code is string && data.code.size() <= 20)");
   });
 
-  it('permite edição apenas em_preparo, bloqueia reabertura de terminais e restringe exclusões a admin', () => {
-    expect(RULES_CONTENT).toContain('isValidOrderTransition(existing().status, incoming().status)');
-    expect(RULES_CONTENT).toContain("existing().status in ['em_preparo', 'saiu_para_entrega']");
-    expect(RULES_CONTENT).toContain('allow delete: if isValidId(orderId) && isAdmin();');
+  it('permite edição apenas em_preparo, endurece /orders e restringe exclusões e reabertura terminal a admin', () => {
+    const ordersBlock = RULES_CONTENT.slice(
+      RULES_CONTENT.indexOf('match /orders/{orderId}'),
+      RULES_CONTENT.indexOf('match /customers/{phoneKey}'),
+    );
+    expect(ordersBlock).toContain('isValidOrder(incoming())');
+    expect(ordersBlock).toContain('incoming().ownerId == request.auth.uid');
+    expect(ordersBlock).toContain("incoming().status == 'em_preparo'");
+    expect(ordersBlock).toContain('incoming().keys().hasAll');
+    expect(ordersBlock).toContain('incoming().keys().hasOnly');
+    expect(ordersBlock).toContain('isValidOrderTransition(existing().status, incoming().status)');
+    expect(ordersBlock).toContain("existing().status in ['em_preparo', 'saiu_para_entrega']");
+    expect(ordersBlock).toContain('allow delete: if isValidId(orderId) && isAdmin();');
+    expect(RULES_CONTENT).toContain('isAppChannel(data)');
+    expect(RULES_CONTENT).toContain('data.paymentMethod == data.channel');
+    expect(RULES_CONTENT).toContain('data.appNetProfitCents - data.deliveryFeeCents');
+    expect(RULES_CONTENT).toContain('appCustomerPaidCents');
+    expect(RULES_CONTENT).toContain("existing().fulfillmentType == 'retirada'");
     expect(RULES_CONTENT).toContain('allow delete: if false;');
   });
 });

@@ -27,7 +27,8 @@ const BASE_ORDER: Order = {
   deliveryFeeCents: 600,
   discountCents: 200,
   appNetProfitCents: 1550,
-  totalCents: 1700,
+  appCustomerPaidCents: 2290,
+  totalCents: 950,
   paymentMethod: 'dinheiro',
   changeForCents: 5000,
   changeDueCents: 3300,
@@ -47,9 +48,15 @@ describe('orderTabsStorage', () => {
     const matchedDraft = orderToDraft(BASE_ORDER, ZONES);
     expect(matchedDraft.selectedZoneId).toBe('z1');
     expect(matchedDraft.customFeeText).toBe('');
-    expect(matchedDraft.changeForText).toBe('50,00');
+    expect(matchedDraft.paymentMethod).toBe('ifood');
+    expect(matchedDraft.changeForText).toBe('');
     expect(matchedDraft.discountText).toBe('2,00');
     expect(matchedDraft.appNetProfitText).toBe('15,50');
+    expect(matchedDraft.appCustomerPaidText).toBe('22,90');
+
+    const storeDraft = orderToDraft({ ...BASE_ORDER, channel: 'loja' }, ZONES);
+    expect(storeDraft.paymentMethod).toBe('dinheiro');
+    expect(storeDraft.changeForText).toBe('50,00');
 
     const customDraft = orderToDraft({ ...BASE_ORDER, deliveryFeeCents: 950 }, ZONES);
     expect(customDraft.selectedZoneId).toBe('custom');

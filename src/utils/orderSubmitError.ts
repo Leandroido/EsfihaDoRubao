@@ -17,8 +17,8 @@ export function formatOrderSaveError(error: unknown, isEditing: boolean): string
   const details = extractOrderErrorDetails(error).toLowerCase();
   if (details.includes('permission-denied') || details.includes('permission_denied') || details.includes('insufficient permissions')) {
     return isEditing
-      ? 'Não foi possível atualizar o pedido porque ele não está mais "Em preparo" na fila ou você está sem permissão.'
-      : 'Sem permissão para registrar o pedido. Verifique seu acesso com o administrador.';
+      ? 'Não foi possível atualizar o pedido porque ele não está mais "Em preparo" na fila ou os dados/permissão foram recusados. Atualize a página e tente novamente.'
+      : 'Sem permissão para registrar o pedido. Atualize a página e revise os dados ou confirme seu acesso com o administrador.';
   }
   if (details.includes('not-found') || details.includes('not_found') || details.includes('no document to update')) {
     return 'Pedido não encontrado no banco. Ele pode ter sido excluído.';

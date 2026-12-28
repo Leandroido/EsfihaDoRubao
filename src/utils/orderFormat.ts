@@ -39,6 +39,8 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   cartao_credito: 'Cartão de Crédito',
   cartao_debito: 'Cartão de Débito',
   a_prazo: 'A prazo',
+  '99': '99',
+  ifood: 'iFood',
 };
 
 /** Rótulos legíveis para os status da fila de pedidos. */

@@ -13,7 +13,6 @@ const ARRAY_COLLECTIONS = ALL_BACKUP_KEYS.filter((k): k is Exclude<BackupCollect
 const IMMUTABLE_CREATE_ONLY = new Set<string>(['purchaseNotes', 'ingredientPriceHistory', 'invitedUsers', 'orders']);
 const CREATE_ONLY_TS = new Set<string>(['purchaseNotes', 'ingredientPriceHistory']);
 type BatchOp = (batch: ReturnType<typeof writeBatch>) => void;
-
 const fetchCollection = (name: string): Promise<BackupRecord[]> =>
   fetchAllCollectionDocs(name, (d) => ({ id: d.id, ...(serializeFirestoreValue(d.data()) as Record<string, unknown>) }));
 
@@ -47,7 +46,7 @@ export async function exportStoreBackup(): Promise<BackupPayload> {
 /** Importa as coleções selecionadas em ordem canônica, sem teto de documentos e protegendo referências órfãs. */
 export async function importStoreBackup(uid: string, payload: BackupPayload, selected: BackupCollectionKey[]): Promise<BackupImportResult> {
   const result: BackupImportResult = { created: 0, updated: 0, skipped: 0, errors: [] };
-  const statusUpdates: BatchOp[] = [];
+  const statusUpdates: BatchOp[] = []; const finalStatusUpdates: BatchOp[] = [];
   const ordered = ALL_BACKUP_KEYS.filter((k) => selected.includes(k));
   try {
     for (const col of ordered) {
@@ -55,8 +54,7 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
         if (!payload.data.storeSettings) continue;
         const clean = sanitizeSimpleRecord('storeSettings', payload.data.storeSettings, uid);
         if (!clean) { result.skipped += 1; continue; }
-        const ref = doc(db, 'settings', 'store');
-        const exists = (await getDoc(ref)).exists();
+        const ref = doc(db, 'settings', 'store'); const exists = (await getDoc(ref)).exists();
         await (exists ? updateDoc(ref, { ...clean, updatedAt: serverTimestamp() }) : setDoc(ref, { ...clean, updatedAt: serverTimestamp() }));
         result[exists ? 'updated' : 'created'] += 1; continue;
       }
@@ -72,7 +70,10 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
           if (!parsedOrder) { result.skipped += 1; continue; }
           const ref = doc(db, 'orders', docId);
           ops.push((b) => b.set(ref, { ...parsedOrder.payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
-          if (parsedOrder.targetStatus !== 'em_preparo') statusUpdates.push((b) => b.update(ref, { status: parsedOrder.targetStatus, updatedAt: serverTimestamp() }));
+          if (parsedOrder.payload.fulfillmentType === 'delivery' && parsedOrder.targetStatus === 'concluido') {
+            statusUpdates.push((b) => b.update(ref, { status: 'saiu_para_entrega', updatedAt: serverTimestamp() }));
+            finalStatusUpdates.push((b) => b.update(ref, { status: 'concluido', updatedAt: serverTimestamp() }));
+          } else if (parsedOrder.targetStatus !== 'em_preparo') statusUpdates.push((b) => b.update(ref, { status: parsedOrder.targetStatus, updatedAt: serverTimestamp() }));
           result.created += 1; continue;
         }
         const clean = sanitizeForCollection(col, record, uid);
@@ -93,7 +94,7 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
       }
       await commitOps(ops);
     }
-    if (statusUpdates.length > 0) await commitOps(statusUpdates);
+    if (statusUpdates.length > 0) await commitOps(statusUpdates); if (finalStatusUpdates.length > 0) await commitOps(finalStatusUpdates);
     return result;
   } catch (error) { return handleFirestoreError(error, OperationType.WRITE, 'backup-import'); }
 }

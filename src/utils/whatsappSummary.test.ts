@@ -30,10 +30,11 @@ describe('whatsappSummary', () => {
     expect(text).not.toContain('*');
     expect(text).toContain('Cliente: Pedro');
     expect(text).toContain('Entrega: Av. Brasil, 100 - Vila Nova - Casa 2');
+    expect(text).toContain('Entrega: Av. Brasil, 100 - Vila Nova - Casa 2\n\nItens do pedido:\n- 2x Esfiha Queijo');
     expect(text).toMatch(/- 2x Esfiha Queijo — R\$\s*14,00/);
     expect(text).toContain('Obs: bem assada');
     expect(text).toMatch(/- 1x Esfiha Doce — Brinde \(R\$\s*0,00\)/);
-    expect(text).toMatch(/Taxa de entrega: R\$\s*6,00/);
+    expect(text).toMatch(/\n\nTaxa de entrega: R\$\s*6,00/);
     expect(text).toMatch(/Desconto: -R\$\s*2,00/);
     expect(text).toContain('Obs. geral: Tocar campainha');
     expect(text).toMatch(/Valor total: R\$\s*18,00/);
@@ -82,6 +83,68 @@ describe('whatsappSummary', () => {
     expect(text).toContain('Forma de pagamento: Cartão de Crédito');
     expect(text).not.toContain('*');
     expect(text).not.toContain('Segue chave pix');
+  });
+
+  it('omite todos os valores monetários e dados de Pix no resumo para pedidos 99 e iFood', () => {
+    const text = buildWhatsappOrderSummary({
+      orderNumber: '2020-01',
+      customerName: 'Lucas',
+      channel: '99',
+      fulfillmentType: 'delivery',
+      address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
+      items: [
+        { productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: 'bem assada' },
+        { productId: 'p2', productName: 'Esfiha Doce', unitPriceCents: 0, isGift: true, quantity: 1, notes: '' },
+      ],
+      subtotalCents: 1300,
+      deliveryFeeCents: 600,
+      discountCents: -200,
+      totalCents: 2100,
+      paymentMethod: '99',
+      changeForCents: 5000,
+      changeDueCents: 2900,
+      notes: 'Sem guardanapo',
+      pixKey: '12345678900',
+    });
+
+    expect(text).toContain('- 2x Esfiha Carne');
+    expect(text).toContain('Obs: bem assada');
+    expect(text).toContain('- 1x Esfiha Doce');
+    expect(text).toContain('Obs. geral: Sem guardanapo');
+    expect(text).toContain('Forma de pagamento: 99');
+    expect(text).not.toContain('R$');
+    expect(text).not.toContain('Brinde');
+    expect(text).not.toContain('Taxa de entrega');
+    expect(text).not.toContain('Desconto');
+    expect(text).not.toContain('Acréscimo');
+    expect(text).not.toContain('Valor total');
+    expect(text).not.toContain('troco');
+    expect(text).not.toContain('Segue chave pix');
+  });
+
+  it('exibe apenas o valor pago pelo cliente no app como Valor total quando informado em pedido 99/iFood', () => {
+    const text = buildWhatsappOrderSummary({
+      orderNumber: '2020-02',
+      customerName: 'Lucas',
+      channel: 'ifood',
+      fulfillmentType: 'delivery',
+      address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
+      items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: '' }],
+      subtotalCents: 1300,
+      deliveryFeeCents: 600,
+      discountCents: 300,
+      appCustomerPaidCents: 2490,
+      totalCents: 1600,
+      paymentMethod: 'ifood',
+      changeForCents: null,
+      changeDueCents: 0,
+    });
+
+    expect(text).toContain('Entrega: Rua A, 10 - Centro\n\nItens do pedido:\n- 2x Esfiha Carne');
+    expect(text).toMatch(/Valor total: R\$\s*24,90/);
+    expect(text).not.toMatch(/2x Esfiha Carne — R\$/);
+    expect(text).not.toContain('Taxa de entrega');
+    expect(text).not.toContain('Desconto');
   });
 
   it('detecta corretamente os tipos de chave Pix', () => {

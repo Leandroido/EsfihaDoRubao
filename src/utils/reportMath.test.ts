@@ -77,4 +77,26 @@ describe('reportMath', () => {
     expect(report.totalCostCents).toBe(250);
     expect(report.totalProfitCents).toBe(550);
   });
+
+  it('soma acréscimo (desconto negativo) de pedidos 99/iFood no lucro e mantém fechamento', () => {
+    const order: Order = {
+      ...BASE_ORDER,
+      id: 'o-app-plus',
+      orderNumber: '2110-01',
+      operationDate: '2026-12-20',
+      status: 'concluido',
+      channel: '99',
+      items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 1000, quantity: 2, notes: '' }],
+      subtotalCents: 2000,
+      discountCents: -300,
+      appNetProfitCents: 2300,
+      deliveryFeeCents: 0,
+      totalCents: 2300,
+    };
+
+    const report = buildSalesPeriodReport([order], PRODUCTS, '2026-12-20', '2026-12-20');
+    expect(report.totalDiscountCents).toBe(-300);
+    expect(report.itemsRevenueCents + report.deliveryFeeCents - report.totalDiscountCents).toBe(report.totalRevenueCents);
+    expect(report.totalProfitCents).toBe(1800);
+  });
 });

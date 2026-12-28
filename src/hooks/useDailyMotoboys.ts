@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import { incrementMotoboyExpenseById, subscribeDailyMotoboysByDate } from '@/src/services/dailyExpenseOps';
+import {
+  adjustMotoboyExpenseById,
+  incrementMotoboyExpenseById,
+  subscribeDailyMotoboysByDate,
+} from '@/src/services/dailyExpenseOps';
 import type { DailyExpense } from '@/src/types/expense';
 
 /**
  * Assina os motoboys já cadastrados nos gastos do dia (acessível a todos os usuários autorizados)
- * e expõe incremento atômico da taxa de entrega.
+ * e expõe incremento atômico da taxa de entrega (e ajuste com sinal para admin).
  */
 export function useDailyMotoboys(ownerId: string | undefined, operationDate: string) {
   const [motoboys, setMotoboys] = useState<DailyExpense[]>([]);
@@ -34,5 +38,15 @@ export function useDailyMotoboys(ownerId: string | undefined, operationDate: str
     }
   };
 
-  return { motoboys, error, incrementMotoboyFee };
+  const adjustMotoboyFee = async (entryId: string, deltaCents: number): Promise<string | null> => {
+    if (!ownerId || Math.trunc(deltaCents) === 0) return null;
+    try {
+      await adjustMotoboyExpenseById(entryId, deltaCents);
+      return null;
+    } catch {
+      return 'Motoboy atualizado, mas não foi possível ajustar a taxa nos gastos do dia.';
+    }
+  };
+
+  return { motoboys, error, incrementMotoboyFee, adjustMotoboyFee };
 }

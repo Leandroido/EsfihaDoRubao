@@ -1,0 +1,69 @@
+import type { OrderChannel } from '@/src/types/order';
+import { formatCurrencyMask } from '@/src/utils/currency';
+import { ORDER_CHANNEL_LABELS } from '@/src/utils/orderFormat';
+
+interface OrderAppFieldsProps {
+  channel: Extract<OrderChannel, '99' | 'ifood'>;
+  appNetProfitText: string;
+  appCustomerPaidText: string;
+  inputClass: string;
+  onChangeNetProfit: (value: string) => void;
+  onChangeCustomerPaid: (value: string) => void;
+}
+
+/**
+ * Campos financeiros específicos de pedidos via aplicativo (99 ou iFood):
+ * repasse líquido da loja (total da venda = repasse - entrega) e valor pago pelo cliente no app.
+ */
+export function OrderAppFields({
+  channel,
+  appNetProfitText,
+  appCustomerPaidText,
+  inputClass,
+  onChangeNetProfit,
+  onChangeCustomerPaid,
+}: OrderAppFieldsProps) {
+  const channelLabel = ORDER_CHANNEL_LABELS[channel];
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <label htmlFor="app-net-profit" className="mb-1 block text-xs font-semibold text-[#5C534E]">
+          Valor presumido / repasse {channelLabel} (R$) <span className="text-[#B73116]">*</span>
+        </label>
+        <input
+          id="app-net-profit"
+          type="text"
+          inputMode="numeric"
+          required
+          aria-required="true"
+          value={appNetProfitText}
+          onChange={(e) => onChangeNetProfit(formatCurrencyMask(e.target.value))}
+          placeholder="0,00"
+          className={`${inputClass} font-mono tabular-nums`}
+        />
+        <p className="mt-1 text-[11px] text-[#5C534E]">
+          Obrigatório. O total da venda será o repasse menos a taxa de entrega.
+        </p>
+      </div>
+
+      <div>
+        <label htmlFor="app-customer-paid" className="mb-1 block text-xs font-semibold text-[#5C534E]">
+          Valor pago pelo cliente no app {channelLabel} (R$)
+        </label>
+        <input
+          id="app-customer-paid"
+          type="text"
+          inputMode="numeric"
+          value={appCustomerPaidText}
+          onChange={(e) => onChangeCustomerPaid(formatCurrencyMask(e.target.value))}
+          placeholder="0,00"
+          className={`${inputClass} font-mono tabular-nums`}
+        />
+        <p className="mt-1 text-[11px] text-[#5C534E]">
+          Opcional. Quando preenchido, aparece como total no resumo de WhatsApp e na comanda impressa.
+        </p>
+      </div>
+    </div>
+  );
+}

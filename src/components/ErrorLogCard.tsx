@@ -1,56 +1,34 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, ClipboardCopy, ScrollText, Trash2 } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, ClipboardCopy, ScrollText, Trash2 } from 'lucide-react';
 import {
   clearErrorLogs,
   getErrorLogs,
   subscribeErrorLogs,
   type ErrorLogEntry,
-  type ErrorLogSource,
 } from '@/src/services/errorLogService';
+import {
+  formatAllErrorLogs,
+  formatLogTimestamp,
+  formatSingleErrorLog,
+  SOURCE_LABELS,
+} from '@/src/utils/errorLogFormat';
 
-const SOURCE_LABELS: Record<ErrorLogSource, string> = {
-  auth: 'Autenticação',
-  firestore: 'Banco de dados',
-  interface: 'Interface',
-  app: 'Aplicativo',
-};
-
-function formatTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-}
-
-/** Card em Configurações que exibe o registro local de logs detalhados (erros técnicos). */
+/** Card em Configurações que exibe o registro local de logs detalhados com cópia individual. */
 export function ErrorLogCard() {
   const [logs, setLogs] = useState<ErrorLogEntry[]>(() => getErrorLogs());
   const [expanded, setExpanded] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedTarget, setCopiedTarget] = useState<string | null>(null);
 
   useEffect(() => {
     setLogs(getErrorLogs());
     return subscribeErrorLogs(() => setLogs(getErrorLogs()));
   }, []);
 
-  const handleCopy = async () => {
-    if (logs.length === 0) return;
-    const text = logs
-      .map(
-        (entry) =>
-          `[${entry.timestamp}] (${SOURCE_LABELS[entry.source]}) ${entry.message}\n${entry.details}`,
-      )
-      .join('\n\n---\n\n');
+  const copyText = async (target: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
+      setCopiedTarget(target);
+      window.setTimeout(() => setCopiedTarget((prev) => (prev === target ? null : prev)), 2000);
     } catch {
       // Sem permissão de área de transferência.
     }
@@ -72,11 +50,11 @@ export function ErrorLogCard() {
             <>
               <button
                 type="button"
-                onClick={() => void handleCopy()}
+                onClick={() => void copyText('all', formatAllErrorLogs(logs))}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-[#E6E2DC] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-semibold text-[#1E1916] transition-colors hover:bg-[#F0EEE8]"
               >
-                <ClipboardCopy className="h-3.5 w-3.5" />
-                {copied ? 'Copiado' : 'Copiar'}
+                {copiedTarget === 'all' ? <Check className="h-3.5 w-3.5 text-emerald-700" /> : <ClipboardCopy className="h-3.5 w-3.5" />}
+                {copiedTarget === 'all' ? 'Tudo copiado' : 'Copiar tudo'}
               </button>
               <button
                 type="button"
@@ -108,23 +86,34 @@ export function ErrorLogCard() {
             </p>
           ) : (
             <ul className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
-              {logs.map((entry) => (
-                <li
-                  key={entry.id}
-                  className="rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#5C534E]">
-                    <span className="font-semibold text-[#962610]">{SOURCE_LABELS[entry.source]}</span>
-                    <span className="font-mono">{formatTimestamp(entry.timestamp)}</span>
-                  </div>
-                  <p className="mt-1 text-xs font-semibold text-[#1E1916]">{entry.message}</p>
-                  {entry.details && (
-                    <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-white p-2 font-mono text-[11px] leading-snug text-[#44403C]">
-                      {entry.details}
-                    </pre>
-                  )}
-                </li>
-              ))}
+              {logs.map((entry) => {
+                const isCopied = copiedTarget === entry.id;
+                return (
+                  <li key={entry.id} className="rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C534E]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-semibold text-[#962610]">{SOURCE_LABELS[entry.source]}</span>
+                        <span className="font-mono">{formatLogTimestamp(entry.timestamp)}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyText(entry.id, formatSingleErrorLog(entry))}
+                        aria-label={`Copiar log de ${formatLogTimestamp(entry.timestamp)}`}
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-[#E6E2DC] bg-white px-2 py-1 text-[11px] font-semibold text-[#1E1916] transition-colors hover:bg-[#F0EEE8]"
+                      >
+                        {isCopied ? <Check className="h-3 w-3 text-emerald-700" /> : <ClipboardCopy className="h-3 w-3" />}
+                        {isCopied ? 'Copiado' : 'Copiar'}
+                      </button>
+                    </div>
+                    <p className="mt-1.5 text-xs font-semibold leading-snug text-[#1E1916]">{entry.message}</p>
+                    {entry.details && (
+                      <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-white p-2 font-mono text-[11px] leading-snug text-[#44403C]">
+                        {entry.details}
+                      </pre>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
