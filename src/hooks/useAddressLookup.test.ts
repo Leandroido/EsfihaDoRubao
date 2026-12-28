@@ -57,4 +57,34 @@ describe('useAddressLookup', () => {
     expect(fetchCepMock).toHaveBeenCalledWith('11660000');
     expect(address).not.toBeNull();
   });
+
+  it('cancela busca em andamento e ignora resposta tardia ao limpar sugestões', async () => {
+    let resolveSearch!: (value: Array<{ cep: string; street: string; neighborhood: string; city: string; state: string }>) => void;
+    searchStreetMock.mockImplementation(
+      () => new Promise((resolve) => {
+        resolveSearch = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() => useAddressLookup());
+    act(() => {
+      result.current.queryStreet('Altino');
+      vi.advanceTimersByTime(400);
+    });
+    expect(result.current.loading).toBe(true);
+
+    act(() => {
+      result.current.clearSuggestions();
+    });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.suggestions).toEqual([]);
+
+    await act(async () => {
+      resolveSearch([
+        { cep: '11660-050', street: 'Rua Altino Arantes', neighborhood: 'Centro', city: 'Caraguatatuba', state: 'SP' },
+      ]);
+      await Promise.resolve();
+    });
+    expect(result.current.suggestions).toEqual([]);
+  });
 });

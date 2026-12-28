@@ -498,6 +498,7 @@ describe('NewOrderPage', () => {
     await user.click(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i }));
     await user.click(screen.getByRole('button', { name: /^Centro/i }));
 
+    expect(screen.getByLabelText(/Desconto no valor total/i)).toHaveValue('-8,50');
     expect(screen.getByRole('button', { name: /Registrar pedido · R\$\s*21,00/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Registrar pedido · R\$\s*21,00/i }));
 
@@ -507,6 +508,7 @@ describe('NewOrderPage', () => {
         channel: '99',
         paymentMethod: '99',
         deliveryFeeCents: 600,
+        discountCents: -850,
         appNetProfitCents: 2100,
         changeForCents: null,
       }),

@@ -90,7 +90,7 @@ export function validateOrderInput(input: OrderInput): string | null {
   if (!Number.isInteger(discount) || (!isApp && discount < 0) || discount < -10_000_000) return 'Desconto inválido.';
   const { subtotalCents, totalCents } = buildOrderTotals(input.items, feeCents, input.paymentMethod, input.changeForCents, discount, isApp);
   if (discount > subtotalCents + feeCents) return 'Desconto não pode ser maior que o total do pedido.';
-  if (isApp && totalCents !== calculateAppSaleTotalCents(input.appNetProfitCents!, feeCents)) return 'O total do pedido 99/iFood deve ser o repasse menos a taxa de entrega.';
+  if (isApp && totalCents !== calculateAppSaleTotalCents(input.appNetProfitCents!)) return 'O total do pedido 99/iFood deve corresponder ao valor presumido/repasse.';
   if (input.paymentMethod === 'a_prazo' && !input.customerName.trim()) return 'Informe o nome do cliente para vendas a prazo.';
   if (input.paymentMethod === 'a_prazo' && normalizePhoneDigits(input.customerPhone).length < 8) return 'Informe um telefone válido para vendas a prazo.';
   if (!isApp && input.appNetProfitCents !== undefined && !validCents(input.appNetProfitCents)) return 'Informe um valor válido para o valor presumido do app.';

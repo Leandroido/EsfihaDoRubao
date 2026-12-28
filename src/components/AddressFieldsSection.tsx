@@ -70,6 +70,7 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
           suggestionRefs={streetLookup.suggestionRefs} onStreetChange={streetLookup.handleStreetChange}
           onStreetKeyDown={streetLookup.handleStreetKeyDown} onHighlightIndex={streetLookup.setHighlightedIdx}
           onSelectSuggestion={(item) => void streetLookup.applySuggestion(item)}
+          onCloseSuggestions={streetLookup.clearSuggestions}
         />
         <input
           ref={numberInputRef} type="text" maxLength={20} value={address.number}

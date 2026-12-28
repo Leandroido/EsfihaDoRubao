@@ -38,6 +38,8 @@ export function useAddressLookup(options: UseAddressLookupOptions = {}) {
 
   const clearSuggestions = useCallback(() => {
     cancelPending();
+    requestIdRef.current += 1;
+    setLoading(false);
     setSuggestions([]);
     setError(null);
   }, [cancelPending]);

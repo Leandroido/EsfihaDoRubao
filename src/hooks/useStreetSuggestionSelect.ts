@@ -108,5 +108,6 @@ export function useStreetSuggestionSelect(params: UseStreetSuggestionSelectParam
     loading: lookup.loading, error: lookup.error, suggestions: lookup.suggestions,
     highlightedIdx, setHighlightedIdx, suggestionRefs,
     applySuggestion, handleStreetChange, handleStreetKeyDown,
+    clearSuggestions: lookup.clearSuggestions,
   };
 }

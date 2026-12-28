@@ -33,7 +33,7 @@ function checkLocalRuleFlags(payload: Record<string, unknown>, authUid?: string 
     totalsOk: Number.isInteger(sub) && Number.isInteger(fee) && Number.isInteger(tot) &&
       (payload.discountCents == null ? tot === sub + fee : Number.isInteger(disc) && tot === sub + fee - disc),
     appOk: !isApp || (Number.isInteger(payload.appNetProfitCents) && Number.isInteger(fee) &&
-      tot === Math.max(0, (payload.appNetProfitCents as number) - fee) &&
+      tot === payload.appNetProfitCents &&
       payload.paymentMethod === payload.channel && payload.changeForCents === null &&
       (payload.appCustomerPaidCents == null || (Number.isInteger(payload.appCustomerPaidCents) && (payload.appCustomerPaidCents as number) >= 0))),
     ownerOk: typeof payload.ownerId === 'string' && VALID_ID_RX.test(payload.ownerId) && (!authUid || payload.ownerId === authUid),

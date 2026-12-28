@@ -52,7 +52,7 @@ describe('backupOrderSanitizer', () => {
     expect(pickup?.payload.changeDueCents).toBe(0);
   });
 
-  it('normaliza pedidos 99/iFood com total igual a repasse menos entrega e preserva valor pago pelo cliente', () => {
+  it('normaliza pedidos 99/iFood com total igual ao repasse e preserva valor pago pelo cliente', () => {
     const appOrder = sanitizeOrderRecord({
       channel: 'ifood',
       fulfillmentType: 'delivery',
@@ -66,8 +66,8 @@ describe('backupOrderSanitizer', () => {
 
     expect(appOrder?.payload.paymentMethod).toBe('ifood');
     expect(appOrder?.payload.changeForCents).toBeNull();
-    expect(appOrder?.payload.discountCents).toBe(-400);
-    expect(appOrder?.payload.totalCents).toBe(2900);
+    expect(appOrder?.payload.discountCents).toBe(-900);
+    expect(appOrder?.payload.totalCents).toBe(3400);
     expect(appOrder?.payload.appNetProfitCents).toBe(3400);
     expect(appOrder?.payload.appCustomerPaidCents).toBe(3690);
   });

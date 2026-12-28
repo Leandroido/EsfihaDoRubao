@@ -14,15 +14,23 @@ interface AddressStreetAutocompleteProps {
   onStreetKeyDown: (event: KeyboardEvent<HTMLInputElement>) => void;
   onHighlightIndex: (idx: number) => void;
   onSelectSuggestion: (item: AddressSuggestion) => void;
+  onCloseSuggestions: () => void;
 }
 
 /** Campo de rua/avenida com indicador de carregamento e lista suspensa de sugestões ViaCEP. */
 export function AddressStreetAutocomplete({
   street, inputClass, streetInputRef, loading, suggestions, highlightedIdx, suggestionRefs,
-  onStreetChange, onStreetKeyDown, onHighlightIndex, onSelectSuggestion,
+  onStreetChange, onStreetKeyDown, onHighlightIndex, onSelectSuggestion, onCloseSuggestions,
 }: AddressStreetAutocompleteProps) {
   return (
-    <div className="relative sm:col-span-2">
+    <div
+      className="relative sm:col-span-2"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+          onCloseSuggestions();
+        }
+      }}
+    >
       <input
         ref={streetInputRef}
         type="text"
@@ -49,7 +57,9 @@ export function AddressStreetAutocomplete({
                   id={`street-suggestion-${idx}`}
                   type="button"
                   role="option"
+                  tabIndex={-1}
                   aria-selected={isActive}
+                  onMouseDown={(e) => e.preventDefault()}
                   onMouseEnter={() => onHighlightIndex(idx)}
                   onClick={() => onSelectSuggestion(item)}
                   className={`flex w-full items-start gap-2 px-3 py-2 text-left text-xs transition-colors ${isActive ? 'bg-[#FDF2EE] ring-1 ring-inset ring-[#B73116]/30' : 'hover:bg-[#FDF2EE]'}`}

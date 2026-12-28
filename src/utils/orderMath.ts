@@ -28,18 +28,16 @@ export function isAppOrderChannel(channel: string | undefined): channel is '99' 
   return channel === '99' || channel === 'ifood';
 }
 
-/** Calcula o total líquido da venda por app (repasse menos taxa de entrega, mínimo 0). */
-export function calculateAppSaleTotalCents(appNetProfitCents: number, deliveryFeeCents: number): number {
-  const safeProfit = Math.min(10_000_000, Math.max(0, Math.trunc(appNetProfitCents)));
-  const safeFee = Math.max(0, Math.trunc(deliveryFeeCents));
-  return Math.max(0, safeProfit - safeFee);
+/** Retorna o total líquido da venda por app (valor do repasse presumido). */
+export function calculateAppSaleTotalCents(appNetProfitCents: number): number {
+  return Math.min(10_000_000, Math.max(0, Math.trunc(appNetProfitCents)));
 }
 
-/** Calcula a diferença (bruto - total da venda no app) para registrar no campo desconto em pedidos 99/iFood. */
+/** Calcula a diferença ((subtotal + taxa de entrega) - repasse) para registrar no campo desconto em pedidos 99/iFood. */
 export function calculateAppDiscountCents(subtotalCents: number, deliveryFeeCents: number, appNetProfitCents: number): number {
   const safeFee = Math.max(0, Math.trunc(deliveryFeeCents));
   const gross = Math.max(0, Math.trunc(subtotalCents)) + safeFee;
-  return gross - calculateAppSaleTotalCents(appNetProfitCents, safeFee);
+  return gross - calculateAppSaleTotalCents(appNetProfitCents);
 }
 
 /** Soma o subtotal com a taxa de entrega e subtrai o desconto (ou soma quando negativo em apps). */

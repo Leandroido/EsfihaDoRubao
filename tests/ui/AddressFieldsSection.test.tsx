@@ -272,4 +272,31 @@ describe('AddressFieldsSection', () => {
     await user.tab();
     expect(screen.getByLabelText('Valor da taxa do novo bairro')).toHaveFocus();
   });
+
+  it('fecha a lista de sugestões ao sair do campo Rua e ainda permite clicar em uma sugestão com o campo focado', async () => {
+    const user = userEvent.setup();
+    mockSuggestions = [
+      { cep: '12200-000', street: 'Rua Principal', neighborhood: 'centro', city: 'São José dos Campos', state: 'SP' },
+    ];
+
+    render(<Harness />);
+    const streetInput = screen.getByLabelText('Rua ou Avenida');
+
+    await user.click(streetInput);
+    await user.tab();
+    expect(screen.getByLabelText('Número')).toHaveFocus();
+    expect(clearSuggestionsMock).toHaveBeenCalledTimes(1);
+
+    clearSuggestionsMock.mockClear();
+    await user.click(streetInput);
+    await user.click(screen.getByRole('option', { name: /Rua Principal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
+        'Centro — R$\u00A05,00',
+      );
+      expect(screen.getByLabelText('Número')).toHaveFocus();
+    });
+    expect(clearSuggestionsMock).toHaveBeenCalled();
+  });
 });

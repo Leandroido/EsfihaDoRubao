@@ -97,8 +97,8 @@ describe('validation utils', () => {
     expect(validateOrderInput({ ...VALID_ORDER, channel: '99', appNetProfitCents: 1800, discountCents: 200, paymentMethod: 'pix', changeForCents: null })).not.toBeNull();
     expect(validateOrderInput({ ...VALID_ORDER, channel: '99', appNetProfitCents: 1800, discountCents: 200, paymentMethod: '99', changeForCents: 2000 })).not.toBeNull();
     expect(validateOrderInput({ ...VALID_ORDER, channel: 'loja', paymentMethod: 'ifood', changeForCents: null })).not.toBeNull();
-    expect(validateOrderInput({ ...VALID_ORDER, channel: 'ifood', appNetProfitCents: 2500, discountCents: 200, paymentMethod: 'ifood', changeForCents: null, appCustomerPaidCents: 2800 })).toBeNull();
-    expect(validateOrderInput({ ...VALID_ORDER, channel: 'ifood', appNetProfitCents: 2500, discountCents: -500, paymentMethod: 'ifood', changeForCents: null })).not.toBeNull();
-    expect(validateOrderInput({ ...VALID_ORDER, channel: 'ifood', appNetProfitCents: 2500, discountCents: 200, paymentMethod: 'ifood', changeForCents: null, appCustomerPaidCents: -10 })).not.toBeNull();
+    expect(validateOrderInput({ ...VALID_ORDER, channel: 'ifood', appNetProfitCents: 1800, discountCents: 200, paymentMethod: 'ifood', changeForCents: null, appCustomerPaidCents: 2800 })).toBeNull();
+    expect(validateOrderInput({ ...VALID_ORDER, channel: 'ifood', appNetProfitCents: 2500, discountCents: 200, paymentMethod: 'ifood', changeForCents: null })).not.toBeNull();
+    expect(validateOrderInput({ ...VALID_ORDER, channel: 'ifood', appNetProfitCents: 1800, discountCents: 200, paymentMethod: 'ifood', changeForCents: null, appCustomerPaidCents: -10 })).not.toBeNull();
   });
 });

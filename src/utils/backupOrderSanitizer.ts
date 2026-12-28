@@ -51,7 +51,7 @@ export function sanitizeOrderRecord(
     ? int(r.appCustomerPaidCents, 0, 10_000_000)
     : undefined;
   const totalCents = isApp && appNetProfitCents !== undefined
-    ? calculateAppSaleTotalCents(appNetProfitCents, deliveryFeeCents)
+    ? calculateAppSaleTotalCents(appNetProfitCents)
     : Math.max(0, gross - Math.min(gross, int(r.discountCents)));
   const discountCents = isApp && appNetProfitCents !== undefined ? gross - totalCents : Math.min(gross, int(r.discountCents));
   const paymentMethod = isApp ? channel : (typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) && r.paymentMethod !== '99' && r.paymentMethod !== 'ifood' ? r.paymentMethod : 'pix');

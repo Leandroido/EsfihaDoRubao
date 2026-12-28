@@ -17,10 +17,10 @@ describe('buildOrderErrorContext', () => {
         address: { street: 'Rua X', number: '10', neighborhood: 'Centro', complement: 'Apto 2' },
         subtotalCents: 2000,
         deliveryFeeCents: 500,
-        discountCents: 900,
+        discountCents: 400,
         appNetProfitCents: 2100,
         appCustomerPaidCents: 2650,
-        totalCents: 1600,
+        totalCents: 2100,
         changeForCents: null,
         changeDueCents: 0,
         notes: 'Sem cebola',
@@ -31,7 +31,7 @@ describe('buildOrderErrorContext', () => {
 
     expect(ctx.channel).toBe('99');
     expect(ctx.paymentMethod).toBe('99');
-    expect(ctx.totalCents).toBe(1600);
+    expect(ctx.totalCents).toBe(2100);
     expect(ctx.appNetProfitCents).toBe(2100);
     expect(ctx.appCustomerPaidCents).toBe(2650);
     expect(ctx.ownerMatchesAuth).toBe(true);

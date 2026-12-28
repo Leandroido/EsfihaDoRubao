@@ -71,7 +71,7 @@ describe('orderTabsSubmitHelpers', () => {
     expect(lowerTarget.payload?.customerName).toBe('Ana Cadastro');
     expect(lowerTarget.payload?.paymentMethod).toBe('99');
     expect(lowerTarget.payload?.changeForCents).toBeNull();
-    expect(lowerTarget.payload?.discountCents).toBe(850);
+    expect(lowerTarget.payload?.discountCents).toBe(150);
     expect(lowerTarget.payload?.appNetProfitCents).toBe(1850);
     expect(lowerTarget.payload?.appCustomerPaidCents).toBe(2490);
 
@@ -89,7 +89,7 @@ describe('orderTabsSubmitHelpers', () => {
     });
     expect(higherTarget.error).toBeNull();
     expect(higherTarget.payload?.paymentMethod).toBe('ifood');
-    expect(higherTarget.payload?.discountCents).toBe(-300);
+    expect(higherTarget.payload?.discountCents).toBe(-1000);
     expect(higherTarget.payload?.appNetProfitCents).toBe(3000);
   });
 });

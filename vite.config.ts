@@ -137,7 +137,7 @@ export default defineConfig(() => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
-      exclude: ['node_modules', 'dist', 'tests/security/**'],
+      exclude: ['node_modules', 'dist'],
     },
   };
 });

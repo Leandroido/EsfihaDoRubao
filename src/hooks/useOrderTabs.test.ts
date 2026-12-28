@@ -158,20 +158,20 @@ describe('useOrderTabs', () => {
       items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 1, notes: '' }],
       customerName: 'Pedro', customerPhone: '',
       address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: '' },
-      subtotalCents: 650, deliveryFeeCents: 700, discountCents: 750, appNetProfitCents: 1300, totalCents: 600,
+      subtotalCents: 650, deliveryFeeCents: 700, discountCents: 50, appNetProfitCents: 1300, totalCents: 1300,
       paymentMethod: '99', changeForCents: null, changeDueCents: 0, notes: '',
       ownerId: 'u1', createdAt: '', updatedAt: '',
     };
 
     const { result } = renderHook(() => useOrderTabs('u1', ZONES));
     act(() => { result.current.openEditTab(order99); });
-    expect(result.current.totals.totalCents).toBe(600);
+    expect(result.current.totals.totalCents).toBe(1300);
 
-    act(() => { result.current.updateField('appNetProfitText', '17,00'); });
-    expect(result.current.totals.discountCents).toBe(350);
-    expect(result.current.totals.totalCents).toBe(1000);
+    act(() => { result.current.updateField('appNetProfitText', '12,00'); });
+    expect(result.current.totals.discountCents).toBe(150);
+    expect(result.current.totals.totalCents).toBe(1200);
 
-    act(() => { result.current.updateField('appNetProfitText', '22,00'); });
+    act(() => { result.current.updateField('appNetProfitText', '15,00'); });
     expect(result.current.totals.discountCents).toBe(-150);
     expect(result.current.totals.totalCents).toBe(1500);
 
