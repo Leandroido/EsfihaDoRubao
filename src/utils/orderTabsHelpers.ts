@@ -52,7 +52,11 @@ export function createOrderDraftTab(
 export function appendOrderEditTab(state: OrderTabsState, order: Order, zones: DeliveryZone[]): OrderTabsState {
   const existing = state.tabs.find((tab) => tab.editingOrder?.id === order.id);
   const nextDraft = orderToDraft(order, zones);
-  const editingMeta = { id: order.id, orderNumber: order.orderNumber, operationDate: order.operationDate, ownerId: order.ownerId, createdAt: order.createdAt };
+  const editingMeta = {
+    id: order.id, orderNumber: order.orderNumber, operationDate: order.operationDate, ownerId: order.ownerId, createdAt: order.createdAt,
+    paymentMethod: order.paymentMethod, creditPaid: order.creditPaid,
+    motoboyExpenseTypeId: order.motoboyExpenseTypeId ?? null, motoboyName: order.motoboyName ?? null, motoboyFeeAppliedCents: order.motoboyFeeAppliedCents ?? 0,
+  };
   if (existing) {
     return { ...state, activeTabId: existing.id, tabs: state.tabs.map((t) => (t.id === existing.id ? { ...t, draft: nextDraft, editingOrder: editingMeta } : t)) };
   }

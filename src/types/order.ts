@@ -128,6 +128,11 @@ export interface EditingOrderMeta {
   operationDate: string;
   ownerId: string;
   createdAt: string;
+  paymentMethod?: PaymentMethod;
+  creditPaid?: boolean;
+  motoboyExpenseTypeId?: string | null;
+  motoboyName?: string | null;
+  motoboyFeeAppliedCents?: number;
 }
 
 /** Aba individual de novo pedido em preenchimento (ou edição de pedido reaberto). */

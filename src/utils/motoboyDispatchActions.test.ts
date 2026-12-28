@@ -52,7 +52,7 @@ describe('motoboyDispatchActions', () => {
 
     const res = await deductOrderMotoboyFee(order, motoboys, adjustMotoboyFee);
     expect(adjustMotoboyFee).toHaveBeenCalledWith('de-1', -700);
-    expect(res).toEqual({ feeDeducted: 700, motoboyName: 'João', error: null });
+    expect(res).toEqual({ feeDeducted: 700, motoboyName: 'João', entryId: 'de-1', error: null });
   });
 
   it('não deduz quando não há taxa aplicada ao motoboy', async () => {

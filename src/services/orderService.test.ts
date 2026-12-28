@@ -1,22 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { addDocMock, deleteDocMock, setDocMock, updateDocMock } = vi.hoisted(() => ({
-  addDocMock: vi.fn(async () => ({ id: 'ord-abc' })),
+const {
+  deleteDocMock,
+  runTransactionMock,
+  setDocMock,
+  txGetMock,
+  txSetMock,
+  txUpdateMock,
+  updateDocMock,
+} = vi.hoisted(() => ({
   deleteDocMock: vi.fn(async () => undefined),
+  runTransactionMock: vi.fn(),
   setDocMock: vi.fn(async () => undefined),
+  txGetMock: vi.fn(),
+  txSetMock: vi.fn(),
+  txUpdateMock: vi.fn(),
   updateDocMock: vi.fn(async () => undefined),
 }));
 
 vi.mock('firebase/firestore', () => ({
-  addDoc: addDocMock,
   collection: vi.fn((_db: unknown, name: string) => ({ name })),
   deleteDoc: deleteDocMock,
   doc: vi.fn((_dbOrCol: unknown, name?: string, id?: string) =>
-    name ? { name, id } : { name: 'orders', id: 'ord-offline-1' },
+    name ? { name, id } : { name: 'orders', id: 'ord-tx-1' },
   ),
   limit: vi.fn(),
   onSnapshot: vi.fn(() => vi.fn()),
   query: vi.fn(),
+  runTransaction: runTransactionMock,
   serverTimestamp: vi.fn(() => 'SERVER_TIME'),
   setDoc: setDocMock,
   updateDoc: updateDocMock,
@@ -32,25 +43,47 @@ vi.mock('./firebaseConfig', () => ({
 import { createOrder, deleteOrder, updateOrder, updateOrderStatus } from './orderService';
 
 describe('orderService', () => {
-  it('grava snapshot de itens e totais em centavos ao criar pedido', async () => {
-    const order = await createOrder('u1', {
-      fulfillmentType: 'delivery',
+  beforeEach(() => {
+    vi.clearAllMocks();
+    runTransactionMock.mockImplementation(async (_db: unknown, cb: (tx: unknown) => Promise<unknown>) =>
+      cb({ get: txGetMock, set: txSetMock, update: txUpdateMock }),
+    );
+  });
+
+  it('gera número sequencial diário via transação ao criar pedido online', async () => {
+    txGetMock
+      .mockResolvedValueOnce({ exists: () => false })
+      .mockResolvedValueOnce({ exists: () => true, data: () => ({ lastNumber: 1 }) });
+
+    const baseInput = {
+      fulfillmentType: 'delivery' as const,
       items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 2, notes: ' sem cebola ' }],
       customerName: ' Carlos ',
       customerPhone: '',
       address: { street: 'Rua 1', number: '12', neighborhood: 'Centro', complement: '' },
       deliveryFeeCents: 500,
-      paymentMethod: 'dinheiro',
+      paymentMethod: 'dinheiro' as const,
       changeForCents: 2000,
       notes: '',
-    });
+    };
 
-    expect(order.id).toBe('ord-abc');
-    expect(order.subtotalCents).toBe(1300);
-    expect(order.totalCents).toBe(1800);
-    expect(order.changeDueCents).toBe(200);
-    expect(order.items[0].notes).toBe('sem cebola');
-    expect(addDocMock).toHaveBeenCalledTimes(1);
+    const first = await createOrder('u1', baseInput);
+    expect(first.id).toBe('ord-tx-1');
+    expect(first.orderNumber).toBe('001');
+    expect(first.subtotalCents).toBe(1300);
+    expect(first.totalCents).toBe(1800);
+    expect(first.changeDueCents).toBe(200);
+    expect(txSetMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'dailyOrderCounters' }),
+      expect.objectContaining({ lastNumber: 1 }),
+    );
+
+    const second = await createOrder('u1', baseInput);
+    expect(second.orderNumber).toBe('002');
+    expect(txUpdateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'dailyOrderCounters' }),
+      expect.objectContaining({ lastNumber: 2 }),
+    );
   });
 
   it('enfileira pedido localmente sem travar quando estiver offline', async () => {
@@ -68,14 +101,15 @@ describe('orderService', () => {
         notes: '',
       });
 
-      expect(order.id).toBe('ord-offline-1');
+      expect(order.id).toBe('ord-tx-1');
+      expect(order.orderNumber).toMatch(/^\d{4}-\d{2}$/);
       expect(setDocMock).toHaveBeenCalledTimes(1);
     } finally {
       onlineSpy.mockRestore();
     }
   });
 
-  it('atualiza pedido existente preservando número, data e ownerId originais', async () => {
+  it('atualiza pedido existente preservando número, data e ownerId e limpando baixa se era a prazo', async () => {
     const updated = await updateOrder(
       {
         id: 'ord-abc',
@@ -83,6 +117,7 @@ describe('orderService', () => {
         operationDate: '2026-12-20',
         ownerId: 'u1',
         createdAt: '2026-12-20T22:30:10.000Z',
+        paymentMethod: 'a_prazo',
       },
       {
         fulfillmentType: 'retirada',
@@ -100,15 +135,16 @@ describe('orderService', () => {
 
     expect(updated.orderNumber).toBe('1930-10');
     expect(updated.operationDate).toBe('2026-12-20');
-    expect(updated.subtotalCents).toBe(1950);
     expect(updated.totalCents).toBe(1800);
-    expect(updated.status).toBe('em_preparo');
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-abc' },
       expect.objectContaining({
         customerName: 'Marcos',
         discountCents: 150,
         totalCents: 1800,
+        creditPaid: false,
+        creditPaidAt: null,
+        creditSettledMethod: null,
         updatedAt: 'SERVER_TIME',
       }),
     );

@@ -3,9 +3,18 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Order } from '@/src/types/order';
 
-const { assignOrderMotoboyMock, deleteOrderMock } = vi.hoisted(() => ({
+const {
+  assignOrderMotoboyMock,
+  deleteOrderMock,
+  syncStatusMock,
+  syncAssignMock,
+  syncDeleteMock,
+} = vi.hoisted(() => ({
   assignOrderMotoboyMock: vi.fn(async () => undefined),
   deleteOrderMock: vi.fn(async () => undefined),
+  syncStatusMock: vi.fn(async () => undefined),
+  syncAssignMock: vi.fn(async () => undefined),
+  syncDeleteMock: vi.fn(async () => undefined),
 }));
 
 const SAMPLE_ORDER: Order = {
@@ -66,8 +75,13 @@ vi.mock('@/src/services/orderService', () => ({
   deleteOrder: deleteOrderMock,
 }));
 
+vi.mock('@/src/services/orderMotoboyBatchService', () => ({
+  syncOrderStatusWithMotoboy: syncStatusMock,
+  syncOrderAssignWithMotoboy: syncAssignMock,
+  syncOrderDeleteWithMotoboy: syncDeleteMock,
+}));
+
 import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
-import { updateOrderStatus } from '@/src/services/orderService';
 import type { DailyExpense } from '@/src/types/expense';
 
 const incrementFeeMock = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
@@ -122,7 +136,7 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByRole('dialog', { name: /Excluir pedido #2015-00/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Excluir pedido' }));
-    expect(deleteOrderMock).toHaveBeenCalledWith('o1');
+    expect(syncDeleteMock).toHaveBeenCalledWith('o1', []);
   });
 
   it('abre a tela de gastos ao clicar em Abrir o Serviço e no ícone de editar gastos', async () => {
@@ -189,12 +203,12 @@ describe('OrdersQueuePage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Saiu para entrega' }));
 
-    expect(updateOrderStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega', {
-      expenseTypeId: 'm1',
-      name: 'Motoboy 1',
-      feeAppliedCents: 700,
-    });
-    expect(incrementFeeMock).toHaveBeenCalledWith('d1', 700);
+    expect(syncStatusMock).toHaveBeenCalledWith(
+      'o2',
+      'saiu_para_entrega',
+      { expenseTypeId: 'm1', name: 'Motoboy 1', feeAppliedCents: 700 },
+      [{ entryId: 'd1', deltaCents: 700 }],
+    );
     expect(await screen.findByText(/saiu com Motoboy 1/i)).toBeInTheDocument();
   });
 
@@ -211,12 +225,12 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByRole('dialog', { name: /Selecionar motoboy/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Motoboy 2/i }));
-    expect(updateOrderStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega', {
-      expenseTypeId: 'm2',
-      name: 'Motoboy 2',
-      feeAppliedCents: 700,
-    });
-    expect(incrementFeeMock).toHaveBeenCalledWith('d2', 700);
+    expect(syncStatusMock).toHaveBeenCalledWith(
+      'o2',
+      'saiu_para_entrega',
+      { expenseTypeId: 'm2', name: 'Motoboy 2', feeAppliedCents: 700 },
+      [{ entryId: 'd2', deltaCents: 700 }],
+    );
   });
 
   it('soma valores vendidos sem taxas considerando desconto para fechar com Taxas', async () => {
@@ -244,12 +258,11 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByRole('dialog', { name: /Selecionar motoboy/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Motoboy 2/i }));
-    expect(assignOrderMotoboyMock).toHaveBeenCalledWith('o2', {
-      expenseTypeId: 'm2',
-      name: 'Motoboy 2',
-      feeAppliedCents: 0,
-    });
-    expect(incrementFeeMock).not.toHaveBeenCalled();
+    expect(syncAssignMock).toHaveBeenCalledWith(
+      'o2',
+      { expenseTypeId: 'm2', name: 'Motoboy 2', feeAppliedCents: 0 },
+      [],
+    );
   });
 
   it('ao tentar concluir delivery em preparo aplica saiu para entrega sem opção de concluir direto', async () => {
@@ -266,11 +279,12 @@ describe('OrdersQueuePage', () => {
     expect(screen.queryByRole('button', { name: /Concluir Direto/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Marcar Saiu para Entrega/i }));
-    expect(updateOrderStatus).toHaveBeenCalledWith('o2', 'saiu_para_entrega', {
-      expenseTypeId: 'm1',
-      name: 'Motoboy 1',
-      feeAppliedCents: 700,
-    });
+    expect(syncStatusMock).toHaveBeenCalledWith(
+      'o2',
+      'saiu_para_entrega',
+      { expenseTypeId: 'm1', name: 'Motoboy 1', feeAppliedCents: 700 },
+      [{ entryId: 'd1', deltaCents: 700 }],
+    );
   });
 
   it('exibe pedidos/concluídos e seus valores na ordem e deduz taxa do motoboy ao cancelar e excluir', async () => {
@@ -304,13 +318,46 @@ describe('OrdersQueuePage', () => {
 
     const cancelButtons = screen.getAllByRole('button', { name: 'Cancelar' });
     await user.click(cancelButtons[0]);
-    expect(updateOrderStatus).toHaveBeenCalledWith('o-out', 'cancelado', null);
-    expect(adjustFeeMock).toHaveBeenCalledWith('d1', -700);
+    expect(syncStatusMock).toHaveBeenCalledWith('o-out', 'cancelado', null, [{ entryId: 'd1', deltaCents: -700 }]);
 
-    adjustFeeMock.mockClear();
+    syncDeleteMock.mockClear();
     await user.click(screen.getByRole('button', { name: /Excluir pedido #2040-00/i }));
     await user.click(screen.getByRole('button', { name: 'Excluir pedido' }));
-    expect(deleteOrderMock).toHaveBeenCalledWith('o-out');
-    expect(adjustFeeMock).toHaveBeenCalledWith('d1', -700);
+    expect(syncDeleteMock).toHaveBeenCalledWith('o-out', [{ entryId: 'd1', deltaCents: -700 }]);
+  });
+
+  it('mostra alerta quando não há motoboys no dia e exige confirmação ao reabrir pedido a prazo quitado', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [];
+    const onEditOrder = vi.fn();
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-credit',
+          orderNumber: '005',
+          status: 'concluido',
+          fulfillmentType: 'delivery',
+          deliveryFeeCents: 500,
+          totalCents: 1800,
+          paymentMethod: 'a_prazo',
+          creditPaid: true,
+        },
+      ]);
+      return vi.fn();
+    });
+
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} onEditOrder={onEditOrder} />);
+
+    expect(screen.getByText(/Nenhum motoboy lançado para este dia/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lançar motoboys' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Reabrir e editar' }));
+    expect(onEditOrder).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /Reabrir pedido #005/i })).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole('button', { name: 'Reabrir e editar' })[1]);
+    expect(onEditOrder).toHaveBeenCalledTimes(1);
   });
 });

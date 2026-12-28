@@ -7,7 +7,7 @@ import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
-  const envFilePath = path.resolve(__dirname, '.env');
+  const envFilePath = path.resolve(import.meta.dirname, '.env');
   if (fs.existsSync(envFilePath)) {
     const raw = fs.readFileSync(envFilePath, 'utf8');
     for (const line of raw.split(/\r?\n/)) {
@@ -95,8 +95,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, { recursive: true, force: true });
@@ -125,7 +125,19 @@ export default defineConfig(() => {
     resolve: {
       dedupe: ['react', 'react-dom'],
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
+      },
+    },
+    build: {
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: 'firebase', test: /[\\/]node_modules[\\/](firebase|@firebase)[\\/]/ },
+              { name: 'vendor-ui', test: /[\\/]node_modules[\\/](react|react-dom|lucide-react|qrcode\.react)[\\/]/ },
+            ],
+          },
+        },
       },
     },
     server: {

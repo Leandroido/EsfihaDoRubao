@@ -220,4 +220,38 @@ describe('useOrderMotoboyDispatch', () => {
     });
     expect(adjustMotoboyFee).toHaveBeenCalledWith('de-1', -700);
   });
+
+  it('estorna diferença negativa quando taxa de entrega diminui após reabertura usando sync atômico', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const incrementMotoboyFee = vi.fn(async () => null);
+    const atomicOps = {
+      syncStatus: vi.fn(async () => true),
+      syncAssign: vi.fn(async () => true),
+      syncDelete: vi.fn(async () => true),
+    };
+    const motoboys = [makeMotoboy('de-1', 'João', 'et-joao')];
+    const reducedOrder = makeOrder({
+      id: 'o-reduced',
+      deliveryFeeCents: 400,
+      motoboyExpenseTypeId: 'et-joao',
+      motoboyName: 'João',
+      motoboyFeeAppliedCents: 700,
+    });
+
+    const { result } = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [reducedOrder], motoboys, changeStatus, incrementMotoboyFee, atomicOps }),
+    );
+
+    await act(async () => {
+      result.current.handleChangeStatus('o-reduced', 'saiu_para_entrega');
+    });
+
+    expect(atomicOps.syncStatus).toHaveBeenCalledWith(
+      'o-reduced',
+      'saiu_para_entrega',
+      { expenseTypeId: 'et-joao', name: 'João', feeAppliedCents: 400 },
+      [{ entryId: 'de-1', deltaCents: -300 }],
+    );
+    expect(changeStatus).not.toHaveBeenCalled();
+  });
 });

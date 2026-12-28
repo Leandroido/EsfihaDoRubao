@@ -152,6 +152,7 @@ describe('firestore.rules invariants & optimization', () => {
       'match /customers/{phoneKey}',
       'match /expenseTypes/{expenseTypeId}',
       'match /dailyExpenses/{entryId}',
+      'match /dailyOrderCounters/{operationDate}',
     ];
     for (const pattern of collections) {
       expect(RULES_CONTENT).toContain(pattern);
@@ -205,6 +206,7 @@ describe('firestore.rules invariants & optimization', () => {
       ['match /customers/{phoneKey}', ['isValidPhoneKey', 'isValidAddress', 'isValidCustomer']],
       ['match /expenseTypes/{expenseTypeId}', ['isValidExpenseType']],
       ['match /dailyExpenses/{entryId}', ['isValidDailyExpense', 'canReadDailyExpense', 'isValidDailyExpenseUpdate']],
+      ['match /dailyOrderCounters/{operationDate}', ['isValidDailyOrderCounter']],
     ];
 
     for (const [pattern, helpers] of allCollections) {

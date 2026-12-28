@@ -318,8 +318,9 @@ service cloud.firestore {
           'status', 'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
           'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
           'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
-          'changeForCents', 'changeDueCents', 'notes', 'updatedAt'
-        ]) && isValidOrder(data)) ||
+          'changeForCents', 'changeDueCents', 'notes',
+          'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt'
+        ]) && isValidOrder(data) && isValidMotoboyFields(data)) ||
       (existing.status in ['em_preparo', 'saiu_para_entrega'] &&
         diff.hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt']) &&
         isValidMotoboyFields(data)) ||
@@ -640,6 +641,30 @@ service cloud.firestore {
         request.resource.data.updatedAt == request.time &&
         isValidDailyExpenseUpdate(request.resource.data, resource.data);
       allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    function isValidDailyOrderCounter(data, operationDate) {
+      return data.operationDate is string && data.operationDate.size() == 10 &&
+        data.operationDate == operationDate &&
+        data.lastNumber is int && data.lastNumber >= 1 && data.lastNumber <= 99999 &&
+        data.updatedAt is timestamp;
+    }
+
+    match /dailyOrderCounters/{operationDate} {
+      allow get: if isAuthorized() && operationDate is string && operationDate.size() == 10;
+      allow list: if false;
+      allow create: if isAuthorized() && operationDate is string && operationDate.size() == 10 &&
+        request.resource.data.keys().hasOnly(['operationDate', 'lastNumber', 'updatedAt']) &&
+        request.resource.data.lastNumber == 1 &&
+        request.resource.data.updatedAt == request.time &&
+        isValidDailyOrderCounter(request.resource.data, operationDate);
+      allow update: if isAuthorized() && operationDate is string && operationDate.size() == 10 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastNumber', 'updatedAt']) &&
+        request.resource.data.operationDate == resource.data.operationDate &&
+        request.resource.data.lastNumber == resource.data.lastNumber + 1 &&
+        request.resource.data.updatedAt == request.time &&
+        isValidDailyOrderCounter(request.resource.data, operationDate);
+      allow delete: if isAdmin() && operationDate is string && operationDate.size() == 10;
     }
   }
 }
