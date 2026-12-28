@@ -17,22 +17,21 @@ export interface OrderMotoboyMeta {
   feeAppliedCents: number;
 }
 
-/** Atualiza o status operacional de um pedido existente e opcionalmente grava o motoboy vinculado. */
+/** Atualiza o status operacional de um pedido existente e opcionalmente grava ou limpa o motoboy vinculado. */
 export async function updateOrderStatus(
   orderId: string,
   status: OrderStatus,
-  motoboyMeta?: OrderMotoboyMeta,
+  motoboyMeta?: OrderMotoboyMeta | null,
 ): Promise<void> {
   const extra = motoboyMeta && status === 'saiu_para_entrega'
     ? {
         motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128),
         motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80),
-        motoboyFeeAppliedCents: Math.min(
-          1_000_000,
-          Math.max(0, Math.trunc(Number.isFinite(motoboyMeta.feeAppliedCents) ? motoboyMeta.feeAppliedCents : 0)),
-        ),
+        motoboyFeeAppliedCents: Math.min(1_000_000, Math.max(0, Math.trunc(Number.isFinite(motoboyMeta.feeAppliedCents) ? motoboyMeta.feeAppliedCents : 0))),
       }
-    : {};
+    : motoboyMeta === null && status === 'cancelado'
+      ? { motoboyExpenseTypeId: null, motoboyName: null, motoboyFeeAppliedCents: 0 }
+      : {};
   const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { status, ...extra, updatedAt: serverTimestamp() });
   if (isClientOffline()) {
     void promise.catch((error) => {

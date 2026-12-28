@@ -40,6 +40,8 @@ export function OrderCard({
   const { className, Icon } = STATUS_META[order.status];
   const showEditAction = Boolean(onEdit) && (order.status === 'em_preparo' || order.status === 'saiu_para_entrega' || canReopen);
   const isPickup = order.fulfillmentType === 'retirada';
+  const isAppOrder = order.channel === '99' || order.channel === 'ifood';
+  const displayedTotalCents = isAppOrder && typeof order.appNetProfitCents === 'number' ? order.appNetProfitCents : order.totalCents;
   const editLabel = order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar';
 
   return (
@@ -108,13 +110,7 @@ export function OrderCard({
           {order.motoboyName && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-sky-800">Motoboy: {order.motoboyName}</span></>)}
           {(order.discountCents ?? 0) !== 0 && (<><span className="mx-1.5" aria-hidden="true">·</span><span className={(order.discountCents ?? 0) > 0 ? 'text-[#B73116]' : 'text-emerald-700'}>{(order.discountCents ?? 0) > 0 ? `Desc. -${formatCents(order.discountCents ?? 0)}` : `Acrésc. +${formatCents(Math.abs(order.discountCents ?? 0))}`}</span></>)}
           <span className="mx-1.5" aria-hidden="true">·</span>
-          <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(order.totalCents)}</span>
-          {(order.channel === '99' || order.channel === 'ifood') && (order.appNetProfitCents ?? 0) > 0 && (
-            <><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-emerald-700">Repasse {formatCents(order.appNetProfitCents ?? 0)}</span></>
-          )}
-          {(order.channel === '99' || order.channel === 'ifood') && typeof order.appCustomerPaidCents === 'number' && (
-            <><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-[#44403C]">Pago app {formatCents(order.appCustomerPaidCents)}</span></>
-          )}
+          <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(displayedTotalCents)}</span>
         </p>
         {order.notes && <p className="mt-1 text-[#44403C]">Obs geral: {order.notes}</p>}
       </div>

@@ -454,6 +454,8 @@ describe('NewOrderPage', () => {
     await user.type(profitInput, '500');
     const paidInput = screen.getByLabelText(/Valor pago pelo cliente no app iFood/i);
     await user.type(paidInput, '890');
+    expect(profitInput.parentElement?.parentElement).toHaveClass('grid-cols-2');
+    expect(paidInput.parentElement?.parentElement).toBe(profitInput.parentElement?.parentElement);
     expect(screen.getByLabelText(/Desconto no valor total/i)).toHaveValue('1,50');
     await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
 
@@ -470,27 +472,44 @@ describe('NewOrderPage', () => {
     );
   });
 
-  it('oculta pagamento e define 99 automaticamente ao escolher canal 99 com acréscimo', async () => {
+  it('oculta pagamento e define 99 automaticamente ao escolher canal 99 com acréscimo e exibe total sem deduzir taxa na entrega', async () => {
     const user = userEvent.setup();
     render(
-      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />,
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
+        storeSettings={null}
+        onOrderCreated={vi.fn()}
+      />,
     );
 
     await openFirstTab(user, 'Carlos');
     await user.click(screen.getByRole('button', { name: '99' }));
     expect(screen.queryByRole('button', { name: 'Pix' })).not.toBeInTheDocument();
     const profitInput = screen.getByLabelText(/Valor presumido \/ repasse 99/i);
-    await user.type(profitInput, '2850');
-    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    await user.type(profitInput, '2100');
+
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
-    expect(screen.getByLabelText(/Desconto no valor total/i)).toHaveValue('-22,00');
-    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    await user.type(screen.getByLabelText('Rua ou Avenida'), 'Rua A');
+    await user.type(screen.getByLabelText('Número'), '10');
+    await user.click(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i }));
+    await user.click(screen.getByRole('button', { name: /^Centro/i }));
+
+    expect(screen.getByRole('button', { name: /Registrar pedido · R\$\s*21,00/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Registrar pedido · R\$\s*21,00/i }));
 
     expect(createOrderMock).toHaveBeenCalledWith(
       'u1',
-      expect.objectContaining({ channel: '99', paymentMethod: '99', appNetProfitCents: 2850, discountCents: -2200, changeForCents: null }),
+      expect.objectContaining({
+        channel: '99',
+        paymentMethod: '99',
+        deliveryFeeCents: 600,
+        appNetProfitCents: 2100,
+        changeForCents: null,
+      }),
     );
   });
 

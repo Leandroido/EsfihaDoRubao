@@ -161,15 +161,17 @@ describe('OrderCard', () => {
     expect(onEdit).toHaveBeenCalledWith(doneOrder);
   });
 
-  it('exibe selo 99 e iFood na fila e oculta para canal padrão loja', () => {
+  it('exibe selo 99 e iFood na fila, oculta para canal loja e mostra total do app sem deduzir a entrega', () => {
     const { rerender } = render(<OrderCard order={{ ...ORDER, channel: 'loja' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
     expect(screen.queryByText('iFood')).not.toBeInTheDocument();
     expect(screen.queryByText('99')).not.toBeInTheDocument();
 
-    rerender(<OrderCard order={{ ...ORDER, channel: '99', appNetProfitCents: 2000, appCustomerPaidCents: 2590 }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
+    rerender(<OrderCard order={{ ...ORDER, channel: '99', deliveryFeeCents: 600, appNetProfitCents: 2000, appCustomerPaidCents: 2590, totalCents: 1400 }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
     expect(screen.getByText('99', { selector: 'span' })).toBeInTheDocument();
-    expect(screen.getByText(/Repasse R\$\s*20,00/)).toBeInTheDocument();
-    expect(screen.getByText(/Pago app R\$\s*25,90/)).toBeInTheDocument();
+    expect(screen.getByText(/^R\$\s*20,00$/)).toBeInTheDocument();
+    expect(screen.queryByText(/^R\$\s*14,00$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Repasse/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pago app/i)).not.toBeInTheDocument();
 
     rerender(<OrderCard order={{ ...ORDER, channel: 'ifood' }} onPrint={vi.fn()} onChangeStatus={vi.fn()} />);
     expect(screen.getByText('iFood', { selector: 'span' })).toBeInTheDocument();

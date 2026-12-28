@@ -38,6 +38,9 @@ describe('useOrdersQueue', () => {
   it('filtra pedidos por status e exclui cancelados do total diário', () => {
     const { result } = renderHook(() => useOrdersQueue('u1'));
     expect(result.current.orders).toHaveLength(2);
+    expect(result.current.totalOrdersCount).toBe(1);
+    expect(result.current.completedOrdersCount).toBe(0);
+    expect(result.current.completedTotalCents).toBe(0);
     expect(result.current.dailyTotalCents).toBe(1500);
     act(() => {
       result.current.setStatusFilter('em_preparo');

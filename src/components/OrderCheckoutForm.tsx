@@ -5,7 +5,7 @@ import type { DeliveryZone, DeliveryZoneInput } from '@/src/types/catalog';
 import type { CustomerLookupResult, CustomerRecord } from '@/src/types/customer';
 import type { FulfillmentType, OrderAddress, OrderDraft, PaymentMethod } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
-import { formatCents } from '@/src/utils/currency';
+import { formatCents, parseReaisToCents } from '@/src/utils/currency';
 import { FULFILLMENT_TYPE_LABELS } from '@/src/utils/orderFormat';
 import type { OrderTotals } from '@/src/utils/orderMath';
 import { buildDraftWhatsappSummaryInput } from '@/src/utils/whatsappSummary';
@@ -51,6 +51,8 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
     onGetCustomerRecordByPhone: props.onGetCustomerRecordByPhone, onApplyCustomerOrder: props.onApplyCustomerOrder,
   });
   const isPickup = draft.fulfillmentType === 'retirada';
+  const isAppChannel = draft.channel === '99' || draft.channel === 'ifood';
+  const displayedTotalCents = (isAppChannel ? parseReaisToCents(draft.appNetProfitText ?? '') : null) ?? totals.totalCents;
   const routeNotes = [draft.customerDeliveryNotes?.trim(), draft.notes.trim()]
     .filter((note, idx, arr): note is string => Boolean(note) && arr.indexOf(note) === idx).join(' · ');
 
@@ -64,14 +66,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
       <h2 className="text-base font-bold text-[#1E1916]">{isPickup ? 'Retirada e Pagamento' : 'Entrega e Pagamento'}</h2>
       <OrderChannelPicker value={draft.channel ?? 'loja'} onChange={(channel) => props.onUpdateField('channel', channel)} />
       {(draft.channel === '99' || draft.channel === 'ifood') && (
-        <OrderAppFields
-          channel={draft.channel}
-          appNetProfitText={draft.appNetProfitText ?? ''}
-          appCustomerPaidText={draft.appCustomerPaidText ?? ''}
-          inputClass={INPUT_CLASS}
-          onChangeNetProfit={(value) => props.onUpdateField('appNetProfitText', value)}
-          onChangeCustomerPaid={(value) => props.onUpdateField('appCustomerPaidText', value)}
-        />
+        <OrderAppFields channel={draft.channel} appNetProfitText={draft.appNetProfitText ?? ''} appCustomerPaidText={draft.appCustomerPaidText ?? ''} inputClass={INPUT_CLASS} onChangeNetProfit={(value) => props.onUpdateField('appNetProfitText', value)} onChangeCustomerPaid={(value) => props.onUpdateField('appCustomerPaidText', value)} />
       )}
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de pedido">
@@ -124,7 +119,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
       {draft.paymentMethod === 'dinheiro' && draft.channel !== '99' && draft.channel !== 'ifood' && <CashChangePanel changeForText={draft.changeForText} changeDueCents={totals.changeDueCents} focusTrigger={cashFocusTrigger} onChange={(v) => props.onUpdateField('changeForText', v)} />}
 
       <textarea rows={2} maxLength={300} value={draft.notes} onChange={(e) => props.onUpdateField('notes', e.target.value)} placeholder="Observação geral do pedido (opcional)" className="w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] p-3 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none" />
-      <OrderDiscountAndTotals discountText={props.discountTextOverride ?? draft.discountText} isAutoDiscount={props.isAutoDiscount} isPickup={isPickup} totals={totals} onChangeDiscount={(v) => props.onUpdateField('discountText', v)} />
+      <OrderDiscountAndTotals discountText={props.discountTextOverride ?? draft.discountText} isAutoDiscount={props.isAutoDiscount} isPickup={isPickup} totals={totals} displayTotalCents={displayedTotalCents} onChangeDiscount={(v) => props.onUpdateField('discountText', v)} />
 
       <label className="flex min-h-[40px] cursor-pointer items-center gap-2 text-sm text-[#44403C]">
         <input type="checkbox" checked={printOnSave} onChange={(e) => props.onTogglePrintOnSave(e.target.checked)} className="h-4 w-4 accent-[#B73116]" />
@@ -141,7 +136,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
           </button>
         )}
         <button type="button" disabled={submitting} onClick={props.onSubmit} className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60 ${props.onCancelEdit ? 'w-full flex-1 sm:w-auto' : 'w-full'}`}>
-          <span>{submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(totals.totalCents)}`}</span>
+          <span>{submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(displayedTotalCents)}`}</span>
           {!submitting && <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white sm:inline">Ctrl+Enter</kbd>}
         </button>
       </div>

@@ -113,4 +113,18 @@ describe('orderStatusService', () => {
       },
     );
   });
+
+  it('limpa os metadados do motoboy ao cancelar pedido com motoboyMeta null', async () => {
+    await updateOrderStatus('ord-6', 'cancelado', null);
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-6' },
+      {
+        status: 'cancelado',
+        motoboyExpenseTypeId: null,
+        motoboyName: null,
+        motoboyFeeAppliedCents: 0,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+  });
 });

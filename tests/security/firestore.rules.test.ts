@@ -62,6 +62,9 @@ describe('firestore.rules invariants', () => {
     expect(RULES_CONTENT).toContain('data.appNetProfitCents - data.deliveryFeeCents');
     expect(RULES_CONTENT).toContain('appCustomerPaidCents');
     expect(RULES_CONTENT).toContain("existing().fulfillmentType == 'retirada'");
+    expect(RULES_CONTENT).toContain("incoming().status == 'cancelado'");
+    expect(RULES_CONTENT).toContain('incoming().motoboyFeeAppliedCents == 0');
+    expect(RULES_CONTENT).toContain('existing().expenseRole == \'motoboy\'');
     expect(RULES_CONTENT).toContain('allow delete: if false;');
   });
 });

@@ -26,9 +26,9 @@ export function OrderAppFields({
   const channelLabel = ORDER_CHANNEL_LABELS[channel];
 
   return (
-    <div className="space-y-3">
-      <div>
-        <label htmlFor="app-net-profit" className="mb-1 block text-xs font-semibold text-[#5C534E]">
+    <div className="grid grid-cols-2 items-start gap-2.5 sm:gap-3">
+      <div className="flex min-w-0 flex-col">
+        <label htmlFor="app-net-profit" className="mb-1 block min-h-[2rem] text-xs font-semibold text-[#5C534E]">
           Valor presumido / repasse {channelLabel} (R$) <span className="text-[#B73116]">*</span>
         </label>
         <input
@@ -43,12 +43,12 @@ export function OrderAppFields({
           className={`${inputClass} font-mono tabular-nums`}
         />
         <p className="mt-1 text-[11px] text-[#5C534E]">
-          Obrigatório. O total da venda será o repasse menos a taxa de entrega.
+          Obrigatório. Na contabilidade, o repasse desconta a taxa de entrega.
         </p>
       </div>
 
-      <div>
-        <label htmlFor="app-customer-paid" className="mb-1 block text-xs font-semibold text-[#5C534E]">
+      <div className="flex min-w-0 flex-col">
+        <label htmlFor="app-customer-paid" className="mb-1 block min-h-[2rem] text-xs font-semibold text-[#5C534E]">
           Valor pago pelo cliente no app {channelLabel} (R$)
         </label>
         <input
@@ -61,7 +61,7 @@ export function OrderAppFields({
           className={`${inputClass} font-mono tabular-nums`}
         />
         <p className="mt-1 text-[11px] text-[#5C534E]">
-          Opcional. Quando preenchido, aparece como total no resumo de WhatsApp e na comanda impressa.
+          Opcional. Aparece como total no resumo de WhatsApp e na comanda impressa.
         </p>
       </div>
     </div>

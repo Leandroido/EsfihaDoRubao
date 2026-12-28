@@ -39,6 +39,10 @@ export function useOrdersQueue(ownerId: string | undefined) {
   );
   const activeOrders = useMemo(() => orders.filter((o) => o.status !== 'cancelado'), [orders]);
   const completedOrdersCount = useMemo(() => orders.filter((o) => o.status === 'concluido').length, [orders]);
+  const completedTotalCents = useMemo(
+    () => activeOrders.filter((o) => o.status === 'concluido').reduce((acc, o) => acc + o.totalCents, 0),
+    [activeOrders],
+  );
   const totalOrdersCount = activeOrders.length;
   const dailyTotalCents = useMemo(() => activeOrders.reduce((acc, o) => acc + o.totalCents, 0), [activeOrders]);
   const dailyDeliveryOrders = useMemo(
@@ -53,7 +57,7 @@ export function useOrdersQueue(ownerId: string | undefined) {
   );
   const dailySalesWithoutFeesCents = dailyTotalCents - dailyFeesTotalCents;
 
-  const changeStatus = async (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta): Promise<boolean> => {
+  const changeStatus = async (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta | null): Promise<boolean> => {
     setError(null);
     try {
       await updateOrderStatus(orderId, nextStatus, motoboyMeta);
@@ -88,7 +92,7 @@ export function useOrdersQueue(ownerId: string | undefined) {
 
   return {
     selectedDate, setSelectedDate, statusFilter, setStatusFilter, orders, filteredOrders,
-    completedOrdersCount, totalOrdersCount, dailyTotalCents, dailySalesWithoutFeesCents,
+    completedOrdersCount, completedTotalCents, totalOrdersCount, dailyTotalCents, dailySalesWithoutFeesCents,
     dailyFeesTotalCents, dailyDeliveryOrders, loading, error, changeStatus, assignMotoboy, removeOrder,
   };
 }

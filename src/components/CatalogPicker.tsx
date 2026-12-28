@@ -114,7 +114,10 @@ export function CatalogPicker({
         <p className="py-10 text-center text-sm text-[#5C534E]">Nenhum produto ativo encontrado.</p>
       ) : (
         <>
-          <ul className="mt-3 divide-y divide-[#F0EEE8]">
+          <ul
+            aria-label="Produtos do cardápio"
+            className="mt-3 max-h-[300px] divide-y divide-[#F0EEE8] overflow-y-auto px-0.5 pr-1.5"
+          >
             {pagination.visibleItems.map((product, index) => (
               <CatalogPickerItem
                 key={product.id} product={product} quantity={qtyByProductId.get(product.id) ?? 0}

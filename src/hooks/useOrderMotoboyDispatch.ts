@@ -4,6 +4,7 @@ import type { DailyExpense } from '@/src/types/expense';
 import type { Order, OrderStatus } from '@/src/types/order';
 import { formatCents } from '@/src/utils/currency';
 import { resolveMotoboySelection } from '@/src/utils/expenseMath';
+import { applyOrderMotoboyAssignment, deductOrderMotoboyFee } from '@/src/utils/motoboyDispatchActions';
 
 export interface PendingMotoboyPick {
   order: Order;
@@ -15,13 +16,13 @@ interface UseOrderMotoboyDispatchParams {
   orders: readonly Order[];
   motoboys: readonly DailyExpense[];
   isAdmin?: boolean;
-  changeStatus: (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta) => Promise<boolean>;
+  changeStatus: (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta | null) => Promise<boolean>;
   assignMotoboy?: (orderId: string, motoboyMeta: OrderMotoboyMeta | null) => Promise<boolean>;
   incrementMotoboyFee: (entryId: string, deliveryFeeCents: number) => Promise<string | null>;
   adjustMotoboyFee?: (entryId: string, deltaCents: number) => Promise<string | null>;
 }
 
-/** Coordena seleção manual/automática de motoboy e impede concluir delivery em preparo sem sair para entrega. */
+/** Coordena seleção de motoboy, saída para entrega e dedução de taxa ao cancelar ou excluir pedidos. */
 export function useOrderMotoboyDispatch({
   orders, motoboys, isAdmin = false, changeStatus, assignMotoboy, incrementMotoboyFee, adjustMotoboyFee,
 }: UseOrderMotoboyDispatchParams) {
@@ -40,48 +41,43 @@ export function useOrderMotoboyDispatch({
     });
     if (!ok) return;
     const expenseError = await incrementMotoboyFee(motoboy.id, feeToAdd);
-    if (expenseError) { setNotice(expenseError); return; }
+    if (expenseError) { showNotice(expenseError, 'warning'); return; }
     const feeNote = feeToAdd > 0 ? ` (+ ${formatCents(feeToAdd)} nos gastos)` : '';
-    setNotice(`${prefix}Pedido #${order.orderNumber} saiu com ${motoboy.expenseName}${feeNote}.`);
+    showNotice(`${prefix}Pedido #${order.orderNumber} saiu com ${motoboy.expenseName}${feeNote}.`);
   };
 
   const applyAssignMotoboy = async (order: Order, motoboy: DailyExpense | null) => {
     setPendingPick(null);
     if (!assignMotoboy) return;
-    const alreadyApplied = order.motoboyFeeAppliedCents ?? 0;
-    const prevId = order.motoboyExpenseTypeId ?? null;
-    const prevEntry = prevId ? motoboys.find((m) => m.expenseTypeId === prevId) : undefined;
-    if (motoboy && prevId === motoboy.expenseTypeId) {
-      const diff = order.status === 'em_preparo' ? 0 : Math.max(0, order.deliveryFeeCents - alreadyApplied);
-      if (diff === 0) return;
-      if (!(await assignMotoboy(order.id, { expenseTypeId: motoboy.expenseTypeId, name: motoboy.expenseName, feeAppliedCents: alreadyApplied + diff }))) return;
-      const err = await incrementMotoboyFee(motoboy.id, diff);
-      setNotice(err ?? `Taxa de ${formatCents(diff)} somada para ${motoboy.expenseName}.`);
-      return;
+    const feedback = await applyOrderMotoboyAssignment({
+      order, motoboy, motoboys, isAdmin, assignMotoboy, incrementMotoboyFee, adjustMotoboyFee,
+    });
+    showNotice(feedback.message, feedback.tone);
+  };
+
+  const cancelOrderWithDeduction = async (order: Order) => {
+    const hasMotoboy = Boolean(order.motoboyExpenseTypeId) || (order.motoboyFeeAppliedCents ?? 0) > 0;
+    const ok = await changeStatus(order.id, 'cancelado', hasMotoboy ? null : undefined);
+    if (!ok) return;
+    const result = await deductOrderMotoboyFee(order, motoboys, adjustMotoboyFee);
+    if (result.error) { showNotice(result.error, 'warning'); return; }
+    if (result.feeDeducted > 0) {
+      showNotice(`Pedido #${order.orderNumber} cancelado e taxa de ${formatCents(result.feeDeducted)} deduzida de ${result.motoboyName}.`);
     }
-    if (order.status === 'em_preparo' && alreadyApplied === 0) {
-      const meta = motoboy ? { expenseTypeId: motoboy.expenseTypeId, name: motoboy.expenseName, feeAppliedCents: 0 } : null;
-      if (await assignMotoboy(order.id, meta)) setNotice(motoboy ? `${motoboy.expenseName} vinculado ao pedido #${order.orderNumber}.` : `Vínculo de motoboy removido do pedido #${order.orderNumber}.`);
-      return;
+  };
+
+  const deductMotoboyOnDelete = async (order: Order) => {
+    const result = await deductOrderMotoboyFee(order, motoboys, adjustMotoboyFee);
+    if (result.error) { showNotice(result.error, 'warning'); return; }
+    if (result.feeDeducted > 0) {
+      showNotice(`Pedido #${order.orderNumber} excluído e taxa de ${formatCents(result.feeDeducted)} deduzida de ${result.motoboyName}.`);
     }
-    if (alreadyApplied > 0 && (!isAdmin || !adjustMotoboyFee)) { setNotice('Apenas administradores podem trocar o motoboy após a taxa já ter sido somada.'); return; }
-    const nextFee = motoboy ? (order.status === 'em_preparo' ? 0 : Math.max(0, order.deliveryFeeCents)) : 0;
-    const meta = motoboy ? { expenseTypeId: motoboy.expenseTypeId, name: motoboy.expenseName, feeAppliedCents: nextFee } : null;
-    if (!(await assignMotoboy(order.id, meta))) return;
-    if (alreadyApplied > 0 && prevEntry && adjustMotoboyFee) {
-      const err = await adjustMotoboyFee(prevEntry.id, -alreadyApplied);
-      if (err) { setNotice(err); return; }
-    }
-    if (motoboy && nextFee > 0) {
-      const err = await incrementMotoboyFee(motoboy.id, nextFee);
-      if (err) { setNotice(err); return; }
-    }
-    setNotice(motoboy ? `${motoboy.expenseName} vinculado ao pedido #${order.orderNumber}.` : `Vínculo de motoboy removido do pedido #${order.orderNumber}.`);
   };
 
   const handleChangeStatus = (orderId: string, nextStatus: OrderStatus) => {
     showNotice(null);
     const order = orders.find((item) => item.id === orderId);
+    if (order && nextStatus === 'cancelado') { void cancelOrderWithDeduction(order); return; }
     const isDeliveryInPrep = Boolean(order) && order?.status === 'em_preparo' && order.fulfillmentType !== 'retirada';
     const redirected = isDeliveryInPrep && nextStatus === 'concluido';
     const effectiveStatus: OrderStatus = redirected ? 'saiu_para_entrega' : nextStatus;
@@ -107,7 +103,7 @@ export function useOrderMotoboyDispatch({
   };
 
   return {
-    pendingPick, notice, noticeTone, handleChangeStatus, requestSelectMotoboy,
+    pendingPick, notice, noticeTone, handleChangeStatus, requestSelectMotoboy, deductMotoboyOnDelete,
     confirmMotoboy: (motoboy: DailyExpense | null) => {
       if (!pendingPick) return;
       if (pendingPick.mode === 'assign') { void applyAssignMotoboy(pendingPick.order, motoboy); return; }

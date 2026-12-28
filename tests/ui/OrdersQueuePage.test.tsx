@@ -71,6 +71,7 @@ import { updateOrderStatus } from '@/src/services/orderService';
 import type { DailyExpense } from '@/src/types/expense';
 
 const incrementFeeMock = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
+const adjustFeeMock = vi.fn<(...args: unknown[]) => Promise<void>>(async () => undefined);
 const dailyMotoboysState: { items: DailyExpense[] } = { items: [] };
 
 vi.mock('@/src/services/expenseTypeService', () => ({
@@ -100,7 +101,7 @@ vi.mock('@/src/services/dailyExpenseOps', () => ({
     return vi.fn();
   }),
   incrementMotoboyExpenseById: (...args: unknown[]) => incrementFeeMock(...args),
-  adjustMotoboyExpenseById: vi.fn(async () => undefined),
+  adjustMotoboyExpenseById: (...args: unknown[]) => adjustFeeMock(...args),
 }));
 
 describe('OrdersQueuePage', () => {
@@ -112,7 +113,9 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByText('Lucro bruto')).toBeInTheDocument();
     expect(screen.getByText('Gastos do dia')).toBeInTheDocument();
     expect(screen.getByText('Lucro líquido')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Incluir gastos' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Incluir gastos' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir o Serviço' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar gastos do dia' })).toBeInTheDocument();
     expect(screen.queryByText('Gastos:')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Excluir pedido #2015-00/i }));
@@ -122,10 +125,27 @@ describe('OrdersQueuePage', () => {
     expect(deleteOrderMock).toHaveBeenCalledWith('o1');
   });
 
-  it('oculta botão de exclusão e faixa de lucro para atendente comum', () => {
+  it('abre a tela de gastos ao clicar em Abrir o Serviço e no ícone de editar gastos', async () => {
+    dailyMotoboysState.items = [];
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Abrir o Serviço' }));
+    expect(screen.getByRole('dialog', { name: /Gastos do dia/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('dialog', { name: /Gastos do dia/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Editar gastos do dia' }));
+    expect(screen.getByRole('dialog', { name: /Gastos do dia/i })).toBeInTheDocument();
+  });
+
+  it('oculta botão de exclusão, Abrir o Serviço e faixa de lucro para atendente comum', () => {
     dailyMotoboysState.items = [];
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abrir o Serviço' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar gastos do dia' })).not.toBeInTheDocument();
     expect(screen.queryByText('Lucro bruto')).not.toBeInTheDocument();
     expect(screen.queryByText('Lucro líquido')).not.toBeInTheDocument();
   });
@@ -143,10 +163,11 @@ describe('OrdersQueuePage', () => {
       />,
     );
 
+    expect(screen.getByText('Pedidos/Concluídos:')).toBeInTheDocument();
+    expect(screen.getByText('2/0')).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s*40,00\s*\/\s*R\$\s*0,00/)).toBeInTheDocument();
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 33,00')).toBeInTheDocument();
-    expect(screen.getByText('Total:')).toBeInTheDocument();
-    expect(screen.getByText('R$ 40,00')).toBeInTheDocument();
 
     const feesBtn = screen.getByRole('button', { name: /Taxas:.*7,00/i });
     await user.click(feesBtn);
@@ -198,7 +219,7 @@ describe('OrdersQueuePage', () => {
     expect(incrementFeeMock).toHaveBeenCalledWith('d2', 700);
   });
 
-  it('soma valores vendidos sem taxas considerando desconto para fechar com Taxas e Total', async () => {
+  it('soma valores vendidos sem taxas considerando desconto para fechar com Taxas', async () => {
     vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
       onData([{ ...SAMPLE_ORDER, fulfillmentType: 'delivery', subtotalCents: 3000, deliveryFeeCents: 700, discountCents: 500, totalCents: 3200 }]);
       return vi.fn();
@@ -206,8 +227,7 @@ describe('OrdersQueuePage', () => {
     render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 25,00')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Taxas:.*7,00/i })).toBeInTheDocument();
-    expect(screen.getAllByText('R$ 32,00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Taxas:\s*R\$\s*7,00/i })).toBeInTheDocument();
     expect(screen.queryByText('Descontos:')).not.toBeInTheDocument();
   });
 
@@ -251,5 +271,46 @@ describe('OrdersQueuePage', () => {
       name: 'Motoboy 1',
       feeAppliedCents: 700,
     });
+  });
+
+  it('exibe pedidos/concluídos e seus valores na ordem e deduz taxa do motoboy ao cancelar e excluir', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        { ...SAMPLE_ORDER, id: 'o-done', status: 'concluido', totalCents: 1300 },
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-out',
+          orderNumber: '2040-00',
+          status: 'saiu_para_entrega',
+          fulfillmentType: 'delivery',
+          deliveryFeeCents: 700,
+          totalCents: 2700,
+          motoboyExpenseTypeId: 'm1',
+          motoboyName: 'Motoboy 1',
+          motoboyFeeAppliedCents: 700,
+        },
+      ]);
+      return vi.fn();
+    });
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    expect(screen.getByText('2/1')).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s*40,00\s*\/\s*R\$\s*13,00/)).toBeInTheDocument();
+
+    const cancelButtons = screen.getAllByRole('button', { name: 'Cancelar' });
+    await user.click(cancelButtons[0]);
+    expect(updateOrderStatus).toHaveBeenCalledWith('o-out', 'cancelado', null);
+    expect(adjustFeeMock).toHaveBeenCalledWith('d1', -700);
+
+    adjustFeeMock.mockClear();
+    await user.click(screen.getByRole('button', { name: /Excluir pedido #2040-00/i }));
+    await user.click(screen.getByRole('button', { name: 'Excluir pedido' }));
+    expect(deleteOrderMock).toHaveBeenCalledWith('o-out');
+    expect(adjustFeeMock).toHaveBeenCalledWith('d1', -700);
   });
 });

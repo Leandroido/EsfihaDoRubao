@@ -188,4 +188,36 @@ describe('useOrderMotoboyDispatch', () => {
     expect(result.current.noticeTone).toBe('warning');
     expect(result.current.notice).toMatch(/Registre um motoboy/i);
   });
+
+  it('deduz a taxa do motoboy e limpa o vínculo ao cancelar pedido já atribuído', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const incrementMotoboyFee = vi.fn(async () => null);
+    const adjustMotoboyFee = vi.fn(async () => null);
+    const motoboys = [makeMotoboy('de-1', 'João', 'm1')];
+    const order = makeOrder({
+      status: 'saiu_para_entrega',
+      deliveryFeeCents: 700,
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'João',
+      motoboyFeeAppliedCents: 700,
+    });
+
+    const { result } = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [order], motoboys, changeStatus, incrementMotoboyFee, adjustMotoboyFee }),
+    );
+
+    await act(async () => {
+      result.current.handleChangeStatus('ord-1', 'cancelado');
+    });
+
+    expect(changeStatus).toHaveBeenCalledWith('ord-1', 'cancelado', null);
+    expect(adjustMotoboyFee).toHaveBeenCalledWith('de-1', -700);
+    expect(result.current.notice).toMatch(/deduzida de João/i);
+
+    adjustMotoboyFee.mockClear();
+    await act(async () => {
+      await result.current.deductMotoboyOnDelete(order);
+    });
+    expect(adjustMotoboyFee).toHaveBeenCalledWith('de-1', -700);
+  });
 });

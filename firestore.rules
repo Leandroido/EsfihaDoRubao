@@ -583,6 +583,9 @@ service cloud.firestore {
           (isValidOrderTransition(existing().status, incoming().status) && (
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
             (incoming().status == 'saiu_para_entrega' && isValidMotoboyFields(incoming()) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt'])) ||
+            (incoming().status == 'cancelado' &&
+              incoming().motoboyExpenseTypeId == null && incoming().motoboyName == null && incoming().motoboyFeeAppliedCents == 0 &&
               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt']))
           )) ||
           (existing().paymentMethod == 'a_prazo' &&
@@ -670,7 +673,7 @@ service cloud.firestore {
             incoming().diff(existing()).affectedKeys().hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt'])) ||
           (isAuthorized() &&
             existing().expenseRole == 'motoboy' &&
-            incoming().amountCents is int && incoming().amountCents >= existing().amountCents && incoming().amountCents <= 1000000 &&
+            incoming().amountCents is int && incoming().amountCents >= 0 && incoming().amountCents <= 1000000 &&
             incoming().diff(existing()).affectedKeys().hasOnly(['amountCents', 'updatedAt']))
         );
       allow delete: if isValidId(entryId) && isAdmin();

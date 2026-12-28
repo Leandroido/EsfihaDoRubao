@@ -17,6 +17,9 @@ describe('CatalogPicker', () => {
     render(<CatalogPicker products={PRODUCTS} cartItems={[]} onAdd={onAdd} onDecrement={vi.fn()} />);
 
     expect(screen.queryByText('Inativo')).not.toBeInTheDocument();
+    const list = screen.getByRole('list', { name: /Produtos do cardápio/i });
+    expect(list).toHaveClass('overflow-y-auto', 'max-h-[300px]');
+    expect(list).not.toHaveClass('overscroll-contain');
     await user.click(screen.getByRole('button', { name: 'Esfiha Doce' }));
     expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Adicionar Esfiha Chocolate/i }));

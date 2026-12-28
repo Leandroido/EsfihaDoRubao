@@ -52,19 +52,17 @@ export function OrdersQueuePage({
 
   const handleEditOrder = async (order: Order) => {
     if (!onEditOrder) return;
-    if (order.status !== 'em_preparo') {
-      const reopened = await queue.changeStatus(order.id, 'em_preparo');
-      if (!reopened) return;
-      onEditOrder({ ...order, status: 'em_preparo' });
-      return;
-    }
-    onEditOrder(order);
+    if (order.status === 'em_preparo') { onEditOrder(order); return; }
+    const reopened = await queue.changeStatus(order.id, 'em_preparo');
+    if (reopened) onEditOrder({ ...order, status: 'em_preparo' });
   };
 
   const handleConfirmDelete = async () => {
     if (!pendingDeleteOrder) return;
+    const target = pendingDeleteOrder;
     setDeleting(true);
-    await queue.removeOrder(pendingDeleteOrder.id);
+    const removed = await queue.removeOrder(target.id);
+    if (removed) await dispatch.deductMotoboyOnDelete(target);
     setDeleting(false);
     setPendingDeleteOrder(null);
   };
@@ -72,12 +70,19 @@ export function OrdersQueuePage({
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 px-3 py-4 sm:px-6 sm:py-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila de Pedidos</h1>
+        <div className="flex items-center gap-2.5">
+          <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila de Pedidos</h1>
+          {isAdmin && (
+            <button type="button" onClick={() => setExpensesModalOpen(true)} className="inline-flex min-h-[38px] items-center rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700">
+              Abrir o Serviço
+            </button>
+          )}
+        </div>
         <OrdersQueueHeaderStats
           selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
           feesTotalCents={queue.dailyFeesTotalCents} dailyTotalCents={queue.dailyTotalCents}
-          completedOrdersCount={queue.completedOrdersCount} totalOrdersCount={queue.totalOrdersCount}
-          onDateChange={queue.setSelectedDate}
+          completedOrdersCount={queue.completedOrdersCount} completedTotalCents={queue.completedTotalCents}
+          totalOrdersCount={queue.totalOrdersCount} onDateChange={queue.setSelectedDate}
           onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents })}
         />
       </div>
@@ -113,12 +118,9 @@ export function OrdersQueuePage({
           {queue.filteredOrders.map((order) => (
             <OrderCard
               key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
-              hasMotoboys={dailyMotoboys.motoboys.length > 0}
-              canEditMotoboy={isAdmin || (order.motoboyFeeAppliedCents ?? 0) === 0}
-              onSelectMotoboy={dispatch.requestSelectMotoboy}
-              onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
-              onEdit={onEditOrder ? (target) => void handleEditOrder(target) : undefined}
-              onRequestDelete={setPendingDeleteOrder}
+              hasMotoboys={dailyMotoboys.motoboys.length > 0} canEditMotoboy={isAdmin || (order.motoboyFeeAppliedCents ?? 0) === 0}
+              onSelectMotoboy={dispatch.requestSelectMotoboy} onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
+              onEdit={onEditOrder ? (target) => void handleEditOrder(target) : undefined} onRequestDelete={setPendingDeleteOrder}
             />
           ))}
         </div>
@@ -129,19 +131,16 @@ export function OrdersQueuePage({
           open={expensesModalOpen} dateIso={queue.selectedDate} expenseTypes={expenseTypes.expenseTypes}
           expenses={dailyExpenses.expenses} loading={dailyExpenses.loading} error={dailyExpenses.error ?? expenseTypes.error}
           profitSummary={profitSummary} onAdd={dailyExpenses.addExpense} onEdit={dailyExpenses.editExpense}
-          onRemove={(id) => void dailyExpenses.removeExpense(id)}
-          onCopyPrevious={() => dailyExpenses.copyFromPreviousDay(expenseTypes.expenseTypes)}
+          onRemove={(id) => void dailyExpenses.removeExpense(id)} onCopyPrevious={() => dailyExpenses.copyFromPreviousDay(expenseTypes.expenseTypes)}
           onClose={() => setExpensesModalOpen(false)}
         />
       )}
       <SelectMotoboyModal
         order={dispatch.pendingPick?.order ?? null} options={dispatch.pendingPick?.options ?? []}
-        mode={dispatch.pendingPick?.mode ?? 'dispatch'}
-        onConfirm={dispatch.confirmMotoboy} onCancel={dispatch.cancelMotoboy}
+        mode={dispatch.pendingPick?.mode ?? 'dispatch'} onConfirm={dispatch.confirmMotoboy} onCancel={dispatch.cancelMotoboy}
       />
       <DeleteOrderConfirmModal
-        order={pendingDeleteOrder} deleting={deleting}
-        onCancel={() => setPendingDeleteOrder(null)} onConfirm={() => void handleConfirmDelete()}
+        order={pendingDeleteOrder} deleting={deleting} onCancel={() => setPendingDeleteOrder(null)} onConfirm={() => void handleConfirmDelete()}
       />
     </div>
   );

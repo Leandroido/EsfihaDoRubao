@@ -6,6 +6,7 @@ interface OrderDiscountAndTotalsProps {
   isAutoDiscount?: boolean;
   isPickup: boolean;
   totals: OrderTotals;
+  displayTotalCents?: number;
   onChangeDiscount: (value: string) => void;
 }
 
@@ -15,6 +16,7 @@ export function OrderDiscountAndTotals({
   isAutoDiscount = false,
   isPickup,
   totals,
+  displayTotalCents,
   onChangeDiscount,
 }: OrderDiscountAndTotalsProps) {
   return (
@@ -64,7 +66,7 @@ export function OrderDiscountAndTotals({
         )}
         <div className="flex justify-between pt-1 text-base font-bold text-[#1E1916]">
           <span>Total</span>
-          <span className="font-mono tabular-nums">{formatCents(totals.totalCents)}</span>
+          <span className="font-mono tabular-nums">{formatCents(displayTotalCents ?? totals.totalCents)}</span>
         </div>
       </div>
     </div>

@@ -7,23 +7,26 @@ interface OrdersQueueHeaderStatsProps {
   feesTotalCents: number;
   dailyTotalCents: number;
   completedOrdersCount: number;
+  completedTotalCents: number;
   totalOrdersCount: number;
   onDateChange: (dateIso: string) => void;
   onOpenFeesReport: () => void;
 }
 
-/** Barra de resumo de pedidos (feitos/concluídos), valor sem taxas, taxas e total do topo da Fila de Pedidos. */
+/** Barra de resumo do topo da Fila de Pedidos: pedidos/concluídos e seus valores, sem taxas, taxas e total. */
 export function OrdersQueueHeaderStats({
-  selectedDate, salesWithoutFeesCents, feesTotalCents, dailyTotalCents, completedOrdersCount, totalOrdersCount, onDateChange, onOpenFeesReport,
+  selectedDate, salesWithoutFeesCents, feesTotalCents, dailyTotalCents, completedOrdersCount, completedTotalCents, totalOrdersCount, onDateChange, onOpenFeesReport,
 }: OrdersQueueHeaderStatsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div
-        title="Quantidade de pedidos concluídos em relação ao total de pedidos feitos no dia (exceto cancelados)"
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]"
+        title="Pedidos ativos / pedidos concluídos no dia e seus respectivos valores totais (exceto cancelados)"
+        className="inline-flex min-h-[40px] flex-wrap items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 py-1 text-xs font-semibold text-[#5C534E]"
       >
-        <span>Pedidos:</span>
-        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{completedOrdersCount}/{totalOrdersCount}</span>
+        <span>Pedidos/Concluídos:</span>
+        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{totalOrdersCount}/{completedOrdersCount}</span>
+        <span className="text-[#A8A29E]" aria-hidden="true">·</span>
+        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(dailyTotalCents)} / {formatCents(completedTotalCents)}</span>
       </div>
       <div
         title="Soma dos valores vendidos sem as taxas de entrega (Total - Taxas)"
@@ -42,10 +45,6 @@ export function OrdersQueueHeaderStats({
         <span>Taxas:</span>
         <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(feesTotalCents)}</span>
       </button>
-      <div className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]">
-        <span>Total:</span>
-        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(dailyTotalCents)}</span>
-      </div>
       <input
         type="date"
         aria-label="Data da fila"
