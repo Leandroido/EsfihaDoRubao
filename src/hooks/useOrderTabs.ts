@@ -3,16 +3,12 @@ import type { DeliveryZone, Product } from '@/src/types/catalog';
 import type { CustomerLookupResult } from '@/src/types/customer';
 import type { FulfillmentType, Order, OrderAddress, OrderDraft, OrderInput, PaymentMethod } from '@/src/types/order';
 import { createOrder, updateOrder } from '@/src/services/orderService';
+import { recordErrorLog } from '@/src/services/errorLogService';
 import { parseReaisToCents } from '@/src/utils/currency';
-import {
-  addProductToItems, decrementProductInItems, EMPTY_ORDER_DRAFT, setProductQuantityInItems,
-  toggleItemGiftInItems, updateItemNoteInItems, updateItemUnitPriceInItems,
-} from '@/src/utils/orderDraftHelpers';
+import { addProductToItems, decrementProductInItems, EMPTY_ORDER_DRAFT, setProductQuantityInItems, toggleItemGiftInItems, updateItemNoteInItems, updateItemUnitPriceInItems } from '@/src/utils/orderDraftHelpers';
 import { buildOrderTotals } from '@/src/utils/orderMath';
-import {
-  appendOrderEditTab, appendOrderTab, closeOrderTab, getNextOrderTabSequence,
-  loadOrderTabsState, ORDER_TABS_STORAGE_KEY, saveOrderTabsState, updateOrderTabDraft,
-} from '@/src/utils/orderTabsHelpers';
+import { formatOrderSaveError } from '@/src/utils/orderSubmitError';
+import { appendOrderEditTab, appendOrderTab, closeOrderTab, getNextOrderTabSequence, loadOrderTabsState, ORDER_TABS_STORAGE_KEY, saveOrderTabsState, updateOrderTabDraft } from '@/src/utils/orderTabsHelpers';
 import { buildCustomerDraftOverrides, buildValidatedOrderPayload, resolveDraftDeliveryFeeCents } from '@/src/utils/orderTabsSubmitHelpers';
 
 /** Gerencia múltiplas abas de rascunho de pedido persistidas em localStorage e envio/edição no Firestore. */
@@ -96,8 +92,12 @@ export function useOrderTabs(
       if (onUpsertCustomer) void onUpsertCustomer(ownerId, payload, draft.customerDeliveryNotes);
       setState((prev) => closeOrderTab(prev, activeTab.id));
       return saved;
-    } catch {
-      setError('Não foi possível salvar o pedido. Verifique sua conexão.');
+    } catch (err) {
+      if (!(err instanceof Error && err.message.startsWith('{"error":'))) {
+        const msg = err instanceof Error ? err.message : String(err);
+        recordErrorLog({ source: 'app', message: msg, details: err instanceof Error && err.stack ? err.stack : msg });
+      }
+      setError(formatOrderSaveError(err, Boolean(activeTab.editingOrder)));
       return null;
     } finally {
       setSubmitting(false);

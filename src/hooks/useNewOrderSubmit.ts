@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { CustomerRecord } from '@/src/types/customer';
 import type { Order, OrderDraft, OrderDraftTab } from '@/src/types/order';
+import { formatCreditLookupError } from '@/src/utils/orderSubmitError';
 
 interface UseNewOrderSubmitParams {
   activeTab: OrderDraftTab | null;
@@ -52,8 +53,8 @@ export function useNewOrderSubmit(params: UseNewOrderSubmitParams) {
           setCreditConfirmOpen(true);
           return;
         }
-      } catch {
-        setError('Não foi possível verificar o cadastro do cliente para venda a prazo. Verifique sua conexão.');
+      } catch (err) {
+        setError(formatCreditLookupError(err));
         return;
       }
     }

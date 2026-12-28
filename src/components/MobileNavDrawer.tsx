@@ -12,7 +12,7 @@ interface MobileNavDrawerProps {
 
 const ITEMS: Array<{ id: AppTab; label: string; Icon: typeof PlusCircle }> = [
   { id: 'novo', label: 'Novo Pedido', Icon: PlusCircle },
-  { id: 'fila', label: 'Fila do Dia', Icon: ClipboardList },
+  { id: 'fila', label: 'Pedidos', Icon: ClipboardList },
   { id: 'relatorios', label: 'Relatórios', Icon: BarChart3 },
   { id: 'catalogo', label: 'Cadastros', Icon: LayoutGrid },
   { id: 'configuracoes', label: 'Configurações', Icon: Settings },

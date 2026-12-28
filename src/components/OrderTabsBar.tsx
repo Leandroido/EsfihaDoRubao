@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react';
+import { RotateCcw, Plus, Trash2 } from 'lucide-react';
 import type { OrderDraftTab } from '@/src/types/order';
 import { getOrderTabTitle } from '@/src/utils/orderTabsHelpers';
 
@@ -8,6 +8,7 @@ interface OrderTabsBarProps {
   onSelectTab: (tabId: string) => void;
   onRequestCloseTab: (tab: OrderDraftTab) => void;
   onRequestNewTab: () => void;
+  onCancelEditTab?: () => void;
 }
 
 /** Barra horizontal de abas dos pedidos em preenchimento com botão para abrir novo pedido. */
@@ -17,6 +18,7 @@ export function OrderTabsBar({
   onSelectTab,
   onRequestCloseTab,
   onRequestNewTab,
+  onCancelEditTab,
 }: OrderTabsBarProps) {
   return (
     <div className="mb-3 flex items-center gap-2 overflow-x-auto pb-1">
@@ -24,6 +26,18 @@ export function OrderTabsBar({
         {tabs.map((tab) => {
           const isActive = tab.id === activeTabId;
           const title = getOrderTabTitle(tab);
+          const isEditing = Boolean(tab.editingOrder);
+          const closeLabel = isEditing ? `Cancelar edição de ${title}` : `Excluir aba ${title}`;
+
+          const handleActionClick = (e: React.MouseEvent) => {
+            e.stopPropagation();
+            if (isEditing && isActive && onCancelEditTab) {
+              onCancelEditTab();
+              return;
+            }
+            onRequestCloseTab(tab);
+          };
+
           return (
             <div
               key={tab.id}
@@ -44,16 +58,16 @@ export function OrderTabsBar({
               </button>
               <button
                 type="button"
-                onClick={() => onRequestCloseTab(tab)}
-                aria-label={`Fechar aba ${title}`}
-                title={`Fechar ${title}`}
+                onClick={handleActionClick}
+                aria-label={closeLabel}
+                title={closeLabel}
                 className={`flex h-10 w-8 shrink-0 items-center justify-center transition-colors focus:outline-none ${
                   isActive
                     ? 'text-white/75 hover:bg-white/10 hover:text-white'
                     : 'text-[#78716C] hover:bg-[#FDF2EE] hover:text-[#B73116]'
                 }`}
               >
-                <X className="h-3.5 w-3.5" />
+                {isEditing ? <RotateCcw className="h-3.5 w-3.5" /> : <Trash2 className="h-3.5 w-3.5" />}
               </button>
             </div>
           );

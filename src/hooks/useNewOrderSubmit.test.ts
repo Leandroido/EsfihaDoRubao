@@ -88,4 +88,16 @@ describe('useNewOrderSubmit', () => {
     expect(params.closeTab).toHaveBeenCalledWith('tab-1');
     expect(params.onSuccessMessage).toHaveBeenCalledWith('Edição do pedido #1900-01 cancelada.');
   });
+
+  it('mostra erro específico de permissão quando falha a consulta de cliente a prazo', async () => {
+    const params = createParams({
+      draft: { ...DRAFT, paymentMethod: 'a_prazo' },
+      onGetCustomerRecordByPhone: vi.fn(async () => {
+        throw new Error(JSON.stringify({ error: 'permission-denied' }));
+      }),
+    });
+    const { result } = renderHook(() => useNewOrderSubmit(params));
+    await act(async () => { await result.current.handleSubmit(); });
+    expect(params.setError).toHaveBeenCalledWith(expect.stringContaining('Sem permissão'));
+  });
 });

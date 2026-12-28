@@ -4,57 +4,56 @@ import { buildOrderTotals } from './orderMath';
 import { sanitizeText, VALIDATION_LIMITS } from './validation';
 
 const SETTLED_METHODS: readonly SettledPaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
+const normalizeChannel = (v: unknown): OrderChannel => (v === '99' || v === 'ifood' ? v : 'loja');
 
-/** Normaliza o canal de origem do pedido para 'loja', '99' ou 'ifood'. */
-function normalizeOrderChannel(value: unknown): OrderChannel {
-  return value === '99' || value === 'ifood' ? value : 'loja';
+function sanitizeAddress(address?: Partial<OrderInput['address']>): Order['address'] {
+  const cep = sanitizeText(address?.cep ?? '', 9);
+  const city = sanitizeText(address?.city ?? '', 80);
+  const state = sanitizeText(address?.state ?? '', 2).toUpperCase();
+  return {
+    street: sanitizeText(address?.street ?? '', VALIDATION_LIMITS.streetMax),
+    number: sanitizeText(address?.number ?? '', VALIDATION_LIMITS.numberMax),
+    neighborhood: sanitizeText(address?.neighborhood ?? '', VALIDATION_LIMITS.neighborhoodMax),
+    complement: sanitizeText(address?.complement ?? '', VALIDATION_LIMITS.complementMax),
+    ...(cep ? { cep } : {}), ...(city ? { city } : {}), ...(state ? { state } : {}),
+  };
 }
 
-function sanitizeAddress(address: OrderInput['address']): Order['address'] {
-  return {
-    street: sanitizeText(address.street, VALIDATION_LIMITS.streetMax),
-    number: sanitizeText(address.number, VALIDATION_LIMITS.numberMax),
-    neighborhood: sanitizeText(address.neighborhood, VALIDATION_LIMITS.neighborhoodMax),
-    complement: sanitizeText(address.complement, VALIDATION_LIMITS.complementMax),
-    ...(address.cep ? { cep: sanitizeText(address.cep, 9) } : {}),
-    ...(address.city ? { city: sanitizeText(address.city, 80) } : {}),
-    ...(address.state ? { state: sanitizeText(address.state, 2).toUpperCase() } : {}),
-  };
+function normalizeOrderItems(raw: unknown): OrderItem[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object')).map((i) => ({
+    productId: String(i.productId ?? ''),
+    productName: String(i.productName ?? 'Item'),
+    unitPriceCents: typeof i.unitPriceCents === 'number' && Number.isFinite(i.unitPriceCents) ? i.unitPriceCents : 0,
+    ...(typeof i.originalUnitPriceCents === 'number' ? { originalUnitPriceCents: i.originalUnitPriceCents } : {}),
+    ...(typeof i.isGift === 'boolean' ? { isGift: i.isGift } : {}),
+    quantity: typeof i.quantity === 'number' && Number.isFinite(i.quantity) && i.quantity > 0 ? Math.trunc(i.quantity) : 1,
+    notes: String(i.notes ?? ''),
+  }));
 }
 
 /** Converte um documento bruto do Firestore em um objeto Order tipado. */
 export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>, fallbackDate: string, toIso: (value: unknown) => string): Order {
-  const fulfillmentType: FulfillmentType = data.fulfillmentType === 'retirada' ? 'retirada' : 'delivery';
   const settled = SETTLED_METHODS.includes(data.creditSettledMethod as SettledPaymentMethod) ? (data.creditSettledMethod as SettledPaymentMethod) : null;
   return {
-    id,
-    orderNumber: String(data.orderNumber ?? ''),
-    operationDate: String(data.operationDate ?? fallbackDate),
-    status: data.status as OrderStatus,
-    channel: normalizeOrderChannel(data.channel),
-    fulfillmentType,
-    items: Array.isArray(data.items) ? (data.items as OrderItem[]) : [],
-    customerName: String(data.customerName ?? ''),
-    customerPhone: String(data.customerPhone ?? ''),
-    address: data.address as Order['address'],
-    subtotalCents: Number(data.subtotalCents ?? 0),
-    deliveryFeeCents: Number(data.deliveryFeeCents ?? 0),
+    id, orderNumber: String(data.orderNumber ?? ''), operationDate: String(data.operationDate ?? fallbackDate),
+    status: data.status as OrderStatus, channel: normalizeChannel(data.channel),
+    fulfillmentType: data.fulfillmentType === 'retirada' ? 'retirada' : 'delivery',
+    items: normalizeOrderItems(data.items),
+    customerName: String(data.customerName ?? ''), customerPhone: String(data.customerPhone ?? ''),
+    address: sanitizeAddress((data.address ?? {}) as Partial<Order['address']>),
+    subtotalCents: Number(data.subtotalCents ?? 0), deliveryFeeCents: Number(data.deliveryFeeCents ?? 0),
     discountCents: typeof data.discountCents === 'number' ? data.discountCents : 0,
     ...(typeof data.appNetProfitCents === 'number' ? { appNetProfitCents: data.appNetProfitCents } : {}),
-    totalCents: Number(data.totalCents ?? 0),
-    paymentMethod: data.paymentMethod as Order['paymentMethod'],
+    totalCents: Number(data.totalCents ?? 0), paymentMethod: data.paymentMethod as Order['paymentMethod'],
     ...(typeof data.creditPaid === 'boolean' ? { creditPaid: data.creditPaid } : {}),
-    creditPaidAt: data.creditPaidAt ? toIso(data.creditPaidAt) : null,
-    creditSettledMethod: settled,
+    creditPaidAt: data.creditPaidAt ? toIso(data.creditPaidAt) : null, creditSettledMethod: settled,
     changeForCents: typeof data.changeForCents === 'number' ? data.changeForCents : null,
-    changeDueCents: Number(data.changeDueCents ?? 0),
-    notes: String(data.notes ?? ''),
+    changeDueCents: Number(data.changeDueCents ?? 0), notes: String(data.notes ?? ''),
     ...(typeof data.motoboyExpenseTypeId === 'string' || data.motoboyExpenseTypeId === null ? { motoboyExpenseTypeId: data.motoboyExpenseTypeId } : {}),
     ...(typeof data.motoboyName === 'string' || data.motoboyName === null ? { motoboyName: data.motoboyName } : {}),
     ...(typeof data.motoboyFeeAppliedCents === 'number' ? { motoboyFeeAppliedCents: data.motoboyFeeAppliedCents } : {}),
-    ownerId: String(data.ownerId ?? ''),
-    createdAt: toIso(data.createdAt),
-    updatedAt: toIso(data.updatedAt),
+    ownerId: String(data.ownerId ?? ''), createdAt: toIso(data.createdAt), updatedAt: toIso(data.updatedAt),
   };
 }
 
@@ -62,38 +61,29 @@ export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>
 export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date = new Date()) {
   const fulfillmentType: FulfillmentType = input.fulfillmentType === 'retirada' ? 'retirada' : 'delivery';
   const cleanItems: OrderItem[] = input.items.map((item) => {
-    const unitPriceCents = Math.max(0, Math.trunc(item.unitPriceCents));
+    const unitPriceCents = Math.min(VALIDATION_LIMITS.maxPriceCents, Math.max(0, Math.trunc(Number.isFinite(item.unitPriceCents) ? item.unitPriceCents : 0)));
+    const quantity = Math.min(999, Math.max(1, Math.trunc(Number.isFinite(item.quantity) ? item.quantity : 1)));
     return {
-      productId: sanitizeText(item.productId, 128),
-      productName: sanitizeText(item.productName, VALIDATION_LIMITS.productNameMax),
-      unitPriceCents,
-      isGift: Boolean(item.isGift || unitPriceCents === 0),
-      quantity: Math.trunc(item.quantity),
-      notes: sanitizeText(item.notes, VALIDATION_LIMITS.itemNotesMax),
+      productId: sanitizeText(item.productId ?? '', 128),
+      productName: sanitizeText(item.productName ?? '', VALIDATION_LIMITS.productNameMax) || 'Item',
+      unitPriceCents, isGift: Boolean(item.isGift || unitPriceCents === 0), quantity,
+      notes: sanitizeText(item.notes ?? '', VALIDATION_LIMITS.itemNotesMax),
     };
   });
   const changeForCents = input.paymentMethod === 'dinheiro' && input.changeForCents !== null ? Math.trunc(input.changeForCents) : null;
-  const effectiveFee = fulfillmentType === 'retirada' ? 0 : input.deliveryFeeCents;
-  const totals = buildOrderTotals(cleanItems, effectiveFee, input.paymentMethod, changeForCents, input.discountCents ?? 0);
-  const channel = normalizeOrderChannel(input.channel);
+  const totals = buildOrderTotals(cleanItems, fulfillmentType === 'retirada' ? 0 : input.deliveryFeeCents, input.paymentMethod, changeForCents, input.discountCents ?? 0);
+  const channel = normalizeChannel(input.channel);
   const hasAppProfit = (channel === '99' || channel === 'ifood') && typeof input.appNetProfitCents === 'number' && Number.isFinite(input.appNetProfitCents) && input.appNetProfitCents >= 0;
-  const appNetProfitCents = hasAppProfit ? Math.min(10_000_000, Math.trunc(input.appNetProfitCents!)) : undefined;
   return {
-    orderNumber: generateOrderNumber(now),
-    operationDate: getLocalDateIso(now),
-    status: 'em_preparo' as OrderStatus,
-    channel,
-    fulfillmentType,
-    items: cleanItems,
+    orderNumber: generateOrderNumber(now), operationDate: getLocalDateIso(now), status: 'em_preparo' as OrderStatus,
+    channel, fulfillmentType, items: cleanItems,
     customerName: sanitizeText(input.customerName, VALIDATION_LIMITS.customerNameMax),
     customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
     address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address),
     ...totals,
-    ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}),
+    ...(hasAppProfit ? { appNetProfitCents: Math.min(10_000_000, Math.trunc(input.appNetProfitCents!)) } : {}),
     paymentMethod: input.paymentMethod,
     ...(input.paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
-    changeForCents,
-    notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax),
-    ownerId,
+    changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ownerId,
   };
 }

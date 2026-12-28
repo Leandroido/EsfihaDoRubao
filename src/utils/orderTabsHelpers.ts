@@ -48,22 +48,15 @@ export function createOrderDraftTab(
   };
 }
 
-/** Abre uma aba de edição para um pedido existente (ou foca a aba se já estiver aberta). */
+/** Abre uma aba de edição para um pedido existente (ou foca e atualiza a aba se já estiver aberta). */
 export function appendOrderEditTab(state: OrderTabsState, order: Order, zones: DeliveryZone[]): OrderTabsState {
   const existing = state.tabs.find((tab) => tab.editingOrder?.id === order.id);
-  if (existing) return { ...state, activeTabId: existing.id };
-  const tab: OrderDraftTab = {
-    id: `edit-${order.id}`,
-    fallbackLabel: `#${order.orderNumber}`,
-    draft: orderToDraft(order, zones),
-    editingOrder: {
-      id: order.id,
-      orderNumber: order.orderNumber,
-      operationDate: order.operationDate,
-      ownerId: order.ownerId,
-      createdAt: order.createdAt,
-    },
-  };
+  const nextDraft = orderToDraft(order, zones);
+  const editingMeta = { id: order.id, orderNumber: order.orderNumber, operationDate: order.operationDate, ownerId: order.ownerId, createdAt: order.createdAt };
+  if (existing) {
+    return { ...state, activeTabId: existing.id, tabs: state.tabs.map((t) => (t.id === existing.id ? { ...t, draft: nextDraft, editingOrder: editingMeta } : t)) };
+  }
+  const tab: OrderDraftTab = { id: `edit-${order.id}`, fallbackLabel: `#${order.orderNumber}`, draft: nextDraft, editingOrder: editingMeta };
   return { tabs: [...state.tabs, tab], activeTabId: tab.id, nextSequence: getNextOrderTabSequence(state) };
 }
 

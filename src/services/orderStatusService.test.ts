@@ -67,4 +67,22 @@ describe('orderStatusService', () => {
     updateDocMock.mockRejectedValueOnce(new Error('permission-denied'));
     await expect(settleCreditOrder('ord-3', 'dinheiro')).rejects.toThrow(/permission-denied/);
   });
+
+  it('sanitiza os metadados do motoboy ao atualizar para saiu_para_entrega', async () => {
+    await updateOrderStatus('ord-4', 'saiu_para_entrega', {
+      expenseTypeId: ' et-motoboy-1 ',
+      name: ' Entregador 1 ',
+      feeAppliedCents: 700.9,
+    });
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-4' },
+      {
+        status: 'saiu_para_entrega',
+        motoboyExpenseTypeId: 'et-motoboy-1',
+        motoboyName: 'Entregador 1',
+        motoboyFeeAppliedCents: 700,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+  });
 });

@@ -23,6 +23,7 @@ const VALID_ORDER: OrderInput = {
 describe('validation utils', () => {
   it('trunca e remove espaços extras', () => {
     expect(sanitizeText('  abcde  ', 3)).toBe('abc');
+    expect(sanitizeText(undefined as unknown as string, 10)).toBe('');
   });
 
   it('valida ingredientes simples e compostos corretamente', () => {

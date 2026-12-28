@@ -48,6 +48,7 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
   const now = new Date();
   const payload = buildOrderPayload(meta.ownerId, input, now);
   const editableFields = {
+    status: 'em_preparo' as const,
     channel: payload.channel,
     fulfillmentType: payload.fulfillmentType,
     items: payload.items,
@@ -57,16 +58,10 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
     subtotalCents: payload.subtotalCents,
     deliveryFeeCents: payload.deliveryFeeCents,
     discountCents: payload.discountCents,
-    ...(payload.appNetProfitCents !== undefined
-      ? { appNetProfitCents: payload.appNetProfitCents }
-      : payload.channel === '99' || payload.channel === 'ifood'
-        ? { appNetProfitCents: 0 }
-        : {}),
+    ...(payload.appNetProfitCents !== undefined ? { appNetProfitCents: payload.appNetProfitCents } : payload.channel === '99' || payload.channel === 'ifood' ? { appNetProfitCents: 0 } : {}),
     totalCents: payload.totalCents,
     paymentMethod: payload.paymentMethod,
-    ...(payload.paymentMethod === 'a_prazo'
-      ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null }
-      : {}),
+    ...(payload.paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
     changeForCents: payload.changeForCents,
     changeDueCents: payload.changeDueCents,
     notes: payload.notes,
@@ -75,14 +70,8 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
 
   const promise = updateDoc(doc(db, COLLECTION_NAME, meta.id), editableFields);
   const updatedOrder: Order = {
-    ...payload,
-    id: meta.id,
-    orderNumber: meta.orderNumber,
-    operationDate: meta.operationDate,
-    status: 'em_preparo',
-    ownerId: meta.ownerId,
-    createdAt: meta.createdAt,
-    updatedAt: now.toISOString(),
+    ...payload, id: meta.id, orderNumber: meta.orderNumber, operationDate: meta.operationDate,
+    status: 'em_preparo', ownerId: meta.ownerId, createdAt: meta.createdAt, updatedAt: now.toISOString(),
   };
 
   if (isClientOffline()) {

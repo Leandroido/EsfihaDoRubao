@@ -69,13 +69,13 @@ describe('NewOrderPage', () => {
     await user.type(screen.getByPlaceholderText(/Nome do cliente/i), 'João Silva');
     expect(screen.getByRole('tab', { name: 'João Silva' })).toBeInTheDocument();
 
-    // Fecha aba vazia sem confirmação
-    await user.click(screen.getByRole('button', { name: /Fechar aba João Silva/i }));
+    // Exclui aba vazia sem confirmação
+    await user.click(screen.getByRole('button', { name: /Excluir aba João Silva/i }));
     expect(screen.queryByRole('tab', { name: 'João Silva' })).not.toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Maria' })).toHaveAttribute('aria-selected', 'true');
 
-    // Fecha aba com itens exige confirmação
-    await user.click(screen.getByRole('button', { name: /Fechar aba Maria/i }));
+    // Exclui aba com itens exige confirmação
+    await user.click(screen.getByRole('button', { name: /Excluir aba Maria/i }));
     expect(screen.getByRole('dialog', { name: /Fechar aba Maria/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Voltar' }));
     expect(screen.getByRole('tab', { name: 'Maria' })).toBeInTheDocument();
@@ -207,8 +207,7 @@ describe('NewOrderPage', () => {
     expect(pendingRequest).toBeNull();
     expect(screen.getByRole('heading', { name: /Editando Pedido #2055-00/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Fechar aba #2055-00/i }));
-    await user.click(screen.getByRole('button', { name: 'Fechar aba' }));
+    await user.click(screen.getByRole('button', { name: /Cancelar edição de #2055-00/i }));
     expect(screen.queryByRole('heading', { name: /Editando Pedido #2055-00/i })).not.toBeInTheDocument();
 
     unmount();

@@ -94,6 +94,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
       <NewOrderHeader
         editingOrder={editingOrder} successMsg={successMsg} tabs={orderTabs.tabs} activeTabId={orderTabs.activeTabId}
         onSelectTab={orderTabs.selectTab} onRequestCloseTab={(t) => (t.draft.items.length > 0 ? setPendingCloseTab(t) : orderTabs.closeTab(t.id))} onRequestNewTab={() => setNewTabModalOpen(true)}
+        onCancelEditTab={editingOrder ? submit.handleCancelEdit : undefined}
         onTestPrint={props.onTestPrint}
       />
       {!hasActiveTab ? (

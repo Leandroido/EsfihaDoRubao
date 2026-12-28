@@ -10,6 +10,7 @@ interface NewOrderHeaderProps {
   onSelectTab: (tabId: string) => void;
   onRequestCloseTab: (tab: OrderDraftTab) => void;
   onRequestNewTab: () => void;
+  onCancelEditTab?: () => void;
   onTestPrint?: () => void;
 }
 
@@ -22,6 +23,7 @@ export function NewOrderHeader({
   onSelectTab,
   onRequestCloseTab,
   onRequestNewTab,
+  onCancelEditTab,
   onTestPrint,
 }: NewOrderHeaderProps) {
   return (
@@ -59,6 +61,7 @@ export function NewOrderHeader({
           onSelectTab={onSelectTab}
           onRequestCloseTab={onRequestCloseTab}
           onRequestNewTab={onRequestNewTab}
+          onCancelEditTab={onCancelEditTab}
         />
       )}
     </>

@@ -71,10 +71,11 @@ export function OrdersQueuePage({
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 px-3 py-4 sm:px-6 sm:py-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila do Dia</h1>
+        <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila de Pedidos</h1>
         <OrdersQueueHeaderStats
           selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
           feesTotalCents={queue.dailyFeesTotalCents} dailyTotalCents={queue.dailyTotalCents}
+          completedOrdersCount={queue.completedOrdersCount} totalOrdersCount={queue.totalOrdersCount}
           onDateChange={queue.setSelectedDate}
           onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents })}
         />
@@ -110,7 +111,7 @@ export function OrdersQueuePage({
         <div className="mt-4 grid gap-3.5 sm:gap-4 md:grid-cols-2">
           {queue.filteredOrders.map((order) => (
             <OrderCard
-              key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
+              key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={true}
               onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
               onEdit={onEditOrder ? (target) => void handleEditOrder(target) : undefined}
               onRequestDelete={setPendingDeleteOrder}

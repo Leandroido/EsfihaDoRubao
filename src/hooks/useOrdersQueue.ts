@@ -48,6 +48,16 @@ export function useOrdersQueue(ownerId: string | undefined) {
     [orders],
   );
 
+  const completedOrdersCount = useMemo(
+    () => orders.filter((o) => o.status === 'concluido').length,
+    [orders],
+  );
+
+  const totalOrdersCount = useMemo(
+    () => activeOrders.length,
+    [activeOrders],
+  );
+
   const dailyTotalCents = useMemo(
     () => activeOrders.reduce((acc, o) => acc + o.totalCents, 0),
     [activeOrders],
@@ -97,6 +107,8 @@ export function useOrdersQueue(ownerId: string | undefined) {
     setStatusFilter,
     orders,
     filteredOrders,
+    completedOrdersCount,
+    totalOrdersCount,
     dailyTotalCents,
     dailySalesWithoutFeesCents,
     dailyFeesTotalCents,

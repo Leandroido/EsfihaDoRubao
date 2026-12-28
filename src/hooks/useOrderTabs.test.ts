@@ -1,11 +1,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DeliveryZone, Product } from '@/src/types/catalog';
+import type { Order } from '@/src/types/order';
 import { ORDER_TABS_STORAGE_KEY } from '@/src/utils/orderTabsHelpers';
 import { useOrderTabs } from './useOrderTabs';
 
-vi.mock('@/src/services/orderService', () => ({
-  createOrder: vi.fn(async (_ownerId: string, input: Record<string, unknown>) => ({
+const { createOrderMock, updateOrderMock } = vi.hoisted(() => ({
+  createOrderMock: vi.fn(async (_ownerId: string, input: Record<string, unknown>) => ({
     ...input,
     id: 'ord-1',
     orderNumber: '1900-00',
@@ -18,6 +19,24 @@ vi.mock('@/src/services/orderService', () => ({
     createdAt: '2026-12-21T22:00:00.000Z',
     updatedAt: '2026-12-21T22:00:00.000Z',
   })),
+  updateOrderMock: vi.fn(async (meta: Record<string, unknown>, input: Record<string, unknown>) => ({
+    ...input,
+    id: meta.id,
+    orderNumber: meta.orderNumber,
+    operationDate: meta.operationDate,
+    status: 'em_preparo',
+    subtotalCents: 650,
+    totalCents: 650,
+    changeDueCents: 0,
+    ownerId: meta.ownerId,
+    createdAt: meta.createdAt,
+    updatedAt: '2026-12-27T12:00:00.000Z',
+  })),
+}));
+
+vi.mock('@/src/services/orderService', () => ({
+  createOrder: createOrderMock,
+  updateOrder: updateOrderMock,
 }));
 
 const PRODUCT: Product = {
@@ -104,5 +123,31 @@ describe('useOrderTabs', () => {
     expect(flushed.tabs).toHaveLength(1);
     expect(flushed.tabs[0].draft.customerName).toBe('Lucas');
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
+  });
+
+  it('edita pedido existente e diferencia erro de permissão/status de erro de conexão', async () => {
+    const legacyOrder = {
+      id: 'ord-edit', orderNumber: '1910-00', operationDate: '2026-12-27', status: 'em_preparo',
+      fulfillmentType: 'retirada',
+      items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 650, quantity: 1 }],
+      customerName: 'Ana', customerPhone: '', address: { street: '', number: '', neighborhood: '' },
+      subtotalCents: 650, deliveryFeeCents: 0, totalCents: 650, paymentMethod: 'pix',
+      changeForCents: null, changeDueCents: 0, ownerId: 'u1', createdAt: '', updatedAt: '',
+    } as unknown as Order;
+
+    const { result } = renderHook(() => useOrderTabs('u1', ZONES));
+    act(() => { result.current.openEditTab(legacyOrder); });
+
+    updateOrderMock.mockRejectedValueOnce(new Error(JSON.stringify({ error: 'Missing or insufficient permissions.' })));
+    let saved = null;
+    await act(async () => { saved = await result.current.submitOrder(); });
+    expect(saved).toBeNull();
+    expect(result.current.error).toContain('Em preparo');
+    expect(result.current.error).not.toContain('conexão');
+
+    await act(async () => { saved = await result.current.submitOrder(); });
+    expect(saved).not.toBeNull();
+    expect(updateOrderMock).toHaveBeenCalledTimes(2);
+    expect(result.current.tabs).toHaveLength(0);
   });
 });

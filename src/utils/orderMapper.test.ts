@@ -95,4 +95,32 @@ describe('orderMapper', () => {
     expect(payload.discountCents).toBe(300);
     expect(payload.totalCents).toBe(1000);
   });
+
+  it('normaliza campos opcionais ausentes em pedidos legados ao mapear e gerar payload', () => {
+    const legacy = mapFirestoreDocToOrder(
+      'ord-leg',
+      { orderNumber: '1800-00', status: 'em_preparo', items: [{ productName: 'Esfiha', unitPriceCents: 650, quantity: 1 }], totalCents: 650, paymentMethod: 'pix', ownerId: 'u1' },
+      '2026-12-21',
+      () => '2026-12-21T21:00:00.000Z',
+    );
+    expect(legacy.items[0]).toMatchObject({ productId: '', productName: 'Esfiha', notes: '' });
+    expect(legacy.address).toEqual({ street: '', number: '', neighborhood: '', complement: '' });
+    expect(legacy.notes).toBe('');
+
+    const payload = buildOrderPayload('u1', {
+      fulfillmentType: 'delivery',
+      items: [{ productId: undefined as unknown as string, productName: 'Esfiha', unitPriceCents: 650, quantity: 1, notes: undefined as unknown as string }],
+      customerName: 'Pedro',
+      customerPhone: '',
+      address: { street: 'Rua A', number: '10', neighborhood: 'Centro', complement: undefined as unknown as string },
+      deliveryFeeCents: 500,
+      paymentMethod: 'pix',
+      changeForCents: null,
+      notes: undefined as unknown as string,
+    });
+    expect(payload.items[0].productId).toBe('');
+    expect(payload.items[0].notes).toBe('');
+    expect(payload.address.complement).toBe('');
+    expect(payload.notes).toBe('');
+  });
 });

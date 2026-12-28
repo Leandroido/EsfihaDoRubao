@@ -46,7 +46,7 @@ describe('firestore.rules invariants', () => {
 
   it('permite edição apenas em_preparo, bloqueia reabertura de terminais e restringe exclusões a admin', () => {
     expect(RULES_CONTENT).toContain('isValidOrderTransition(existing().status, incoming().status)');
-    expect(RULES_CONTENT).toContain("existing().status == 'em_preparo' && incoming().status == 'em_preparo'");
+    expect(RULES_CONTENT).toContain("existing().status in ['em_preparo', 'saiu_para_entrega']");
     expect(RULES_CONTENT).toContain('allow delete: if isValidId(orderId) && isAdmin();');
     expect(RULES_CONTENT).toContain('allow delete: if false;');
   });

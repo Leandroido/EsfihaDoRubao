@@ -24,7 +24,14 @@ export async function updateOrderStatus(
   motoboyMeta?: OrderMotoboyMeta,
 ): Promise<void> {
   const extra = motoboyMeta && status === 'saiu_para_entrega'
-    ? { motoboyExpenseTypeId: motoboyMeta.expenseTypeId, motoboyName: motoboyMeta.name, motoboyFeeAppliedCents: motoboyMeta.feeAppliedCents }
+    ? {
+        motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128),
+        motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80),
+        motoboyFeeAppliedCents: Math.min(
+          1_000_000,
+          Math.max(0, Math.trunc(Number.isFinite(motoboyMeta.feeAppliedCents) ? motoboyMeta.feeAppliedCents : 0)),
+        ),
+      }
     : {};
   const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { status, ...extra, updatedAt: serverTimestamp() });
   if (isClientOffline()) {

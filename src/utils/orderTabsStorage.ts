@@ -27,17 +27,17 @@ export function orderToDraft(order: Order, zones: DeliveryZone[]): OrderDraft {
   return {
     channel: order.channel ?? 'loja',
     fulfillmentType: order.fulfillmentType,
-    items: order.items.map((item) => ({ ...item })),
-    customerName: order.customerName,
-    customerPhone: order.customerPhone,
+    items: (order.items ?? []).map((item) => ({ ...item, productId: item.productId ?? '', productName: item.productName ?? 'Item', notes: item.notes ?? '' })),
+    customerName: order.customerName ?? '',
+    customerPhone: order.customerPhone ?? '',
     address: {
-      street: order.address.street,
-      number: order.address.number,
-      neighborhood: order.address.neighborhood,
-      complement: order.address.complement,
-      cep: order.address.cep ?? '',
-      city: order.address.city ?? DEFAULT_CITY,
-      state: order.address.state ?? DEFAULT_STATE,
+      street: order.address?.street ?? '',
+      number: order.address?.number ?? '',
+      neighborhood: order.address?.neighborhood ?? '',
+      complement: order.address?.complement ?? '',
+      cep: order.address?.cep ?? '',
+      city: order.address?.city ?? DEFAULT_CITY,
+      state: order.address?.state ?? DEFAULT_STATE,
     },
     selectedZoneId,
     customFeeText,
@@ -45,7 +45,7 @@ export function orderToDraft(order: Order, zones: DeliveryZone[]): OrderDraft {
     changeForText: order.paymentMethod === 'dinheiro' && order.changeForCents !== null ? formatCentsToInput(order.changeForCents) : '',
     discountText: (order.discountCents ?? 0) > 0 ? formatCentsToInput(order.discountCents ?? 0) : '',
     appNetProfitText: typeof order.appNetProfitCents === 'number' && order.appNetProfitCents > 0 ? formatCentsToInput(order.appNetProfitCents) : '',
-    notes: order.notes,
+    notes: order.notes ?? '',
   };
 }
 
@@ -61,7 +61,11 @@ export function loadOrderTabsState(storageKey: string = ORDER_TABS_STORAGE_KEY):
       .map((t) => ({
         id: t.id,
         fallbackLabel: t.fallbackLabel,
-        draft: { ...EMPTY_ORDER_DRAFT, ...t.draft, address: { ...EMPTY_ORDER_DRAFT.address, ...(t.draft.address ?? {}) } },
+        draft: {
+          ...EMPTY_ORDER_DRAFT, ...t.draft,
+          items: Array.isArray(t.draft.items) ? t.draft.items.map((i) => ({ ...i, productId: i.productId ?? '', productName: i.productName ?? 'Item', notes: i.notes ?? '' })) : [],
+          address: { ...EMPTY_ORDER_DRAFT.address, ...(t.draft.address ?? {}) },
+        },
         ...(t.editingOrder && typeof t.editingOrder.id === 'string' ? { editingOrder: t.editingOrder } : {}),
       }));
     if (tabs.length === 0) return EMPTY_ORDER_TABS_STATE;

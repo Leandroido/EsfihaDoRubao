@@ -15,7 +15,7 @@ export const VALIDATION_LIMITS = {
 
 /** Normaliza e trunca texto para respeitar os limites do schema. */
 export function sanitizeText(value: string, maxLength: number): string {
-  return value.trim().slice(0, maxLength);
+  return String(value ?? '').trim().slice(0, maxLength);
 }
 
 /** Valida os dados de cadastro/edição de ingrediente (simples ou composto). */

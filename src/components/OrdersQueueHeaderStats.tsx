@@ -6,16 +6,25 @@ interface OrdersQueueHeaderStatsProps {
   salesWithoutFeesCents: number;
   feesTotalCents: number;
   dailyTotalCents: number;
+  completedOrdersCount: number;
+  totalOrdersCount: number;
   onDateChange: (dateIso: string) => void;
   onOpenFeesReport: () => void;
 }
 
-/** Barra de resumo do valor vendido sem taxas, taxas e total do topo da Fila do Dia. */
+/** Barra de resumo de pedidos (feitos/concluídos), valor sem taxas, taxas e total do topo da Fila de Pedidos. */
 export function OrdersQueueHeaderStats({
-  selectedDate, salesWithoutFeesCents, feesTotalCents, dailyTotalCents, onDateChange, onOpenFeesReport,
+  selectedDate, salesWithoutFeesCents, feesTotalCents, dailyTotalCents, completedOrdersCount, totalOrdersCount, onDateChange, onOpenFeesReport,
 }: OrdersQueueHeaderStatsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <div
+        title="Quantidade de pedidos concluídos em relação ao total de pedidos feitos no dia (exceto cancelados)"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]"
+      >
+        <span>Pedidos:</span>
+        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{completedOrdersCount}/{totalOrdersCount}</span>
+      </div>
       <div
         title="Soma dos valores vendidos sem as taxas de entrega (Total - Taxas)"
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]"

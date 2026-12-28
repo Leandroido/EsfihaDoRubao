@@ -22,7 +22,7 @@ export function AppHeader({ activeTab, onChangeTab, onLogout }: AppHeaderProps) 
 
   const navItems: Array<{ id: AppTab; label: string }> = [
     { id: 'novo', label: 'Novo Pedido' },
-    { id: 'fila', label: 'Fila do Dia' },
+    { id: 'fila', label: 'Pedidos' },
     { id: 'relatorios', label: 'Relatórios' },
     { id: 'catalogo', label: 'Cadastros' },
     { id: 'configuracoes', label: 'Configurações' },
