@@ -38,33 +38,37 @@ export function OrdersQueueHeaderStats({
         <div
           title="Em andamento até 30 min"
           aria-label={`Verde (até 30 min): ${greenCount}`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5"
         >
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
+          <span className="text-[11px] font-medium text-emerald-800" aria-hidden="true">≤30m</span>
           <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">{greenCount}</span>
         </div>
         <div
           title="Em andamento de 31 a 60 min"
           aria-label={`Amarelo (31 a 60 min): ${yellowCount}`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5"
         >
           <span className="h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />
+          <span className="text-[11px] font-medium text-amber-800" aria-hidden="true">31–60m</span>
           <span className="font-mono text-sm font-bold text-amber-700 tabular-nums">{yellowCount}</span>
         </div>
         <div
           title="Em andamento há mais de 1 hora"
           aria-label={`Vermelho (mais de 1h): ${redCount}`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5"
         >
           <span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden="true" />
+          <span className="text-[11px] font-medium text-red-800" aria-hidden="true">&gt;1h</span>
           <span className="font-mono text-sm font-bold text-red-700 tabular-nums">{redCount}</span>
         </div>
         <div
           title="Pedidos concluídos no dia"
           aria-label={`Concluídos: ${completedOrdersCount}`}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+          className="inline-flex items-center gap-1 px-2.5 py-1.5"
         >
           <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+          <span className="text-[11px] font-medium text-[#5C534E]" aria-hidden="true">OK</span>
           <span className="font-mono text-sm font-bold text-[#1E1916] tabular-nums">{completedOrdersCount}</span>
         </div>
       </div>

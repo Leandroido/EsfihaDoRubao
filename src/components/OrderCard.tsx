@@ -19,6 +19,7 @@ interface OrderCardProps {
   canDelete?: boolean;
   canReopen?: boolean;
   hasMotoboys?: boolean;
+  nowMs?: number;
   onSelectMotoboy?: (order: Order) => void;
   onChangeStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onPrint: (order: Order) => void;
@@ -36,7 +37,7 @@ const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }
 /** Card compacto de pedido na fila diária com ações de status, motoboy, reimpressão e cópias rápidas. */
 export function OrderCard({
   order, storeSettings = null, canDelete = false, canReopen = false,
-  hasMotoboys = false, onSelectMotoboy,
+  hasMotoboys = false, nowMs, onSelectMotoboy,
   onChangeStatus, onPrint, onEdit, onRequestDelete,
 }: OrderCardProps) {
   const { className, Icon } = STATUS_META[order.status];
@@ -45,7 +46,7 @@ export function OrderCard({
   const isAppOrder = order.channel === '99' || order.channel === 'ifood';
   const displayedTotalCents = isAppOrder && typeof order.appNetProfitCents === 'number' ? order.appNetProfitCents : order.totalCents;
   const editLabel = order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar';
-  const waitTime = useOrderWaitTime(order.createdAt, order.status, order.completedAt ?? order.updatedAt);
+  const waitTime = useOrderWaitTime(order.createdAt, order.status, order.completedAt ?? order.updatedAt, nowMs);
   const cardBorderClass = getOrderCardBorderClass(waitTime && !waitTime.isFinished ? waitTime.urgency : null);
 
   return (

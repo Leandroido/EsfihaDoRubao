@@ -19,6 +19,7 @@ export function OrderStatusActions({
   onChangeStatus,
 }: OrderStatusActionsProps) {
   const [confirmDeliveryBeforeComplete, setConfirmDeliveryBeforeComplete] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const isTerminal = status === 'concluido' || status === 'cancelado';
   if (isTerminal) return null;
 
@@ -51,7 +52,7 @@ export function OrderStatusActions({
         </button>
         <button
           type="button"
-          onClick={() => onChangeStatus(orderId, 'cancelado')}
+          onClick={() => setConfirmCancel(true)}
           className="min-h-[40px] flex-1 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700"
         >
           Cancelar
@@ -82,6 +83,36 @@ export function OrderStatusActions({
                 className="min-h-[38px] rounded-xl bg-sky-600 px-3 text-xs font-semibold text-white hover:bg-sky-700"
               >
                 Marcar Saiu para Entrega
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmCancel && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label="Confirmar cancelamento do pedido">
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
+            <h3 className="text-base font-bold text-[#1E1916]">Cancelar este pedido?</h3>
+            <p className="mt-2 text-xs text-[#5C534E]">
+              O pedido será marcado como cancelado e qualquer motoboy vinculado será removido.
+            </p>
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmCancel(false)}
+                className="min-h-[38px] rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E] hover:bg-[#FAF9F6]"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmCancel(false);
+                  onChangeStatus(orderId, 'cancelado');
+                }}
+                className="min-h-[38px] rounded-xl bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                Confirmar cancelamento
               </button>
             </div>
           </div>

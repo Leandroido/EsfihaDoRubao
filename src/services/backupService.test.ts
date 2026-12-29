@@ -38,6 +38,7 @@ vi.mock('firebase/firestore', () => ({
   serverTimestamp: vi.fn(() => 'SERVER_TS'),
   setDoc: setDocMock,
   startAfter: startAfterMock,
+  Timestamp: { fromDate: vi.fn((d: Date) => ({ __ts: d.toISOString() })) },
   updateDoc: updateDocMock,
   writeBatch: vi.fn(() => ({ set: batchSetMock, update: batchUpdateMock, commit: batchCommitMock })),
 }));
@@ -151,18 +152,19 @@ describe('backupService', () => {
     );
   });
 
-  it('reaplica motoboyExpenseTypeId e motoboyName após criar pedidos delivery no restore', async () => {
+  it('reaplica motoboyExpenseTypeId, motoboyName e completedAt após criar pedidos no restore', async () => {
     getDocsMock.mockResolvedValue({ docs: [] });
     const payload = makeEmptyPayload();
     const baseItem = [{ productId: 'p1', productName: 'Esfiha', unitPriceCents: 600, quantity: 1, notes: '' }];
     payload.data.orders = [
-      { id: 'ord-done', operationDate: '2026-12-20', status: 'concluido', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm1', motoboyName: 'João' },
+      { id: 'ord-done', operationDate: '2026-12-20', status: 'concluido', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm1', motoboyName: 'João', completedAt: '2026-12-20T22:15:00.000Z' },
       { id: 'ord-out', operationDate: '2026-12-20', status: 'saiu_para_entrega', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm2', motoboyName: 'Pedro' },
       { id: 'ord-prep', operationDate: '2026-12-20', status: 'em_preparo', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm3', motoboyName: 'Lucas' },
+      { id: 'ord-pickup', operationDate: '2026-12-20', status: 'concluido', fulfillmentType: 'retirada', items: baseItem, paymentMethod: 'pix', completedAt: '2026-12-20T21:10:00.000Z' },
     ];
 
     const res = await importStoreBackup('admin-1', payload, ['orders']);
-    expect(res).toEqual({ created: 3, updated: 0, skipped: 0, errors: [] });
+    expect(res).toEqual({ created: 4, updated: 0, skipped: 0, errors: [] });
 
     expect(batchUpdateMock).toHaveBeenCalledWith(
       { col: 'orders', id: 'ord-done' },
@@ -170,7 +172,11 @@ describe('backupService', () => {
     );
     expect(batchUpdateMock).toHaveBeenCalledWith(
       { col: 'orders', id: 'ord-done' },
-      { status: 'concluido', updatedAt: 'SERVER_TS' },
+      { status: 'concluido', completedAt: { __ts: '2026-12-20T22:15:00.000Z' }, updatedAt: 'SERVER_TS' },
+    );
+    expect(batchUpdateMock).toHaveBeenCalledWith(
+      { col: 'orders', id: 'ord-pickup' },
+      { status: 'concluido', completedAt: { __ts: '2026-12-20T21:10:00.000Z' }, updatedAt: 'SERVER_TS' },
     );
     expect(batchUpdateMock).toHaveBeenCalledWith(
       { col: 'orders', id: 'ord-out' },

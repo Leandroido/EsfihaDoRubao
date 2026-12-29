@@ -162,4 +162,43 @@ describe('orderService', () => {
     await deleteOrder('ord-abc');
     expect(deleteDocMock).toHaveBeenCalledWith({ name: 'orders', id: 'ord-abc' });
   });
+
+  it('preserva motoboy no retorno local ao editar delivery e limpa ao virar retirada', async () => {
+    const deliveryMeta = {
+      id: 'ord-del',
+      orderNumber: '010',
+      operationDate: '2026-12-20',
+      ownerId: 'u1',
+      createdAt: '2026-12-20T22:00:00.000Z',
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'João',
+    };
+    const deliveryUpdated = await updateOrder(deliveryMeta, {
+      fulfillmentType: 'delivery',
+      items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 600, quantity: 1, notes: '' }],
+      customerName: 'Ana',
+      customerPhone: '',
+      address: { street: 'Rua A', number: '1', neighborhood: 'Centro', complement: '' },
+      deliveryFeeCents: 500,
+      paymentMethod: 'pix',
+      changeForCents: null,
+      notes: '',
+    });
+    expect(deliveryUpdated.motoboyExpenseTypeId).toBe('m1');
+    expect(deliveryUpdated.motoboyName).toBe('João');
+
+    const pickupUpdated = await updateOrder(deliveryMeta, {
+      fulfillmentType: 'retirada',
+      items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 600, quantity: 1, notes: '' }],
+      customerName: 'Ana',
+      customerPhone: '',
+      address: { street: '', number: '', neighborhood: '', complement: '' },
+      deliveryFeeCents: 0,
+      paymentMethod: 'pix',
+      changeForCents: null,
+      notes: '',
+    });
+    expect(pickupUpdated.motoboyExpenseTypeId).toBeNull();
+    expect(pickupUpdated.motoboyName).toBeNull();
+  });
 });

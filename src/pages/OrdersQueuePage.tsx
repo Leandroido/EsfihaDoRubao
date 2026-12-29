@@ -117,7 +117,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
           {queue.filteredOrders.map((order) => (
             <OrderCard
               key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
-              hasMotoboys={dailyMotoboys.motoboys.length > 0}
+              hasMotoboys={dailyMotoboys.motoboys.length > 0} nowMs={queue.nowMs}
               onSelectMotoboy={dispatch.requestSelectMotoboy} onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
               onEdit={onEditOrder ? handleEditOrder : undefined} onRequestDelete={setPendingDeleteOrder}
             />

@@ -109,7 +109,7 @@ export function useOrdersQueue(ownerId: string | undefined) {
 
   return {
     selectedDate, setSelectedDate, statusFilter, setStatusFilter, orders, filteredOrders,
-    completedOrdersCount, completedTotalCents, totalOrdersCount, urgencyCounts, dailyTotalCents, dailySalesWithoutFeesCents,
+    completedOrdersCount, completedTotalCents, totalOrdersCount, urgencyCounts, nowMs, dailyTotalCents, dailySalesWithoutFeesCents,
     dailyFeesTotalCents, dailyDeliveryOrders, loading, error, changeStatus, assignMotoboy, removeOrder,
   };
 }

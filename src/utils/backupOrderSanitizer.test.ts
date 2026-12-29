@@ -102,4 +102,32 @@ describe('backupOrderSanitizer', () => {
     }, 'u1');
     expect(canceled?.motoboy).toBeUndefined();
   });
+
+  it('preserva completedAtIso válido apenas para pedidos concluídos', () => {
+    const items = [{ productId: 'p1', productName: 'Carne', unitPriceCents: 1000, quantity: 1, notes: '' }];
+
+    const done = sanitizeOrderRecord({
+      fulfillmentType: 'retirada',
+      status: 'concluido',
+      items,
+      completedAt: '2026-12-20T22:15:00.000Z',
+    }, 'u1');
+    expect(done?.completedAtIso).toBe('2026-12-20T22:15:00.000Z');
+
+    const invalid = sanitizeOrderRecord({
+      fulfillmentType: 'retirada',
+      status: 'concluido',
+      items,
+      completedAt: 'data-invalida',
+    }, 'u1');
+    expect(invalid?.completedAtIso).toBeUndefined();
+
+    const prep = sanitizeOrderRecord({
+      fulfillmentType: 'retirada',
+      status: 'em_preparo',
+      items,
+      completedAt: '2026-12-20T22:15:00.000Z',
+    }, 'u1');
+    expect(prep?.completedAtIso).toBeUndefined();
+  });
 });

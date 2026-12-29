@@ -54,8 +54,10 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
   const now = new Date();
   const payload = buildOrderPayload(meta.ownerId, input, now);
   const clearMotoboy = payload.fulfillmentType === 'retirada' && (meta.motoboyExpenseTypeId || meta.motoboyName)
-    ? { motoboyExpenseTypeId: null, motoboyName: null }
-    : {};
+    ? { motoboyExpenseTypeId: null, motoboyName: null } : {};
+  const preservedMotoboy = payload.fulfillmentType === 'retirada'
+    ? clearMotoboy
+    : { ...(meta.motoboyExpenseTypeId !== undefined ? { motoboyExpenseTypeId: meta.motoboyExpenseTypeId } : {}), ...(meta.motoboyName !== undefined ? { motoboyName: meta.motoboyName } : {}) };
   const appFields = payload.appNetProfitCents !== undefined
     ? { appNetProfitCents: payload.appNetProfitCents }
     : payload.channel === '99' || payload.channel === 'ifood' ? { appNetProfitCents: 0 } : {};
@@ -73,7 +75,7 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
   const diagPayload = { orderNumber: meta.orderNumber, operationDate: meta.operationDate, ownerId: meta.ownerId, ...editableFields };
   const diag = (err: unknown) => collectOrderErrorDiagnostics(diagPayload as Record<string, unknown>, auth.currentUser, err, meta.id);
   const updatedOrder: Order = {
-    ...payload, id: meta.id, orderNumber: meta.orderNumber, operationDate: meta.operationDate,
+    ...payload, ...preservedMotoboy, id: meta.id, orderNumber: meta.orderNumber, operationDate: meta.operationDate,
     status: 'em_preparo', ownerId: meta.ownerId, createdAt: meta.createdAt, updatedAt: now.toISOString(),
   };
 

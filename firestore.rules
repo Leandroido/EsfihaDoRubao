@@ -328,7 +328,8 @@ service cloud.firestore {
         diff.hasOnly(['status', 'updatedAt']) ||
         (data.status == 'concluido' &&
           diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
-          data.completedAt == request.time) ||
+          data.completedAt is timestamp &&
+          (data.completedAt == request.time || isAdminUser(request.auth.token.email.lower()))) ||
         (data.status == 'em_preparo' &&
           diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
           data.completedAt == null) ||

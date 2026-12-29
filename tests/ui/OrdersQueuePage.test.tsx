@@ -301,6 +301,14 @@ describe('OrdersQueuePage', () => {
 
     const cancelButtons = screen.getAllByRole('button', { name: 'Cancelar' });
     await user.click(cancelButtons[0]);
+    expect(updateOrderStatusMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /Confirmar cancelamento do pedido/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(updateOrderStatusMock).not.toHaveBeenCalled();
+
+    await user.click(cancelButtons[0]);
+    await user.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
     expect(updateOrderStatusMock).toHaveBeenCalledWith('o-out', 'cancelado', null);
 
     deleteOrderMock.mockClear();
@@ -443,10 +451,33 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByLabelText('Verde (até 30 min): 2')).toBeInTheDocument();
     expect(screen.getByLabelText('Amarelo (31 a 60 min): 0')).toBeInTheDocument();
     expect(screen.getByLabelText('Vermelho (mais de 1h): 0')).toBeInTheDocument();
+    expect(screen.getByText('≤30m')).toBeInTheDocument();
+    expect(screen.getByText('31–60m')).toBeInTheDocument();
+    expect(screen.getByText('>1h')).toBeInTheDocument();
+    expect(screen.getByText('OK')).toBeInTheDocument();
     const cards = container.querySelectorAll('article');
     expect(cards[0]).toHaveClass('border-2', 'border-emerald-500');
 
     vi.useRealTimers();
+  });
+
+  it('congela o tempo de espera em completedAt mesmo se updatedAt for alterado depois', async () => {
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-frozen',
+          status: 'concluido',
+          createdAt: '2026-12-21T22:00:00.000Z',
+          completedAt: '2026-12-21T22:15:00.000Z',
+          updatedAt: '2026-12-21T23:30:00.000Z',
+        },
+      ]);
+      return vi.fn();
+    });
+
+    render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
+    expect(screen.getByLabelText(/Tempo de espera: 15 min \(concluído\)/i)).toBeInTheDocument();
   });
 
   // =========================================================================

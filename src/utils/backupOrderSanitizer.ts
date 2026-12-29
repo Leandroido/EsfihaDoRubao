@@ -21,6 +21,7 @@ export interface SanitizedOrderBackup {
   payload: Record<string, unknown>;
   targetStatus: string;
   motoboy?: { motoboyExpenseTypeId: string | null; motoboyName: string | null };
+  completedAtIso?: string;
 }
 
 /** Sanitiza pedido mantendo apenas campos permitidos nas regras (status inicial em_preparo). */
@@ -68,9 +69,12 @@ export function sanitizeOrderRecord(
   const motoboy = targetStatus !== 'cancelado' && fulfillmentType === 'delivery' && (motoboyId || motoboyName)
     ? { motoboyExpenseTypeId: motoboyId, motoboyName }
     : undefined;
+  const completedMs = targetStatus === 'concluido' && typeof r.completedAt === 'string' ? Date.parse(r.completedAt) : NaN;
+  const completedAtIso = Number.isNaN(completedMs) ? undefined : new Date(completedMs).toISOString();
   return {
     targetStatus,
     ...(motoboy ? { motoboy } : {}),
+    ...(completedAtIso ? { completedAtIso } : {}),
     payload: {
       orderNumber: str(r.orderNumber, 20) || 'IMPORT', operationDate: validDate(r.operationDate), status: 'em_preparo',
       ...(channel ? { channel } : {}), fulfillmentType, items,

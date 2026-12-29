@@ -158,4 +158,22 @@ describe('orderMapper', () => {
     );
     expect(mapped.appCustomerPaidCents).toBe(2750);
   });
+
+  it('mapeia completedAt quando presente e retorna null quando ausente', () => {
+    const withDone = mapFirestoreDocToOrder(
+      'ord-done',
+      { orderNumber: '1940-00', status: 'concluido', totalCents: 1000, items: [], address: { street: '', number: '', neighborhood: '', complement: '' }, paymentMethod: 'pix', ownerId: 'u1', completedAt: 'ts-done' },
+      '2026-12-21',
+      (v) => (v === 'ts-done' ? '2026-12-21T22:55:00.000Z' : '2026-12-21T22:40:00.000Z'),
+    );
+    expect(withDone.completedAt).toBe('2026-12-21T22:55:00.000Z');
+
+    const withoutDone = mapFirestoreDocToOrder(
+      'ord-open',
+      { orderNumber: '1945-00', status: 'em_preparo', totalCents: 1000, items: [], address: { street: '', number: '', neighborhood: '', complement: '' }, paymentMethod: 'pix', ownerId: 'u1' },
+      '2026-12-21',
+      () => '2026-12-21T22:45:00.000Z',
+    );
+    expect(withoutDone.completedAt).toBeNull();
+  });
 });

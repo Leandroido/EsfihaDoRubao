@@ -156,6 +156,6 @@ Antes de finalizar qualquer tarefa de código:
 ## 10. Eficiência e Economia de Contexto
 
 - Leia apenas os arquivos diretamente relacionados à tarefa; não varra o projeto inteiro sem necessidade.
-- **Leitura Sequencial (Anti-Erro):** Nunca dispare leituras de vários arquivos em paralelo; leia **1 arquivo por vez** em sequência. Se uma tarefa exigir inspecionar mais de **4 arquivos**, leia e processe os primeiros 4, entregue o progresso parcial e peça confirmação para continuar no próximo turno.
+- **Leitura Sequencial (Anti-Erro):** Nunca dispare leituras de vários arquivos em paralelo; leia **1 arquivo por vez** em sequência. Se uma tarefa exigir inspecionar mais de **8 arquivos**, leia e processe os primeiros 8, entregue o progresso parcial e peça confirmação para continuar no próximo turno.
 - Nunca leia `package-lock.json`, `node_modules/` ou arquivos gerados em `dist/`.
 - Ao alterar um arquivo existente, edite apenas o trecho necessário em vez de reescrever arquivos longos sem mudança.

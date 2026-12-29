@@ -9,14 +9,15 @@ export function useOrderWaitTime(
   createdAt: string,
   status: OrderStatus,
   updatedAt?: string,
+  externalNowMs?: number,
 ): OrderWaitTimeInfo | null {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (status === 'concluido' || status === 'cancelado') return;
+    if (externalNowMs !== undefined || status === 'concluido' || status === 'cancelado') return;
     const timer = window.setInterval(() => setNow(Date.now()), 30_000);
     return () => window.clearInterval(timer);
-  }, [status]);
+  }, [externalNowMs, status]);
 
-  return getOrderWaitTimeInfo(createdAt, status, updatedAt, now);
+  return getOrderWaitTimeInfo(createdAt, status, updatedAt, externalNowMs ?? now);
 }

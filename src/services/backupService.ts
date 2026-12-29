@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { ALL_BACKUP_KEYS, type BackupCollectionKey, type BackupImportResult, type BackupPayload, type BackupRecord } from '@/src/types/backup';
 import { sanitizeCustomerRecord, sanitizeDailyExpenseRecord, sanitizeExpenseTypeRecord } from '@/src/utils/backupExtraSanitizers';
 import { sanitizeOrderRecord, validId } from '@/src/utils/backupOrderSanitizer';
@@ -67,12 +67,12 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
           if (!parsedOrder) { result.skipped += 1; continue; }
           const ref = doc(db, 'orders', docId);
           ops.push((b) => b.set(ref, { ...parsedOrder.payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
-          const moto = parsedOrder.motoboy ?? {};
+          const moto = parsedOrder.motoboy ?? {}; const doneAt = parsedOrder.completedAtIso ? { completedAt: Timestamp.fromDate(new Date(parsedOrder.completedAtIso)) } : {};
           if (parsedOrder.payload.fulfillmentType === 'delivery' && parsedOrder.targetStatus === 'concluido') {
             statusUpdates.push((b) => b.update(ref, { status: 'saiu_para_entrega', ...moto, updatedAt: serverTimestamp() }));
-            finalStatusUpdates.push((b) => b.update(ref, { status: 'concluido', updatedAt: serverTimestamp() }));
+            finalStatusUpdates.push((b) => b.update(ref, { status: 'concluido', ...doneAt, updatedAt: serverTimestamp() }));
           } else if (parsedOrder.targetStatus !== 'em_preparo') {
-            statusUpdates.push((b) => b.update(ref, { status: parsedOrder.targetStatus, ...(parsedOrder.targetStatus === 'saiu_para_entrega' ? moto : {}), updatedAt: serverTimestamp() }));
+            statusUpdates.push((b) => b.update(ref, { status: parsedOrder.targetStatus, ...(parsedOrder.targetStatus === 'saiu_para_entrega' ? moto : parsedOrder.targetStatus === 'concluido' ? doneAt : {}), updatedAt: serverTimestamp() }));
           } else if (parsedOrder.motoboy) statusUpdates.push((b) => b.update(ref, { ...moto, updatedAt: serverTimestamp() }));
           result.created += 1; continue;
         }
