@@ -32,7 +32,9 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
   const { address, zones, selectedZoneId, customFeeText, pendingFeeZoneIds = [] } = props;
   const activeZones = zones.filter((zone) => zone.active);
   const selectedZone = zones.find((zone) => zone.id === selectedZoneId);
-  const isFeePending = Boolean(selectedZoneId && selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(selectedZoneId));
+  const isFeePending = Boolean(
+    selectedZoneId && selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(selectedZoneId) && (!selectedZone || selectedZone.feeCents === 0),
+  );
   const isCustomZoneMode = selectedZoneId === 'custom' || (activeZones.length === 0 && !selectedZoneId);
   const isFeeFilled = isCustomZoneMode ? Boolean(address.neighborhood.trim() && customFeeText.trim()) : Boolean(selectedZone && !isFeePending);
   const numberInputRef = useRef<HTMLInputElement>(null);

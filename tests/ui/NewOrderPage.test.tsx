@@ -667,4 +667,58 @@ describe('NewOrderPage', () => {
     await user.click(btn);
     expect(onTestPrint).toHaveBeenCalledTimes(1);
   });
+
+  it('vincula bairro equivalente ao carregar cliente e limpa pendência quando a zona já tem taxa', async () => {
+    const user = userEvent.setup();
+    localStorage.setItem('esfihadorubao:pending-fee-zones', JSON.stringify(['z1']));
+    const lookupMock = vi.fn(async () => ({
+      customerName: 'Fernanda',
+      customerPhone: '(12) 99777-6666',
+      address: {
+        cep: '11660-000',
+        city: 'Caraguatatuba',
+        state: 'SP',
+        street: 'Rua B',
+        number: '88',
+        neighborhood: 'Jd. América',
+        complement: '',
+      },
+      deliveryFeeCents: 800,
+      deliveryNotes: '',
+      source: 'customer' as const,
+    }));
+
+    const { rerender } = render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onLookupCustomerByPhone={lookupMock}
+        onSaveZone={vi.fn(async () => null)}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, '');
+    await user.type(screen.getByLabelText('Telefone'), '12997776666');
+    expect(await screen.findByText(/Dados preenchidos do último pedido de Fernanda/i)).toBeInTheDocument();
+
+    rerender(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[{ id: 'z1', neighborhood: 'Jardim América', feeCents: 800, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
+        storeSettings={null}
+        onLookupCustomerByPhone={lookupMock}
+        onSaveZone={vi.fn(async () => null)}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
+      'Jardim América — R$\u00A08,00',
+    );
+    expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
+  });
 });

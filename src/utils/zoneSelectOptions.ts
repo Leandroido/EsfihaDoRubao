@@ -1,6 +1,6 @@
 import type { DeliveryZone } from '@/src/types/catalog';
 import { formatCents } from './currency';
-import { normalizeZoneName } from './zoneLookup';
+import { canonicalizeZoneName, findZoneByNeighborhood, normalizeZoneName } from './zoneLookup';
 
 export interface ZoneSelectOption {
   id: string;
@@ -36,12 +36,11 @@ export function formatSelectedZoneDisplay(
   return '';
 }
 
-/** Retorna o nome inicial pré-preenchido para cadastro rápido caso não exista bairro idêntico. */
+/** Retorna o nome inicial pré-preenchido para cadastro rápido caso não exista bairro equivalente cadastrado. */
 export function getCreateZoneInitialName(activeZones: readonly DeliveryZone[], query: string): string {
   const trimmed = query.trim();
-  const normalized = normalizeZoneName(trimmed);
-  const hasExactMatch = Boolean(normalized) && activeZones.some((z) => normalizeZoneName(z.neighborhood) === normalized);
-  return trimmed.length >= 2 && !hasExactMatch ? trimmed : '';
+  const hasMatch = Boolean(trimmed) && Boolean(findZoneByNeighborhood(activeZones, trimmed));
+  return trimmed.length >= 2 && !hasMatch ? trimmed : '';
 }
 
 /** Monta as opções filtradas do seletor de bairros incluindo taxa avulsa e criação inline. */
@@ -52,11 +51,14 @@ export function buildZoneSelectOptions(
   includeCreate: boolean,
 ): ZoneSelectOption[] {
   const normalizedQuery = normalizeZoneName(query.trim());
-  const filtered = activeZones.filter(
-    (z) => !normalizedQuery || normalizeZoneName(z.neighborhood).includes(normalizedQuery),
-  );
+  const canonicalQuery = canonicalizeZoneName(query);
+  const filtered = activeZones.filter((z) => {
+    if (!normalizedQuery && !canonicalQuery) return true;
+    if (normalizedQuery && normalizeZoneName(z.neighborhood).includes(normalizedQuery)) return true;
+    return Boolean(canonicalQuery) && canonicalizeZoneName(z.neighborhood).includes(canonicalQuery);
+  });
   const list: ZoneSelectOption[] = filtered.map((z) => {
-    const isPending = pendingSet.has(z.id);
+    const isPending = pendingSet.has(z.id) && z.feeCents === 0;
     return {
       id: z.id,
       label: z.neighborhood,

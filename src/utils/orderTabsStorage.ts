@@ -3,6 +3,7 @@ import type { Order, OrderDraft, OrderDraftTab, OrderTabsState } from '@/src/typ
 import { DEFAULT_CITY, DEFAULT_STATE } from './addressUtils';
 import { formatCentsToInput, formatSignedCentsToInput } from './currency';
 import { EMPTY_ORDER_DRAFT } from './orderDraftHelpers';
+import { findZoneByNeighborhood } from './zoneLookup';
 
 /** Chave do localStorage onde ficam salvas as abas abertas de novos pedidos. */
 export const ORDER_TABS_STORAGE_KEY = 'esfihadorubao:order-tabs';
@@ -14,11 +15,9 @@ export const EMPTY_ORDER_TABS_STATE: OrderTabsState = { tabs: [], activeTabId: n
 export function orderToDraft(order: Order, zones: DeliveryZone[]): OrderDraft {
   const isPickup = order.fulfillmentType === 'retirada';
   const matchedZone = !isPickup
-    ? zones.find(
-        (z) =>
-          z.active &&
-          z.feeCents === order.deliveryFeeCents &&
-          z.neighborhood.trim().toLowerCase() === order.address.neighborhood.trim().toLowerCase(),
+    ? findZoneByNeighborhood(
+        zones.filter((z) => z.active && z.feeCents === order.deliveryFeeCents),
+        order.address.neighborhood,
       )
     : undefined;
   const selectedZoneId = isPickup ? '' : matchedZone ? matchedZone.id : order.deliveryFeeCents > 0 ? 'custom' : '';

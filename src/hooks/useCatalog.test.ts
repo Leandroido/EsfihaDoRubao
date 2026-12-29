@@ -88,4 +88,21 @@ describe('useCatalog', () => {
     });
     expect(deleteZoneMock).toHaveBeenCalledWith('z1');
   });
+
+  it('impede cadastro duplicado de bairro em saveZone e createZoneInline', async () => {
+    const { subscribeDeliveryZones } = await import('@/src/services/deliveryZoneService');
+    vi.mocked(subscribeDeliveryZones).mockImplementationOnce((_o, onData) => {
+      onData([{ id: 'z1', neighborhood: 'Jardim América', feeCents: 700, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]);
+      return vi.fn();
+    });
+    const { result } = renderHook(() => useCatalog('u1'));
+    let saveErr: string | null = null;
+    let inlineRes: { id?: string; error?: string } = {};
+    await act(async () => {
+      saveErr = await result.current.saveZone({ neighborhood: 'Jd. América', feeCents: 700, active: true });
+      inlineRes = await result.current.createZoneInline({ neighborhood: 'jardim america', feeCents: 0, active: true });
+    });
+    expect(saveErr).toMatch(/já existe/i);
+    expect(inlineRes.error).toMatch(/já existe/i);
+  });
 });

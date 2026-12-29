@@ -5,6 +5,7 @@ import { assignMissingProductCodes, createProduct, recodeProductsByCategory, sub
 import type { DeliveryZone, DeliveryZoneInput, Ingredient, IngredientInput, Product, ProductInput } from '@/src/types/catalog';
 import { hasDuplicateProductCode } from '@/src/utils/productCode';
 import { validateDeliveryZoneInput, validateIngredientInput, validateProductInput } from '@/src/utils/validation';
+import { findZoneByNeighborhood } from '@/src/utils/zoneLookup';
 
 /** Gerencia catálogo de produtos, ingredientes e taxas de entrega em tempo real. */
 export function useCatalog(ownerId: string | undefined) {
@@ -59,6 +60,8 @@ export function useCatalog(ownerId: string | undefined) {
     if (!ownerId) return 'Usuário não autenticado.';
     const err = validateDeliveryZoneInput(input);
     if (err) return err;
+    const duplicate = findZoneByNeighborhood(zones, input.neighborhood);
+    if (duplicate && duplicate.id !== editingId) return 'Já existe uma taxa cadastrada para este bairro.';
     try {
       if (editingId) await updateDeliveryZone(editingId, input);
       else await createDeliveryZone(ownerId, input);
@@ -70,12 +73,8 @@ export function useCatalog(ownerId: string | undefined) {
     if (!ownerId) return { error: 'Usuário não autenticado.' };
     const err = validateDeliveryZoneInput(input);
     if (err) return { error: err };
-    try {
-      const id = await createDeliveryZone(ownerId, input);
-      return { id };
-    } catch {
-      return { error: 'Erro ao cadastrar bairro.' };
-    }
+    if (findZoneByNeighborhood(zones, input.neighborhood)) return { error: 'Já existe uma taxa cadastrada para este bairro.' };
+    try { return { id: await createDeliveryZone(ownerId, input) }; } catch { return { error: 'Erro ao cadastrar bairro.' }; }
   };
 
   const setZoneActive = async (id: string, active: boolean) => {

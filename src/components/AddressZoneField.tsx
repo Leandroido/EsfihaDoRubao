@@ -62,6 +62,7 @@ export function AddressZoneField(props: AddressZoneFieldProps) {
             zones={zones} selectedZoneId={selectedZoneId} neighborhoodValue={neighborhood}
             isFeePending={isFeePending} pendingFeeZoneIds={pendingFeeZoneIds} inputRef={zoneComboboxRef}
             onSelectZone={(zoneId, override) => { props.onChangeInlineFeeError(null); props.onSelectZone(zoneId, override); }}
+            onUpdateNeighborhood={props.onUpdateNeighborhood}
             onEditZone={props.onSaveZone ? (zone) => props.onOpenZoneModal(zone, '') : undefined}
             onCreateZone={props.onSaveZone ? (initialName) => props.onOpenZoneModal(null, initialName) : undefined}
           />

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataBackupCard } from '@/src/components/DataBackupCard';
 import type { BackupPayload } from '@/src/types/backup';
+import { clearStoredDatabaseSize } from '@/src/utils/databaseSizeCalculator';
 
 const exportMock = vi.fn<() => Promise<BackupPayload>>();
 const importMock = vi.fn();
@@ -45,11 +46,24 @@ const SAMPLE_PAYLOAD: BackupPayload = {
 describe('DataBackupCard', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearStoredDatabaseSize();
+    exportMock.mockResolvedValue(SAMPLE_PAYLOAD);
+  });
+
+  it('exibe o mostrador de tamanho do banco em MB e uso de cota', async () => {
+    render(<DataBackupCard ownerId="admin-1" />);
+
+    expect(screen.getByText(/Armazenamento do Banco \(Firestore\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cache 12h/i)).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByText(/2 registros salvos/i)).toBeInTheDocument();
+      expect(screen.getByText(/de 1024 MB \(cota gratuita Spark\)/i)).toBeInTheDocument();
+    });
   });
 
   it('exporta backup JSON e exibe mensagem com total de registros', async () => {
     const user = userEvent.setup();
-    exportMock.mockResolvedValue(SAMPLE_PAYLOAD);
 
     render(<DataBackupCard ownerId="admin-1" />);
     await user.click(screen.getByRole('button', { name: /Exportar dados/i }));

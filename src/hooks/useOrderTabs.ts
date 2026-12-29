@@ -10,18 +10,20 @@ import { buildOrderTotals, calculateAppDiscountCents, calculateItemsSubtotalCent
 import { formatOrderSaveError } from '@/src/utils/orderSubmitError';
 import { appendOrderEditTab, appendOrderTab, closeOrderTab, getNextOrderTabSequence, loadOrderTabsState, ORDER_TABS_STORAGE_KEY, saveOrderTabsState, updateOrderTabDraft } from '@/src/utils/orderTabsHelpers';
 import { buildCustomerDraftOverrides, buildValidatedOrderPayload, resolveDraftDeliveryFeeCents } from '@/src/utils/orderTabsSubmitHelpers';
+import { reconcileOrderTabsWithZones } from '@/src/utils/orderTabsZoneSync';
 
 /** Gerencia múltiplas abas de rascunho de pedido persistidas em localStorage e envio/edição no Firestore. */
 export function useOrderTabs(
   ownerId: string | undefined, zones: DeliveryZone[],
   onUpsertCustomer?: (ownerId: string, input: OrderInput, deliveryNotes?: string) => Promise<void>,
 ) {
-  const [state, setState] = useState(() => loadOrderTabsState(ORDER_TABS_STORAGE_KEY));
+  const [state, setState] = useState(() => reconcileOrderTabsWithZones(loadOrderTabsState(ORDER_TABS_STORAGE_KEY), zones));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  useEffect(() => { setState((prev) => reconcileOrderTabsWithZones(prev, zones)); }, [zones]);
   useEffect(() => { saveOrderTabsState(state, ORDER_TABS_STORAGE_KEY); }, [state]);
   useEffect(() => {
     const flushState = () => saveOrderTabsState(stateRef.current, ORDER_TABS_STORAGE_KEY);

@@ -12,6 +12,12 @@
   --color-line: #e6e2dc;
   --color-ink: #1e1916;
   --color-muted: #5c534e;
+  --color-success: #059669;
+  --color-success-hover: #047857;
+  --color-warning: #d97706;
+  --color-warning-hover: #b45309;
+  --color-danger: #dc2626;
+  --color-danger-hover: #b91c1c;
 }
 
 @layer base {

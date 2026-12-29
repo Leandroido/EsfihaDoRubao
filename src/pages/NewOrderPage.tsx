@@ -7,11 +7,11 @@ import { NewOrderTabPrompt } from '@/src/components/NewOrderTabPrompt';
 import { OrderCheckoutForm } from '@/src/components/OrderCheckoutForm';
 import { useNewOrderSubmit } from '@/src/hooks/useNewOrderSubmit';
 import { useOrderTabs } from '@/src/hooks/useOrderTabs';
+import { usePendingZoneFees } from '@/src/hooks/usePendingZoneFees';
 import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
 import type { CustomerLookupResult, CustomerRecord } from '@/src/types/customer';
 import type { Order, OrderDraftTab, OrderInput, OrderItem } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
-import { loadPendingFeeZoneIds, savePendingFeeZoneIds } from '@/src/utils/zoneLookup';
 
 interface NewOrderPageProps {
   ownerId: string; products: Product[]; zones: DeliveryZone[]; storeSettings: StoreSettings | null;
@@ -34,7 +34,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
   const [pendingCloseTab, setPendingCloseTab] = useState<OrderDraftTab | null>(null);
   const [focusQty, setFocusQty] = useState<{ productId: string; seq: number } | null>(null);
   const [clearSearchSignal, setClearSearchSignal] = useState(0);
-  const [pendingFeeZoneIds, setPendingFeeZoneIds] = useState<string[]>(() => loadPendingFeeZoneIds());
+  const { pendingFeeZoneIds, togglePendingZoneFee } = usePendingZoneFees(zones);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const deliveryFirstFieldRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
@@ -51,13 +51,6 @@ export function NewOrderPage(props: NewOrderPageProps) {
     isModalOpen: newTabModalOpen || Boolean(pendingCloseTab), phoneInputRef, zoneFocusRef, validateCurrentDraft: orderTabs.validateCurrentDraft,
     updateField: orderTabs.updateField, setError: orderTabs.setError, closeTab: orderTabs.closeTab, submitOrder: orderTabs.submitOrder,
     onGetCustomerRecordByPhone: props.onGetCustomerRecordByPhone, onOrderCreated: props.onOrderCreated, onSuccessMessage: setSuccessMsg,
-  });
-
-  const togglePendingZoneFee = (zoneId: string, add: boolean) => setPendingFeeZoneIds((prev) => {
-    if (add ? prev.includes(zoneId) : !prev.includes(zoneId)) return prev;
-    const next = add ? [...prev, zoneId] : prev.filter((id) => id !== zoneId);
-    savePendingFeeZoneIds(next);
-    return next;
   });
 
   useEffect(() => {

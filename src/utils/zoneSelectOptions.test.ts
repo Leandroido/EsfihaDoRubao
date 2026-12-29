@@ -22,17 +22,28 @@ describe('zoneSelectOptions', () => {
     expect(formatSelectedZoneDisplay(false, '', '', undefined, '', false)).toBe('');
   });
 
-  it('filtra opções ignorando acentos e controla sugestão de criação inline', () => {
+  it('filtra opções ignorando acentos/abreviações e evita sugerir cadastro para bairros equivalentes', () => {
     const options = buildZoneSelectOptions(ZONES, 'america', new Set(['z2']), true);
     expect(options.map((o) => o.id)).toEqual(['z2', 'custom', '__create__']);
-    expect(options[0].meta).toBe('Sem taxa');
+    expect(options[0].meta).toBe('R$\u00A08,00');
     expect(options[2].label).toBe('Cadastrar «america»');
 
+    const zeroZones: DeliveryZone[] = [
+      { id: 'z3', neighborhood: 'Bairro Novo', feeCents: 0, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    expect(buildZoneSelectOptions(zeroZones, '', new Set(['z3']), false)[0].meta).toBe('Sem taxa');
+
     expect(getCreateZoneInitialName(ZONES, 'Centro')).toBe('');
+    expect(getCreateZoneInitialName(ZONES, 'Jd. América')).toBe('');
+    expect(getCreateZoneInitialName(ZONES, 'Centro — R$ 5,00')).toBe('');
     expect(getCreateZoneInitialName(ZONES, 'A')).toBe('');
     expect(getCreateZoneInitialName(ZONES, 'Vila Nova')).toBe('Vila Nova');
 
     const exactOptions = buildZoneSelectOptions(ZONES, 'centro', new Set(), true);
     expect(exactOptions.find((o) => o.id === '__create__')?.label).toBe('Nova taxa / bairro');
+
+    const aliasOptions = buildZoneSelectOptions(ZONES, 'Jd. América', new Set(), true);
+    expect(aliasOptions.map((o) => o.id)).toEqual(['z2', 'custom', '__create__']);
+    expect(aliasOptions.find((o) => o.id === '__create__')?.label).toBe('Nova taxa / bairro');
   });
 });

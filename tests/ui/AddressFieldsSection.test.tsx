@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -298,5 +298,51 @@ describe('AddressFieldsSection', () => {
       expect(screen.getByLabelText('Número')).toHaveFocus();
     });
     expect(clearSuggestionsMock).toHaveBeenCalled();
+  });
+
+  it('resolve bairro já cadastrado no autopreenchimento do navegador sem sugerir novo cadastro', () => {
+    render(
+      <Harness
+        initialZones={[
+          { id: 'z1', neighborhood: 'Jardim América', feeCents: 800, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+        ]}
+      />,
+    );
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    fireEvent.change(combobox, { target: { value: 'Jd. América' } });
+
+    expect(combobox).toHaveValue('Jardim América — R$\u00A08,00');
+    expect(screen.queryByRole('button', { name: /Cadastrar/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
+  });
+
+  it('vincula bairro equivalente do ViaCEP sem pré-cadastrar duplicado', async () => {
+    const user = userEvent.setup();
+    const onCreateZoneInline = vi.fn(async () => ({ id: 'z-dup' }));
+    mockSuggestions = [{
+      cep: '11660-000',
+      street: 'Rua das Palmeiras',
+      neighborhood: 'Jardim América',
+      city: 'Caraguatatuba',
+      state: 'SP',
+    }];
+
+    render(
+      <Harness
+        initialZones={[
+          { id: 'z1', neighborhood: 'Jd. América', feeCents: 800, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+        ]}
+        onCreateZoneInline={onCreateZoneInline}
+      />,
+    );
+    await user.click(screen.getByRole('option', { name: /Rua das Palmeiras/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
+        'Jd. América — R$\u00A08,00',
+      );
+    });
+    expect(onCreateZoneInline).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
   });
 });
