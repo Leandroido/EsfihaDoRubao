@@ -1,5 +1,5 @@
 import {
-  collection, doc, getDocs, limit, orderBy, query, runTransaction, serverTimestamp, where, type Unsubscribe,
+  collection, getDocs, limit, orderBy, query, where, type Unsubscribe,
 } from 'firebase/firestore';
 import type { DailyExpense } from '@/src/types/expense';
 import { mapFirestoreDocToDailyExpense } from '@/src/utils/expenseMapper';
@@ -57,34 +57,3 @@ export function subscribeDailyMotoboysByDate(
     onError,
   );
 }
-
-/** Soma atomicamente a taxa de entrega ao gasto diário de um motoboy existente (qualquer usuário autorizado). */
-export async function incrementMotoboyExpenseById(entryId: string, deliveryFeeCents: number): Promise<void> {
-  const fee = Math.max(0, Math.trunc(deliveryFeeCents));
-  if (fee <= 0) return;
-  try {
-    const ref = doc(db, COLLECTION_NAME, entryId);
-    await runTransaction(db, async (tx) => {
-      const fresh = await tx.get(ref);
-      if (!fresh.exists()) return;
-      const current = Number(fresh.data().amountCents ?? 0);
-      tx.update(ref, { amountCents: Math.min(1_000_000, Math.max(0, Math.trunc(current + fee))), updatedAt: serverTimestamp() });
-    });
-  } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${entryId}`); }
-}
-
-/** Ajusta (soma ou subtrai) o gasto diário de um motoboy na troca/desvinculação (exclusivo admin nas regras). */
-export async function adjustMotoboyExpenseById(entryId: string, deltaCents: number): Promise<void> {
-  const delta = Math.trunc(deltaCents);
-  if (delta === 0) return;
-  try {
-    const ref = doc(db, COLLECTION_NAME, entryId);
-    await runTransaction(db, async (tx) => {
-      const fresh = await tx.get(ref);
-      if (!fresh.exists()) return;
-      const current = Number(fresh.data().amountCents ?? 0);
-      tx.update(ref, { amountCents: Math.min(1_000_000, Math.max(0, Math.trunc(current + delta))), updatedAt: serverTimestamp() });
-    });
-  } catch (error) { handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${entryId}`); }
-}
-

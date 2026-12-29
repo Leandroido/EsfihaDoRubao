@@ -169,7 +169,6 @@
         "notes": { "type": "string", "maxLength": 300 },
         "motoboyExpenseTypeId": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "motoboyName": { "type": ["string", "null"], "maxLength": 80 },
-        "motoboyFeeAppliedCents": { "type": "integer" },
         "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -243,7 +242,7 @@
     },
     "DailyExpense": {
       "title": "DailyExpense",
-      "description": "Lançamento diário de gasto (valor >= 0; motoboys podem ser lidos e ter taxa somada por usuários autorizados).",
+      "description": "Lançamento diário de gasto (valor >= 0; motoboys podem ser lidos por usuários autorizados para vínculo nos pedidos; edição exclusiva de administradores).",
       "type": "object",
       "properties": {
         "operationDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },

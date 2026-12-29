@@ -1,7 +1,6 @@
 import { Bike, X } from 'lucide-react';
 import type { DailyExpense } from '@/src/types/expense';
 import type { Order } from '@/src/types/order';
-import { formatCents } from '@/src/utils/currency';
 
 interface SelectMotoboyModalProps {
   order: Order | null;
@@ -17,8 +16,6 @@ export function SelectMotoboyModal({
 }: SelectMotoboyModalProps) {
   if (!order) return null;
 
-  const alreadyApplied = (order.motoboyFeeAppliedCents ?? 0) > 0;
-  const feeToAdd = alreadyApplied ? 0 : Math.max(0, order.deliveryFeeCents);
   const isAssign = mode === 'assign';
   const unlinkLabel = isAssign ? (order.motoboyName ? 'Remover vínculo' : 'Sem motoboy') : 'Sair sem vincular motoboy';
 
@@ -52,25 +49,9 @@ export function SelectMotoboyModal({
         </div>
 
         <div className="space-y-3 overflow-y-auto px-5 py-4">
-          {feeToAdd > 0 ? (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
-              {isAssign && order.status === 'em_preparo' ? (
-                <>+ <span className="font-mono font-bold">{formatCents(feeToAdd)}</span> de taxa será somado ao gasto do motoboy quando o pedido sair para entrega.</>
-              ) : (
-                <>+ <span className="font-mono font-bold">{formatCents(feeToAdd)}</span> de taxa de entrega será somado ao gasto do motoboy selecionado.</>
-              )}
-            </p>
-          ) : alreadyApplied ? (
-            <p className="rounded-xl border border-[#E6E2DC] bg-white px-3.5 py-2.5 text-xs text-[#5C534E]">
-              {isAssign
-                ? 'Ao trocar o motoboy, a taxa já aplicada será transferida automaticamente nos gastos do dia.'
-                : 'A taxa deste pedido já foi aplicada anteriormente e não será somada de novo.'}
-            </p>
-          ) : (
-            <p className="rounded-xl border border-[#E6E2DC] bg-white px-3.5 py-2.5 text-xs text-[#5C534E]">
-              Este pedido não possui taxa de entrega. O motoboy será apenas vinculado ao pedido.
-            </p>
-          )}
+          <p className="rounded-xl border border-[#E6E2DC] bg-white px-3.5 py-2.5 text-xs text-[#5C534E]">
+            Escolha o motoboy para vincular a este pedido. Os gastos do dia não são alterados automaticamente.
+          </p>
 
           <ul className="space-y-2">
             {options.map((motoboy) => {
@@ -89,9 +70,6 @@ export function SelectMotoboyModal({
                     <span className="min-w-0 truncate text-sm font-semibold text-[#1E1916]">
                       {motoboy.expenseName}
                       {isCurrent && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">Atual</span>}
-                    </span>
-                    <span className="shrink-0 font-mono text-xs font-semibold text-[#5C534E] tabular-nums">
-                      Acum.: {formatCents(motoboy.amountCents)}
                     </span>
                   </button>
                 </li>

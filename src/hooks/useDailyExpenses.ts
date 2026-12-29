@@ -65,7 +65,7 @@ export function useDailyExpenses(ownerId: string | undefined, operationDate: str
         await createDailyExpense(ownerId, {
           operationDate, expenseTypeId: type.id, expenseName: type.name,
           expenseRole: type.role,
-          amountCents: type.role === 'motoboy' ? 0 : entry.amountCents,
+          amountCents: entry.amountCents,
           notes: entry.notes,
         });
       }

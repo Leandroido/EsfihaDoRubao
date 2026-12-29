@@ -5,7 +5,6 @@ import { auth, db } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
 import { collectOrderErrorDiagnostics } from './orderErrorDiagnostics';
 import { invalidateRecentOrdersCache } from './orderQueryService';
-import { resolveEditedMotoboyReconciliation, updateOrderWithMotoboyReconcile } from './orderUpdateReconcile';
 
 export { findLatestOrderByPhone, subscribeOrdersByDate } from './orderQueryService';
 export { assignOrderMotoboy, deleteOrder, settleCreditOrder, updateOrderStatus, type OrderMotoboyMeta } from './orderStatusService';
@@ -50,11 +49,13 @@ export async function createOrder(ownerId: string, input: OrderInput): Promise<O
   }
 }
 
-/** Atualiza pedido em preparo preservando campos imutáveis e reconciliando taxa de motoboy/crédito. */
+/** Atualiza pedido em preparo preservando campos imutáveis e limpando vínculo de motoboy se virar retirada. */
 export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Promise<Order> {
   const now = new Date();
   const payload = buildOrderPayload(meta.ownerId, input, now);
-  const reconcile = resolveEditedMotoboyReconciliation(meta, payload.fulfillmentType, payload.deliveryFeeCents);
+  const clearMotoboy = payload.fulfillmentType === 'retirada' && (meta.motoboyExpenseTypeId || meta.motoboyName)
+    ? { motoboyExpenseTypeId: null, motoboyName: null }
+    : {};
   const appFields = payload.appNetProfitCents !== undefined
     ? { appNetProfitCents: payload.appNetProfitCents }
     : payload.channel === '99' || payload.channel === 'ifood' ? { appNetProfitCents: 0 } : {};
@@ -67,7 +68,7 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
     discountCents: payload.discountCents, ...appFields, appCustomerPaidCents: payload.appCustomerPaidCents ?? null,
     totalCents: payload.totalCents, paymentMethod: payload.paymentMethod, ...creditFields,
     changeForCents: payload.changeForCents, changeDueCents: payload.changeDueCents,
-    notes: payload.notes, ...reconcile.patch, updatedAt: serverTimestamp(),
+    notes: payload.notes, ...clearMotoboy, updatedAt: serverTimestamp(),
   };
   const diagPayload = { orderNumber: meta.orderNumber, operationDate: meta.operationDate, ownerId: meta.ownerId, ...editableFields };
   const diag = (err: unknown) => collectOrderErrorDiagnostics(diagPayload as Record<string, unknown>, auth.currentUser, err, meta.id);
@@ -83,11 +84,7 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
   }
 
   try {
-    if (reconcile.motoboyExpenseTypeId && reconcile.feeDeltaCents !== 0) {
-      await updateOrderWithMotoboyReconcile(meta.id, editableFields, meta.operationDate, reconcile.motoboyExpenseTypeId, reconcile.feeDeltaCents);
-    } else {
-      await updateDoc(doc(db, COLLECTION_NAME, meta.id), editableFields);
-    }
+    await updateDoc(doc(db, COLLECTION_NAME, meta.id), editableFields);
     invalidateRecentOrdersCache();
     return updatedOrder;
   } catch (error) {

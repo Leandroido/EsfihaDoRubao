@@ -10,9 +10,8 @@ import { SelectMotoboyModal } from '@/src/components/SelectMotoboyModal';
 import { useDailyExpenses } from '@/src/hooks/useDailyExpenses';
 import { useDailyMotoboys } from '@/src/hooks/useDailyMotoboys';
 import { useExpenseTypes } from '@/src/hooks/useExpenseTypes';
-import { useOrderMotoboyDispatch, type OrderMotoboyAtomicOps } from '@/src/hooks/useOrderMotoboyDispatch';
+import { useOrderMotoboyDispatch } from '@/src/hooks/useOrderMotoboyDispatch';
 import { useOrdersQueue, type OrderStatusFilter } from '@/src/hooks/useOrdersQueue';
-import { syncOrderAssignWithMotoboy, syncOrderDeleteWithMotoboy, syncOrderStatusWithMotoboy } from '@/src/services/orderMotoboyBatchService';
 import type { Product } from '@/src/types/catalog';
 import type { DailyFeesReport, Order } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
@@ -25,7 +24,7 @@ interface OrdersQueuePageProps {
 }
 const FILTERS: OrderStatusFilter[] = ['todos', 'em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
-/** Fila operacional de pedidos do dia com filtros, edição, reimpressão, taxas, gastos (admin) e sincronização atômica. */
+/** Fila operacional de pedidos do dia com filtros, edição, reimpressão, taxas, vínculo de motoboy e gastos (admin). */
 export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], storeSettings, onPrintOrder, onOpenFeesReport, onEditOrder }: OrdersQueuePageProps) {
   const queue = useOrdersQueue(ownerId);
   const expenseTypes = useExpenseTypes(ownerId, isAdmin);
@@ -36,18 +35,16 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
   const [pendingReopenCredit, setPendingReopenCredit] = useState<Order | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [reopening, setReopening] = useState(false);
-  const [atomicError, setAtomicError] = useState<string | null>(null);
 
-  const profitSummary = useMemo(() => calculateDailyProfitSummary(queue.orders, products, dailyExpenses.expenses, queue.selectedDate), [queue.orders, products, dailyExpenses.expenses, queue.selectedDate]);
-  const runAtomic = async (fn: () => Promise<void>, msg: string) => { setAtomicError(null); try { await fn(); return true; } catch { setAtomicError(msg); return false; } };
-  const atomicOps: OrderMotoboyAtomicOps = {
-    syncStatus: (id, st, meta, adj = []) => runAtomic(() => syncOrderStatusWithMotoboy(id, st, meta, adj), 'Não foi possível atualizar o pedido e o motoboy.'),
-    syncAssign: (id, meta, adj = []) => runAtomic(() => syncOrderAssignWithMotoboy(id, meta, adj), 'Não foi possível sincronizar o motoboy do pedido.'),
-    syncDelete: (id, adj = []) => runAtomic(() => syncOrderDeleteWithMotoboy(id, adj), 'Não foi possível excluir o pedido.'),
-  };
+  const profitSummary = useMemo(
+    () => calculateDailyProfitSummary(queue.orders, products, dailyExpenses.expenses, queue.selectedDate),
+    [queue.orders, products, dailyExpenses.expenses, queue.selectedDate],
+  );
   const dispatch = useOrderMotoboyDispatch({
-    orders: queue.orders, motoboys: dailyMotoboys.motoboys, isAdmin, changeStatus: queue.changeStatus,
-    assignMotoboy: queue.assignMotoboy, incrementMotoboyFee: dailyMotoboys.incrementMotoboyFee, adjustMotoboyFee: dailyMotoboys.adjustMotoboyFee, atomicOps,
+    orders: queue.orders,
+    motoboys: dailyMotoboys.motoboys,
+    changeStatus: queue.changeStatus,
+    assignMotoboy: queue.assignMotoboy,
   });
 
   const proceedEditOrder = async (order: Order) => {
@@ -95,7 +92,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
       </div>
 
       <OrdersQueueNotices
-        error={atomicError ?? queue.error} notice={dispatch.notice} noticeTone={dispatch.noticeTone}
+        error={queue.error} notice={dispatch.notice} noticeTone={dispatch.noticeTone}
         showNoMotoboyWarning={!queue.loading && dailyMotoboys.motoboys.length === 0 && queue.dailyDeliveryOrders.length > 0}
         isAdmin={isAdmin} onOpenExpenses={() => setExpensesModalOpen(true)}
       />
@@ -109,7 +106,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
           {queue.filteredOrders.map((order) => (
             <OrderCard
               key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
-              hasMotoboys={dailyMotoboys.motoboys.length > 0} canEditMotoboy={isAdmin || (order.motoboyFeeAppliedCents ?? 0) === 0}
+              hasMotoboys={dailyMotoboys.motoboys.length > 0} canEditMotoboy
               onSelectMotoboy={dispatch.requestSelectMotoboy} onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
               onEdit={onEditOrder ? handleEditOrder : undefined} onRequestDelete={setPendingDeleteOrder}
             />
@@ -129,7 +126,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
       <SelectMotoboyModal order={dispatch.pendingPick?.order ?? null} options={dispatch.pendingPick?.options ?? []} mode={dispatch.pendingPick?.mode ?? 'dispatch'} onConfirm={dispatch.confirmMotoboy} onCancel={dispatch.cancelMotoboy} />
       <DeleteOrderConfirmModal
         order={pendingDeleteOrder} deleting={deleting} onCancel={() => setPendingDeleteOrder(null)}
-        onConfirm={async () => { if (!pendingDeleteOrder) return; setDeleting(true); await dispatch.deleteOrderWithMotoboy(pendingDeleteOrder, queue.removeOrder); setDeleting(false); setPendingDeleteOrder(null); }}
+        onConfirm={async () => { if (!pendingDeleteOrder) return; setDeleting(true); await queue.removeOrder(pendingDeleteOrder.id); setDeleting(false); setPendingDeleteOrder(null); }}
       />
       <ReopenCreditConfirmModal
         order={pendingReopenCredit} reopening={reopening} onCancel={() => setPendingReopenCredit(null)}

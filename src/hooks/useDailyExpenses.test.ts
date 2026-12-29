@@ -66,11 +66,11 @@ describe('useDailyExpenses', () => {
     expect(deleteMock).toHaveBeenCalledWith('de0');
   });
 
-  it('ao copiar gastos do último dia, inicializa motoboys com 0 e mantém valor de outros papéis', async () => {
+  it('ao copiar gastos do último dia, mantém o valor de todos os papéis inclusive motoboy', async () => {
     createMock.mockClear();
     const { result } = renderHook(() => useDailyExpenses('u1', '2026-12-27', true));
     const activeTypes: ExpenseType[] = [
-      { id: 't_moto', name: 'Carlos Motoboy', role: 'motoboy', defaultAmountCents: 0, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 't_moto', name: 'Carlos Motoboy', role: 'motoboy', defaultAmountCents: 5000, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
       { id: 't_atend', name: 'Maria Atendente', role: 'atendente', defaultAmountCents: 8000, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
 
@@ -84,7 +84,7 @@ describe('useDailyExpenses', () => {
     expect(createMock).toHaveBeenCalledWith('u1', expect.objectContaining({
       expenseTypeId: 't_moto',
       expenseRole: 'motoboy',
-      amountCents: 0,
+      amountCents: 5000,
     }));
     expect(createMock).toHaveBeenCalledWith('u1', expect.objectContaining({
       expenseTypeId: 't_atend',

@@ -72,7 +72,6 @@ describe('orderStatusService', () => {
     await updateOrderStatus('ord-4', 'saiu_para_entrega', {
       expenseTypeId: ' et-motoboy-1 ',
       name: ' Entregador 1 ',
-      feeAppliedCents: 700.9,
     });
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-4' },
@@ -80,7 +79,6 @@ describe('orderStatusService', () => {
         status: 'saiu_para_entrega',
         motoboyExpenseTypeId: 'et-motoboy-1',
         motoboyName: 'Entregador 1',
-        motoboyFeeAppliedCents: 700,
         updatedAt: 'SERVER_TIME',
       },
     );
@@ -90,14 +88,12 @@ describe('orderStatusService', () => {
     await assignOrderMotoboy('ord-5', {
       expenseTypeId: ' et-m2 ',
       name: ' Pedro ',
-      feeAppliedCents: 500,
     });
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-5' },
       {
         motoboyExpenseTypeId: 'et-m2',
         motoboyName: 'Pedro',
-        motoboyFeeAppliedCents: 500,
         updatedAt: 'SERVER_TIME',
       },
     );
@@ -108,7 +104,6 @@ describe('orderStatusService', () => {
       {
         motoboyExpenseTypeId: null,
         motoboyName: null,
-        motoboyFeeAppliedCents: 0,
         updatedAt: 'SERVER_TIME',
       },
     );
@@ -122,7 +117,6 @@ describe('orderStatusService', () => {
         status: 'cancelado',
         motoboyExpenseTypeId: null,
         motoboyName: null,
-        motoboyFeeAppliedCents: 0,
         updatedAt: 'SERVER_TIME',
       },
     );

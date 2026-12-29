@@ -79,7 +79,6 @@ export interface Order {
   notes: string;
   motoboyExpenseTypeId?: string | null;
   motoboyName?: string | null;
-  motoboyFeeAppliedCents?: number;
   ownerId: string;
   createdAt: string;
   updatedAt: string;
@@ -132,7 +131,6 @@ export interface EditingOrderMeta {
   creditPaid?: boolean;
   motoboyExpenseTypeId?: string | null;
   motoboyName?: string | null;
-  motoboyFeeAppliedCents?: number;
 }
 
 /** Aba individual de novo pedido em preenchimento (ou edição de pedido reaberto). */

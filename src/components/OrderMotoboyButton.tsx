@@ -20,7 +20,7 @@ export function OrderMotoboyButton({
   const title = !hasMotoboys
     ? 'Nenhum motoboy lançado nos gastos do dia'
     : !canEdit
-      ? 'Apenas administradores podem trocar o motoboy após a taxa ser somada'
+      ? 'Não é possível alterar o motoboy deste pedido'
       : hasAssigned
         ? `Trocar motoboy (atual: ${order.motoboyName})`
         : 'Selecionar motoboy';

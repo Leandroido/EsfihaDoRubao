@@ -55,7 +55,7 @@ export function appendOrderEditTab(state: OrderTabsState, order: Order, zones: D
   const editingMeta = {
     id: order.id, orderNumber: order.orderNumber, operationDate: order.operationDate, ownerId: order.ownerId, createdAt: order.createdAt,
     paymentMethod: order.paymentMethod, creditPaid: order.creditPaid,
-    motoboyExpenseTypeId: order.motoboyExpenseTypeId ?? null, motoboyName: order.motoboyName ?? null, motoboyFeeAppliedCents: order.motoboyFeeAppliedCents ?? 0,
+    motoboyExpenseTypeId: order.motoboyExpenseTypeId ?? null, motoboyName: order.motoboyName ?? null,
   };
   if (existing) {
     return { ...state, activeTabId: existing.id, tabs: state.tabs.map((t) => (t.id === existing.id ? { ...t, draft: nextDraft, editingOrder: editingMeta } : t)) };

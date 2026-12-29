@@ -279,8 +279,7 @@ service cloud.firestore {
 
     function isValidMotoboyFields(data) {
       return (!('motoboyExpenseTypeId' in data) || data.motoboyExpenseTypeId == null || isValidId(data.motoboyExpenseTypeId)) &&
-        (!('motoboyName' in data) || data.motoboyName == null || (data.motoboyName is string && data.motoboyName.size() <= 80)) &&
-        (!('motoboyFeeAppliedCents' in data) || data.motoboyFeeAppliedCents == null || (data.motoboyFeeAppliedCents is int && data.motoboyFeeAppliedCents >= 0 && data.motoboyFeeAppliedCents <= 1000000));
+        (!('motoboyName' in data) || data.motoboyName == null || (data.motoboyName is string && data.motoboyName.size() <= 80));
     }
 
     function isValidOrder(data) {
@@ -319,19 +318,19 @@ service cloud.firestore {
           'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
           'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
           'changeForCents', 'changeDueCents', 'notes',
-          'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt'
+          'motoboyExpenseTypeId', 'motoboyName', 'updatedAt'
         ]) && isValidOrder(data) && isValidMotoboyFields(data)) ||
       (existing.status in ['em_preparo', 'saiu_para_entrega'] &&
-        diff.hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt']) &&
+        diff.hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
         isValidMotoboyFields(data)) ||
       (isValidOrderTransition(existing.status, data.status, existing.fulfillmentType) && (
         diff.hasOnly(['status', 'updatedAt']) ||
         (data.status == 'saiu_para_entrega' &&
-          diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt']) &&
+          diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
           isValidMotoboyFields(data)) ||
         (data.status == 'cancelado' &&
-          diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'motoboyFeeAppliedCents', 'updatedAt']) &&
-          data.motoboyExpenseTypeId == null && data.motoboyName == null && data.motoboyFeeAppliedCents == 0)
+          diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
+          data.motoboyExpenseTypeId == null && data.motoboyName == null)
       )) ||
       (existing.paymentMethod == 'a_prazo' &&
         diff.hasOnly(['creditPaid', 'creditPaidAt', 'creditSettledMethod', 'updatedAt']) &&
@@ -384,19 +383,9 @@ service cloud.firestore {
     }
 
     function isValidDailyExpenseUpdate(data, existing) {
-      let email = request.auth.token.email.lower();
-      let userDoc = get(/databases/$(database)/documents/invitedUsers/$(email));
-      let isActive = userDoc != null && userDoc.data.active == true;
-      let isAdm = isActive && userDoc.data.role == 'admin';
       let diff = data.diff(existing).affectedKeys();
-      return isActive && (
-        (isAdm &&
-          diff.hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt']) &&
-          isValidDailyExpense(data)) ||
-        (existing.expenseRole == 'motoboy' &&
-          diff.hasOnly(['amountCents', 'updatedAt']) &&
-          data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 1000000)
-      );
+      return diff.hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt']) &&
+        isValidDailyExpense(data);
     }
 
     match /invitedUsers/{inviteEmail} {
@@ -633,7 +622,7 @@ service cloud.firestore {
         request.resource.data.updatedAt == request.time &&
         isValidDailyExpense(request.resource.data) &&
         exists(/databases/$(database)/documents/expenseTypes/$(request.resource.data.expenseTypeId));
-      allow update: if isGoogleVerified() && isValidId(entryId) &&
+      allow update: if isAdmin() && isValidId(entryId) &&
         request.resource.data.ownerId == resource.data.ownerId &&
         request.resource.data.operationDate == resource.data.operationDate &&
         request.resource.data.expenseTypeId == resource.data.expenseTypeId &&
