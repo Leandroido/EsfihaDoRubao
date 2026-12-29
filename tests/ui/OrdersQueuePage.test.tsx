@@ -360,4 +360,142 @@ describe('OrdersQueuePage', () => {
     await user.click(screen.getAllByRole('button', { name: 'Reabrir e editar' })[1]);
     expect(onEditOrder).toHaveBeenCalledTimes(1);
   });
+
+  // =========================================================================
+  // Fluxos Consolidados do Card de Pedidos (OrderCard)
+  // =========================================================================
+
+  it('aciona reimpressão de pedido ao clicar no botão de reimprimir', async () => {
+    dailyMotoboysState.items = [];
+    const onPrintOrder = vi.fn();
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={onPrintOrder} />);
+
+    await user.click(screen.getByRole('button', { name: /Reimprimir pedido #2015-00/i }));
+    expect(onPrintOrder).toHaveBeenCalledWith(SAMPLE_ORDER);
+  });
+
+  it('copia resumo para WhatsApp, chave PIX e rota Maps/Waze no clipboard a partir do card', async () => {
+    dailyMotoboysState.items = [];
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+
+    const settings = {
+      pixKey: '12345678900',
+      pixMerchantName: 'Esfiha do Rubao',
+      pixMerchantCity: 'Caraguatatuba',
+      updatedBy: 'u1',
+      updatedAt: '2026-12-21T00:00:00.000Z',
+    };
+
+    render(<OrdersQueuePage ownerId="u1" storeSettings={settings} onPrintOrder={vi.fn()} />);
+
+    const copyButtons = screen.getAllByRole('button', { name: /Copiar resumo do pedido/i });
+    await user.click(copyButtons[1]); // Delivery order (o2)
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copiedText = writeText.mock.calls[0][0] as string;
+    expect(copiedText).toContain('Obrigado pelo seu pedido');
+    expect(copiedText).toContain('2x Esfiha Carne');
+    expect(copiedText).toContain('Pix');
+    expect(copiedText).not.toContain('*');
+    expect(copiedText).not.toContain('12345678900');
+
+    await user.click(screen.getAllByRole('button', { name: /Copiar chave PIX/i })[0]);
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText).toHaveBeenNthCalledWith(2, '12345678900');
+
+    await user.click(screen.getAllByRole('button', { name: /Copiar link Maps\/Waze/i })[0]);
+    expect(writeText).toHaveBeenCalledTimes(3);
+    const routeText = writeText.mock.calls[2][0] as string;
+    expect(routeText).toContain('Av. Brasil, 100 - Centro');
+    expect(routeText).toContain('https://www.google.com/maps/search/?api=1&query=');
+    expect(routeText).toContain('https://waze.com/ul?q=');
+  });
+
+  it('exibe Retirada no balcão e oculta opções de rota e entrega em pedidos de retirada', () => {
+    dailyMotoboysState.items = [];
+    render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    expect(screen.getByText('Retirada no balcão')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Abrir no Maps/i })).not.toBeInTheDocument();
+  });
+
+  it('exibe selos 99 e iFood na fila e mostra total bruto do app sem deduzir entrega', async () => {
+    dailyMotoboysState.items = [];
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        { ...SAMPLE_ORDER, id: 'o-99', channel: '99', totalCents: 1400, appNetProfitCents: 2000, deliveryFeeCents: 600 },
+        { ...SAMPLE_ORDER, id: 'o-ifood', channel: 'ifood', totalCents: 1800, appNetProfitCents: 2200 },
+      ]);
+      return vi.fn();
+    });
+
+    render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
+    expect(screen.getByText('99', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText('iFood', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.getByText(/^R\$\s*20,00$/)).toBeInTheDocument();
+  });
+
+  it('permite editar pedido em preparo e reabrir pedido concluído chamando onEditOrder', async () => {
+    dailyMotoboysState.items = [];
+    const onEditOrder = vi.fn();
+    const user = userEvent.setup();
+
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} onEditOrder={onEditOrder} />);
+
+    const editButtons = screen.getAllByRole('button', { name: 'Editar' });
+    await user.click(editButtons[0]);
+    expect(onEditOrder).toHaveBeenCalledWith(SAMPLE_ORDER);
+  });
+
+  it('exibe indicador de tempo de espera no topo direito e colore borda do card de acordo com a urgência', () => {
+    vi.useFakeTimers();
+    const fakeNow = new Date('2026-12-21T23:35:00.000Z').getTime(); // 20 min após SAMPLE_ORDER (23:15)
+    vi.setSystemTime(fakeNow);
+
+    const { container } = render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    expect(screen.getByLabelText(/Tempo de espera: 20 min/i)).toBeInTheDocument();
+    const cards = container.querySelectorAll('article');
+    expect(cards[0]).toHaveClass('border-2', 'border-emerald-500');
+
+    vi.useRealTimers();
+  });
+
+  // =========================================================================
+  // Fluxos Consolidados do Modal de Motoboy (SelectMotoboyModal)
+  // =========================================================================
+
+  it('permite sair sem vincular motoboy quando taxa já foi aplicada anteriormente e permite desvincular em preparo', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-assigned',
+          fulfillmentType: 'delivery',
+          deliveryFeeCents: 700,
+          motoboyExpenseTypeId: 'm1',
+          motoboyName: 'Motoboy 1',
+          motoboyFeeAppliedCents: 700,
+        },
+      ]);
+      return vi.fn();
+    });
+
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: /Trocar motoboy/i }));
+    expect(screen.getByText(/taxa já aplicada/i)).toBeInTheDocument();
+    expect(screen.getByText('Atual')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Remover vínculo/i }));
+    expect(syncAssignMock).toHaveBeenCalledWith('o-assigned', null, [{ entryId: 'd1', deltaCents: -700 }]);
+  });
 });

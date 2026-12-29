@@ -1,8 +1,9 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewOrderPage } from '@/src/pages/NewOrderPage';
-import type { Product } from '@/src/types/catalog';
+import type { AddressSuggestion } from '@/src/services/addressLookupService';
+import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
 
 const createOrderMock = vi.fn(async (_ownerId: string, input: Record<string, unknown>) => ({
   ...input,
@@ -22,9 +23,18 @@ vi.mock('@/src/services/orderService', () => ({
   createOrder: (...args: [string, Record<string, unknown>]) => createOrderMock(...args),
 }));
 
+let mockStreetSuggestions: AddressSuggestion[] = [];
+
+vi.mock('@/src/services/addressLookupService', () => ({
+  fetchAddressByCep: vi.fn(),
+  searchAddressesByStreet: vi.fn(async () => mockStreetSuggestions),
+}));
+
 const PRODUCTS: Product[] = [
-  { id: 'p1', name: 'Esfiha Carne', category: 'esfiha_salgada', priceCents: 650, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
-  { id: 'p2', name: 'Esfiha Chocolate', category: 'esfiha_doce', priceCents: 900, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+  { id: 'p1', code: '1', name: 'Esfiha Carne', category: 'esfiha_salgada', priceCents: 650, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+  { id: 'p2', code: '10', name: 'Esfiha Chocolate', category: 'esfiha_doce', priceCents: 900, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+  { id: 'p3', code: '99', name: 'Refrigerante Inativo', category: 'bebida', priceCents: 500, active: false, ownerId: 'u1', createdAt: '', updatedAt: '' },
+  { id: 'p4', code: '4', name: 'Esfiha Palmito', category: 'esfiha_salgada', priceCents: 800, active: true, unavailable: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
 ];
 
 async function openFirstTab(user: ReturnType<typeof userEvent.setup>, name = '') {
@@ -37,6 +47,7 @@ describe('NewOrderPage', () => {
   beforeEach(() => {
     localStorage.clear();
     createOrderMock.mockClear();
+    mockStreetSuggestions = [];
   });
 
   it('pede nome ao abrir sem abas, usa Pedido 1 se vazio e foca Buscar item', async () => {
@@ -719,6 +730,325 @@ describe('NewOrderPage', () => {
     expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
       'Jardim América — R$\u00A08,00',
     );
+    expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
+  });
+
+  // =========================================================================
+  // Fluxos Consolidados do Cardápio (CatalogPicker)
+  // =========================================================================
+
+  it('exibe apenas produtos ativos, filtra por categoria e adiciona item ao clicar', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Cliente Cardapio');
+
+    expect(screen.queryByText('Refrigerante Inativo')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Esfiha Doce' }));
+    expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
+    expect(screen.getByText('Esfiha Chocolate')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Adicionar Esfiha Chocolate/i }));
+    expect(screen.getByRole('textbox', { name: /Quantidade de Esfiha Chocolate/i })).toHaveValue('1');
+  });
+
+  it('navega com setas no cardápio, adiciona com Enter e busca por código com correspondência exata', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Cliente Teclado');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.click(searchInput);
+    await user.type(searchInput, '10');
+    expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
+    expect(screen.getByText('Esfiha Chocolate')).toBeInTheDocument();
+
+    await user.keyboard('{Enter}');
+    expect(screen.getByRole('textbox', { name: /Quantidade de Esfiha Chocolate/i })).toHaveValue('1');
+  });
+
+  it('bloqueia produto indisponível no momento e impede adição por Enter ou seta direita', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Indisponivel');
+
+    expect(screen.getByText('Indisponível no momento')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Esfiha Palmito indisponível no momento/i })).toBeDisabled();
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.click(searchInput);
+    await user.type(searchInput, 'Palmito');
+    await user.keyboard('{Enter}');
+    expect(screen.queryByRole('textbox', { name: /Quantidade de Esfiha Palmito/i })).not.toBeInTheDocument();
+
+    await user.keyboard('{ArrowRight}');
+    expect(screen.queryByRole('textbox', { name: /Quantidade de Esfiha Palmito/i })).not.toBeInTheDocument();
+  });
+
+  // =========================================================================
+  // Fluxos Consolidados do Carrinho de Rascunho (DraftCartPanel)
+  // =========================================================================
+
+  it('seleciona quantidade ao clicar e aceita apenas dígitos numéricos', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Quantidade');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+
+    const qtyInput = screen.getByRole('textbox', { name: /Quantidade de Esfiha Carne/i }) as HTMLInputElement;
+    await user.click(qtyInput);
+    expect(qtyInput.selectionStart).toBe(0);
+    expect(qtyInput.selectionEnd).toBe(1);
+
+    await user.keyboard('abc');
+    expect(qtyInput.value).toBe('1');
+
+    await user.keyboard('7');
+    expect(qtyInput.value).toBe('7');
+    expect(screen.getByRole('button', { name: /Registrar pedido · R\$\s*45,50/i })).toBeInTheDocument();
+  });
+
+  it('pula para observação do item com Tab a partir da quantidade', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Tab Obs');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+
+    const qtyInput = screen.getByRole('textbox', { name: /Quantidade de Esfiha Carne/i });
+    expect(qtyInput).toHaveFocus();
+
+    await user.tab();
+    expect(screen.getByPlaceholderText(/Observação do item/i)).toHaveFocus();
+  });
+
+  it('permite editar valor unitário inline inclusive para R$ 0,00', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Preco Unitario');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+
+    const priceInput = screen.getByLabelText(/Valor unitário de Esfiha Carne/i);
+    await user.clear(priceInput);
+    await user.type(priceInput, '5,00');
+    expect(screen.getByRole('button', { name: /Registrar pedido · R\$\s*5,00/i })).toBeInTheDocument();
+
+    await user.clear(priceInput);
+    await user.type(priceInput, '0');
+    expect(screen.getByRole('button', { name: /Registrar pedido · R\$\s*0,00/i })).toBeInTheDocument();
+  });
+
+  // =========================================================================
+  // Fluxos Consolidados de Endereço e Taxa de Entrega (AddressFieldsSection)
+  // =========================================================================
+
+  it('oculta CEP e Cidade na entrega e posiciona Rua antes de Número', async () => {
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    const user = userEvent.setup();
+    await openFirstTab(user, 'Teste Endereco Layout');
+
+    expect(screen.queryByLabelText('CEP')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Cidade')).not.toBeInTheDocument();
+
+    const inputs = screen.getAllByRole('textbox');
+    const streetIdx = inputs.indexOf(screen.getByLabelText('Rua ou Avenida'));
+    const numberIdx = inputs.indexOf(screen.getByLabelText('Número'));
+    expect(streetIdx).toBeGreaterThanOrEqual(0);
+    expect(numberIdx).toBeGreaterThan(streetIdx);
+  });
+
+  it('permite editar taxa de bairro existente inline e atualizar o total', async () => {
+    const user = userEvent.setup();
+    const onSaveZone = vi.fn(async () => null);
+    const zones: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Centro', feeCents: 500, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={null} onSaveZone={onSaveZone} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Edicao Taxa');
+
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    await user.click(combobox);
+    await user.click(screen.getByRole('button', { name: /^Centro/i }));
+    expect(combobox).toHaveValue('Centro — R$\u00A05,00');
+
+    await user.click(screen.getByRole('button', { name: /Editar taxa do bairro selecionado/i }));
+    const feeInput = screen.getByDisplayValue('5,00');
+    await user.clear(feeInput);
+    await user.type(feeInput, '8,50');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => {
+      expect(onSaveZone).toHaveBeenCalledWith(
+        { neighborhood: 'Centro', feeCents: 850, active: true },
+        'z1',
+      );
+    });
+  });
+
+  it('permite cadastrar nova taxa e bairro direto pelo combobox de busca', async () => {
+    const user = userEvent.setup();
+    const onCreateZoneInline = vi.fn(async (_input: DeliveryZoneInput) => ({ id: 'z-novo' }));
+    const onSaveZone = vi.fn(async () => null);
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onSaveZone={onSaveZone}
+        onCreateZoneInline={onCreateZoneInline}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+    await openFirstTab(user, 'Teste Novo Bairro Combobox');
+
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    await user.type(combobox, 'Jardim Sul');
+    await user.click(screen.getByRole('button', { name: /Cadastrar «Jardim Sul»/i }));
+
+    expect(screen.getByDisplayValue('Jardim Sul')).toBeInTheDocument();
+    await user.type(screen.getByPlaceholderText('7,00'), '12,00');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    await waitFor(() => {
+      expect(onCreateZoneInline).toHaveBeenCalledWith({
+        neighborhood: 'Jardim Sul',
+        feeCents: 1200,
+        active: true,
+      });
+    });
+  });
+
+  it('pula campo Bairro/Taxa com Tab ao sair do Número quando a taxa já está selecionada', async () => {
+    const user = userEvent.setup();
+    const zones: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Centro', feeCents: 500, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Tab Numero');
+
+    const numberInput = screen.getByLabelText('Número');
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    const complementInput = screen.getByPlaceholderText(/Complemento \/ Ponto de referência/i);
+
+    await user.click(numberInput);
+    await user.tab();
+    expect(combobox).toHaveFocus();
+
+    await user.click(screen.getByRole('button', { name: /^Centro/i }));
+    await user.click(numberInput);
+    await user.tab();
+    expect(complementInput).toHaveFocus();
+  });
+
+  it('busca sugestões de rua ao digitar e vincula bairro existente ao selecionar sugestão', async () => {
+    const user = userEvent.setup();
+    mockStreetSuggestions = [{
+      cep: '12200-000',
+      street: 'Rua Principal',
+      neighborhood: 'centro',
+      city: 'São José dos Campos',
+      state: 'SP',
+    }];
+    const zones: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Centro', feeCents: 500, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Sugestao Rua');
+
+    const streetInput = screen.getByLabelText('Rua ou Avenida');
+    await user.type(streetInput, 'Rua Princ');
+
+    const option = await screen.findByRole('option', { name: /Rua Principal/i });
+    await user.click(option);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveValue(
+        'Centro — R$\u00A05,00',
+      );
+      expect(screen.getByLabelText('Número')).toHaveFocus();
+    });
+  });
+
+  it('pré-cadastra novo bairro vindo de sugestão de rua com taxa zerada e alerta', async () => {
+    const user = userEvent.setup();
+    const onCreateZoneInline = vi.fn(async () => ({ id: 'z-new' }));
+    const onSaveZone = vi.fn(async () => null);
+    mockStreetSuggestions = [{
+      cep: '12245-000',
+      street: 'Av. das Flores',
+      neighborhood: 'Vila Nova',
+      city: 'São José dos Campos',
+      state: 'SP',
+    }];
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={null}
+        onCreateZoneInline={onCreateZoneInline}
+        onSaveZone={onSaveZone}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+    await openFirstTab(user, 'Teste Pre Cadastra Bairro');
+
+    const streetInput = screen.getByLabelText('Rua ou Avenida');
+    await user.type(streetInput, 'Av. das');
+
+    const option = await screen.findByRole('option', { name: /Av\. das Flores/i });
+    await user.click(option);
+
+    await waitFor(() => {
+      expect(onCreateZoneInline).toHaveBeenCalledWith({
+        neighborhood: 'Vila Nova',
+        feeCents: 0,
+        active: true,
+      });
+    });
+
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    expect(combobox).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText(/Novo bairro pré-cadastrado/i)).toBeInTheDocument();
+
+    const inlineFeeInput = screen.getByLabelText('Valor da taxa do novo bairro');
+    await user.type(inlineFeeInput, '9,00');
+    await user.click(screen.getByRole('button', { name: 'Salvar taxa' }));
+
+    await waitFor(() => {
+      expect(onSaveZone).toHaveBeenCalledWith(
+        { neighborhood: 'Vila Nova', feeCents: 900, active: true },
+        'z-new',
+      );
+    });
+    expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
+  });
+
+  it('resolve bairro já cadastrado no autopreenchimento do navegador sem sugerir cadastro duplicado', async () => {
+    const user = userEvent.setup();
+    const zones: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Jardim América', feeCents: 800, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teste Autopreenchimento Bairro');
+
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    fireEvent.change(combobox, { target: { value: 'Jd. América' } });
+
+    expect(combobox).toHaveValue('Jardim América — R$\u00A08,00');
+    expect(screen.queryByRole('button', { name: /Cadastrar/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
   });
 });

@@ -1,6 +1,6 @@
 # Estrutura e Tipos de Testes — Esfiha do Rubão
 
-Este documento consolida a arquitetura, convenções, ferramentas, métricas, categorização e o catálogo completo dos **130 arquivos** e **425 testes automatizados** do projeto **Esfiha do Rubão**.
+Este documento consolida a arquitetura, convenções, ferramentas, métricas, categorização e o catálogo completo dos **116 arquivos** e **403 testes automatizados** do projeto **Esfiha do Rubão**.
 
 ---
 
@@ -15,8 +15,9 @@ O projeto adota uma estratégia de testes orientada a comportamento, pragmática
   - `cleanup()` para desmontar componentes React do DOM.
   - `sessionStorage.clear()` e `localStorage.clear()` para isolamento de estado entre testes.
 - **Princípios do AGENTS.md:**
+  - **Pirâmide Enxuta (Evitar Pulverização):** Testes unitários puros (`src/utils/` e `src/services/`) para regras de negócio e chamadas mockadas; testes de fluxo de tela (`tests/ui/*.test.tsx`) cobrindo páginas inteiras simulando o usuário real (sem pulverizar testes isolados para subcomponentes que já são validados na página).
+  - **Fronteira Estrita de Mock:** Em testes de UI, mockar **somente** `src/services/*` e APIs do navegador (`window.print`). Proibido mockar hooks ou componentes internos em testes de página.
   - Valores monetários são sempre inteiros em centavos (`*Cents`).
-  - Chamadas externas (Firebase Auth, Firestore SDK, ViaCEP) são sempre mockadas (`vi.mock` / `vi.hoisted`).
   - Vendas a prazo e integridade de clientes indexados por telefone (`phoneKey`, 8–15 dígitos).
   - Tolerância offline e persistência segura em `localStorage` para rascunhos de pedidos.
 
@@ -24,21 +25,21 @@ O projeto adota uma estratégia de testes orientada a comportamento, pragmática
 | Camada | Mínimo Exigido | Foco Principal |
 | :--- | :---: | :--- |
 | `src/utils/` | **90%** | Funções puras em centavos, conversões, mappers, validações e sanitizadores |
-| `src/hooks/` e `src/services/` | **75%** | Múltiplas abas em localStorage, Firebase mockado e tratamento de erros |
-| `src/components/` e `src/pages/` | **60%** | Formulários, interações de teclado, modais e cálculos visíveis |
+| `src/hooks/` e `src/services/` | **75%** | Múltiplas abas em localStorage, Firebase mockado e tratamento de erros (cobertos indiretamente pelos testes de página ou diretamente quando houver lógica complexa) |
+| `src/components/` e `src/pages/` | **60%** | Fluxos principais com formulários, interações de teclado, modais e cálculos visíveis |
 
 ---
 
 ## 2. Métricas e Resumo Numérico dos Testes
 
-- **Total de Arquivos de Teste:** 130 arquivos
-- **Total de Casos de Teste (`it`/`test`):** 425 testes (100% aprovados)
+- **Total de Arquivos de Teste:** 116 arquivos (enxugados e consolidados por página)
+- **Total de Casos de Teste (`it`/`test`):** 403 testes (100% aprovados)
 - **Distribuição por Camada:**
   - `src/utils/`: 45 arquivos (~172 testes)
   - `src/hooks/`: 29 arquivos (~69 testes)
   - `src/services/`: 28 arquivos (~70 testes)
   - `src/components/`: 2 arquivos (~10 testes)
-  - `tests/ui/`: 25 arquivos (~100 testes)
+  - `tests/ui/`: 11 arquivos (~78 testes consolidados)
   - `tests/security/`: 1 arquivo (~4 testes aprofundados de invariantes e limites)
 
 ---
@@ -87,20 +88,28 @@ Utilizam `renderHook` e `act` do `@testing-library/react` para validar fluxos re
 - **Infraestrutura e PWA:** `useOnlineStatus.test.ts`, `usePWAInstall.test.ts`, `useAutoFocus.test.tsx`, `useDatabaseSize.test.ts`.
 
 ### 3.4. Testes de Interface e Integração de Páginas (`tests/ui/*.test.tsx`)
-Cobrem as páginas principais, modais e subcomponentes com foco na experiência e teclado do operador.
-- **Lançamento Rápido de Pedidos:** `NewOrderPage.test.tsx`, `DraftCartPanel.test.tsx`, `CatalogPicker.test.tsx`, `AddressFieldsSection.test.tsx`.
-  - Abertura de abas, navegação no cardápio via teclado (`↑↓` para navegar, `→`/`Enter` para incluir item).
-  - Ajuste de quantidade por setas (`←→`), exclusão em zero, atalhos de `Tab` e `Shift+Tab`.
-  - Canais de venda (**Loja**, **99**, **iFood**), desconto automático e campos de repasse.
-  - Vendas a prazo com validação de cliente novo e trava do nome já existente no telefone.
-  - Modal de alerta ao tentar finalizar delivery com taxa zerada e atalho `Ctrl+Enter`.
-- **Fila do Dia e Despacho:** `OrdersQueuePage.test.tsx`, `OrderCard.test.tsx`, `SelectMotoboyModal.test.tsx`, `DailyFeesModal.test.tsx`, `DailyExpensesModal.test.tsx`.
-  - Transições de status (`em_preparo` -> `pronto` -> `saiu_para_entrega` -> `concluido`).
-  - Alocação e troca de motoboy, controle de taxa, resumo WhatsApp e reimpressão.
+Cobrem as páginas principais e modais com foco na jornada real e teclado do operador, evitando pulverização de testes isolados de subcomponentes.
+- **Lançamento Rápido de Pedidos (`NewOrderPage.test.tsx`):**
+  - Consolida integralmente toda a jornada: cardápio e busca (`CatalogPicker`), atalhos de teclado (`↑↓` para navegar, `→`/`Enter` para incluir item, busca por código, produtos indisponíveis e filtro de categorias).
+  - Carrinho em rascunho (`DraftCartPanel`): auto-seleção de quantidade, bloqueio de não numéricos, ajuste de setas (`←→`), exclusão em zero, edição de valor unitário/brinde, retorno da busca via Enter.
+  - Endereço e taxa (`AddressFieldsSection`): ocultação de CEP/Cidade, busca de ruas ViaCEP, cadastro e edição inline de taxas/bairros, atalhos de Tab e resolução de autopreenchimento de navegadores.
+  - Vendas multicanais (**Loja**, **99**, **iFood**), desconto presumido e vendas a prazo com trava de nome cadastrado e alerta para novo cliente.
+  - Alerta ao finalizar delivery com taxa zerada e atalho `Ctrl+Enter`.
+- **Fila do Dia e Despacho (`OrdersQueuePage.test.tsx`):**
+  - Consolida integralmente os cards de pedido (`OrderCard`): botões de status (`em_preparo` -> `saiu_para_entrega` -> `concluido`), bloqueio de conclusão direta em delivery, selos 99/iFood com valor bruto e retirada no balcão sem botões de rota.
+  - Operações de clipboard: resumo para WhatsApp sem chave crua, cópia isolada de chave PIX e links completos para Google Maps e Waze com complemento e observações.
+  - Reimpressão térmica de comandas e badges visuais de tempo de espera com bordas coloridas de urgência (verde/amarelo/vermelho).
+  - Despacho e gestão de motoboys (`SelectMotoboyModal`): seleção manual na fila, vinculação em preparo com destaque do atual, desvinculação com dedução atômica da taxa e aviso de taxa já aplicada anteriormente.
+  - Exclusão e reabertura de pedidos concluídos/a prazo restritas ao perfil de administrador.
 - **Impressão Térmica de Comanda:** `ReceiptPrintView.test.tsx`, `PrintPreviewModal.test.tsx`.
   - Formatação específica para bobinas térmicas de 58mm e 80mm, ocultando dados sensíveis ou irrelevantes para entrega.
-- **Cadastros e Relatórios:** `CatalogProductsTab.test.tsx`, `CatalogZonesTab.test.tsx`, `CatalogUnitsTab.test.tsx`, `CatalogExpensesTab.test.tsx`, `PurchaseNotesTab.test.tsx`, `ProductFormModal.test.tsx`, `IngredientFormModal.test.tsx`, `ReportsPage.test.tsx`, `CreditSalesReportSection.test.tsx`, `DataBackupCard.test.tsx`.
-  - Validação de formulários complexos, renumeração de códigos por centenas, cálculo de rendimento de ingredientes compostos e exportação/importação de backups.
+- **Cadastros (`CatalogPage.test.tsx`):**
+  - Consolida integralmente as abas e modais do módulo de Cadastros: produtos (cálculo de lucro, busca por código/nome, filtros por categoria e recadastro em lote), produto composto (`ProductFormModal`), criação inline de ingrediente com `Enter` (`ProductIngredientsPicker`), ingrediente composto com rendimento (`IngredientFormModal`), notas de compra e histórico de preços, unidades e conversões com simulador, taxas de entrega com exclusão restrita a admin e gastos administrativos.
+- **Relatórios e Contas a Prazo (`ReportsPage.test.tsx`):**
+  - Gera relatório de vendas, descontos e lucro por período, alterna para itens vendidos e consolida na aba **A prazo** o agrupamento por cliente e a baixa com escolha da forma de pagamento.
+- **Configurações, Backup e Documentação (`SettingsPage.test.tsx`):**
+  - Consolida o mostrador de armazenamento Firestore (cache 12h), exportação `.json` via download do navegador, prévia/importação seletiva de backup com alerta em JSON inválido e abertura dos modais de Manual do Usuário e Mapa Técnico.
+- **Modais Operacionais do Dia:** `DailyFeesModal.test.tsx`, `DailyExpensesModal.test.tsx`.
 
 ### 3.5. Testes Unitários de Componentes Isolados (`src/components/*.test.tsx`)
 - `OrderWaitTimeBadge.test.tsx`: Teste de badges dinâmicos de tempo de espera com variação de cores por faixa.
@@ -237,32 +246,18 @@ esfiha-do-rubao/
 └── tests/
     ├── security/                        # 1 arquivo de testes de regras de segurança
     │   └── firestore.rules.test.ts
-    └── ui/                              # 25 arquivos de testes de interface, páginas e modais
-        ├── AddressFieldsSection.test.tsx
+    └── ui/                              # 11 arquivos de testes de interface, páginas e modais
         ├── AppHeader.test.tsx
         ├── AppRoot.test.tsx
-        ├── CatalogExpensesTab.test.tsx
-        ├── CatalogPicker.test.tsx
-        ├── CatalogProductsTab.test.tsx
-        ├── CatalogUnitsTab.test.tsx
-        ├── CatalogZonesTab.test.tsx
-        ├── CreditSalesReportSection.test.tsx
+        ├── CatalogPage.test.tsx
         ├── DailyExpensesModal.test.tsx
         ├── DailyFeesModal.test.tsx
-        ├── DataBackupCard.test.tsx
-        ├── DocsLinksCard.test.tsx
-        ├── DraftCartPanel.test.tsx
-        ├── IngredientFormModal.test.tsx
         ├── NewOrderPage.test.tsx
-        ├── OrderCard.test.tsx
         ├── OrdersQueuePage.test.tsx
         ├── PrintPreviewModal.test.tsx
-        ├── ProductFormModal.test.tsx
-        ├── ProductIngredientsPicker.test.tsx
-        ├── PurchaseNotesTab.test.tsx
         ├── ReceiptPrintView.test.tsx
         ├── ReportsPage.test.tsx
-        └── SelectMotoboyModal.test.tsx
+        └── SettingsPage.test.tsx
 ```
 
 ---
@@ -272,7 +267,7 @@ esfiha-do-rubao/
 No terminal, os testes e checagens podem ser executados com:
 
 - `npm run test`: Inicia o Vitest no modo interativo com recarregamento sob alteração (watch mode).
-- `npm run test:run`: Executa todos os 130 arquivos de teste uma única vez em pipeline de CI/CD.
+- `npm run test:run`: Executa todos os 116 arquivos de teste uma única vez em pipeline de CI/CD.
 - `npm run test:coverage`: Roda a suíte completa com medição de cobertura via `@vitest/coverage-v8`.
 - `npm run lint`: Checagem rigorosa de tipagem com TypeScript (`tsc --noEmit`).
 - `npm run lint:rules`: Validação sintática e de segurança do arquivo `firestore.rules`.

@@ -4,10 +4,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '@/src/types/catalog';
 import type { Order } from '@/src/types/order';
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+const { fetchMock, fetchCreditMock, settleCreditMock } = vi.hoisted(() => ({
+  fetchMock: vi.fn(),
+  fetchCreditMock: vi.fn(),
+  settleCreditMock: vi.fn(),
+}));
 
 vi.mock('@/src/services/orderReportService', () => ({
   fetchOrdersByDateRange: fetchMock,
+  fetchCreditOrders: fetchCreditMock,
+}));
+
+vi.mock('@/src/services/orderService', () => ({
+  settleCreditOrder: settleCreditMock,
+}));
+
+vi.mock('@/src/services/dailyExpenseService', () => ({
+  fetchDailyExpensesByRange: vi.fn(async () => []),
 }));
 
 import { ReportsPage } from '@/src/pages/ReportsPage';
@@ -37,10 +50,65 @@ const ORDERS: Order[] = [
   },
 ];
 
+const CREDIT_ORDERS: Order[] = [
+  {
+    id: 'o1',
+    orderNumber: '2010-01',
+    operationDate: '2026-12-26',
+    status: 'concluido',
+    fulfillmentType: 'retirada',
+    items: [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 700, quantity: 2, notes: '' }],
+    customerName: 'João Mendes',
+    customerPhone: '(12) 99123-4567',
+    address: { street: '', number: '', neighborhood: '', complement: '' },
+    subtotalCents: 1400,
+    deliveryFeeCents: 0,
+    totalCents: 1400,
+    paymentMethod: 'a_prazo',
+    creditPaid: false,
+    creditPaidAt: null,
+    creditSettledMethod: null,
+    changeForCents: null,
+    changeDueCents: 0,
+    notes: '',
+    ownerId: 'u1',
+    createdAt: '2026-12-26T20:10:01.000Z',
+    updatedAt: '2026-12-26T20:10:01.000Z',
+  },
+  {
+    id: 'o2',
+    orderNumber: '2015-02',
+    operationDate: '2026-12-26',
+    status: 'concluido',
+    fulfillmentType: 'retirada',
+    items: [{ productId: 'p2', productName: 'Esfiha Queijo', unitPriceCents: 800, quantity: 1, notes: '' }],
+    customerName: 'João Mendes',
+    customerPhone: '(12) 99123-4567',
+    address: { street: '', number: '', neighborhood: '', complement: '' },
+    subtotalCents: 800,
+    deliveryFeeCents: 0,
+    totalCents: 800,
+    paymentMethod: 'a_prazo',
+    creditPaid: false,
+    creditPaidAt: null,
+    creditSettledMethod: null,
+    changeForCents: null,
+    changeDueCents: 0,
+    notes: '',
+    ownerId: 'u1',
+    createdAt: '2026-12-26T20:15:02.000Z',
+    updatedAt: '2026-12-26T20:15:02.000Z',
+  },
+];
+
 describe('ReportsPage', () => {
   beforeEach(() => {
     fetchMock.mockReset();
+    fetchCreditMock.mockReset();
+    settleCreditMock.mockReset();
     fetchMock.mockResolvedValue({ orders: ORDERS, truncated: false });
+    fetchCreditMock.mockResolvedValue({ orders: CREDIT_ORDERS, truncated: false });
+    settleCreditMock.mockResolvedValue(undefined);
   });
 
   it('gera relatório de vendas e lucro por período e alterna para itens vendidos', async () => {
@@ -74,5 +142,26 @@ describe('ReportsPage', () => {
     });
     render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
     await waitFor(() => expect(screen.getByText(/Desc\.\s*-R\$\s*5,00/i)).toBeInTheDocument());
+  });
+
+  it('lista vendas a prazo agrupadas por cliente e confirma baixa escolhendo forma de pagamento', async () => {
+    const user = userEvent.setup();
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+
+    expect(await screen.findByText('João Mendes')).toBeInTheDocument();
+    expect(screen.getByText('(12) 99123-4567')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Dar baixa' })).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: 'Baixar todas' }));
+    await user.click(screen.getByRole('button', { name: 'Dinheiro' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar baixa' }));
+
+    await waitFor(() => {
+      expect(settleCreditMock).toHaveBeenCalledWith('o1', 'dinheiro');
+      expect(settleCreditMock).toHaveBeenCalledWith('o2', 'dinheiro');
+    });
   });
 });

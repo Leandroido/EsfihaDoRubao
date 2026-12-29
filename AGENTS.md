@@ -30,7 +30,7 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
 - `src/services/`: Comunicação externa isolada da UI (Firebase Auth/Firestore, busca de endereço, backup `.json`, logs de erro e storage).
 - `src/types/`: Interfaces, contratos e tipos TypeScript centralizados (`auth.ts`, `backup.ts`, `catalog.ts`, `customer.ts`, `order.ts`, `report.ts`, `settings.ts`).
 - `src/utils/`: Funções puras de domínio (cálculos em centavos, conversões de unidades, custos de receitas/combos, lookup de clientes/bairros, resumo WhatsApp, mappers, backup e validações).
-- `src/test/` e `tests/`: Configuração global de testes (`src/test/setup.ts`) e suítes organizadas por domínio (`tests/ui`, `tests/security`), além de testes co-localizados (`*.test.ts` / `*.test.tsx`).
+- `src/test/` e `tests/`: Configuração global de testes (`src/test/setup.ts`) e suítes organizadas por domínio (`tests/ui`, `tests/security`), além de testes co-localizados (`*.test.ts`).
 
 ---
 
@@ -68,20 +68,22 @@ Manter arquivos curtos, previsíveis e fáceis de entender em segundos por uma �
 
 ## 5. Padrão de Testes Automatizados (Vitest + React Testing Library)
 
-- **Ferramentas exclusivas:** **Vitest**, **React Testing Library** (`@testing-library/react`, incluindo `renderHook` para hooks) e **user-event** (`@testing-library/user-event`).
-- **Cobertura Obrigatória na Extração:** Para cada novo arquivo criado ou extraído em `src/utils/`, `src/services/` ou `src/hooks/`, criar imediatamente um arquivo de teste correspondente (`NomeDoArquivo.test.ts` ou `.test.tsx`).
-- **Localização:** Manter arquivos de teste próximos ao código testado (`NomeDoArquivo.test.ts` ou `.test.tsx` em `src/`) ou nas pastas equivalentes em `tests/` (ambos cobertos por `vite.config.ts`).
-- **Prioridade de Cobertura:**
-  1. Funções puras (`src/utils/`).
-  2. Regras de negócio e estado (`src/hooks/` e `src/services/`).
-  3. Fluxos principais da UI (comportamento visível ao usuário).
-- **Mocks:** Sempre mockar chamadas externas (Firebase Auth/Firestore, busca de endereço, etc.) com `vi.mock` ou `vi.fn()`.
-- **Foco em comportamento:** Não testar detalhes internos de implementação, estado privado ou classes/estilos CSS.
+- **Ferramentas exclusivas:** **Vitest**, **React Testing Library** (`@testing-library/react`) e **user-event** (`@testing-library/user-event`).
+- **Pirâmide Enxuta (Evitar Pulverização):**
+  1. **Testes Unitários Puros (`src/utils/*.test.ts` e `src/services/*.test.ts`):** Testam regras de negócio, cálculos em centavos, mappers e chamadas mockadas do Firebase sem DOM (`jsdom`). Sempre criar testes aqui quando extrair lógica pura ou serviços.
+  2. **Testes de Fluxo de Tela (`tests/ui/*.test.tsx`):** Testam a **página inteira** (`NewOrderPage`, `OrdersQueuePage`, `CatalogPage`, `ReportsPage`, `SettingsPage`) simulando o comportamento real do usuário (carregamento, digitação, atalhos de teclado, cliques, modais e envio). **Não criar** novos arquivos de teste isolados para subcomponentes visuais ou hooks de tela quando o fluxo já puder ser validado na página.
+- **Fronteira Estrita de Mock:**
+  - Em testes de UI (`*.test.tsx`), mockar **somente** `src/services/*` e APIs do navegador (`window.print`).
+  - É **proibido** mockar `src/hooks/*`, `src/utils/*` ou subcomponentes de `src/components/*` dentro de testes de página — deixe os hooks e componentes reais rodarem juntos.
+- **Foco em Comportamento:**
+  - Buscar elementos como o usuário vê (`getByRole`, `getByLabelText`, `getByText`).
+  - Não testar detalhes internos de implementação, estado privado, classes CSS ou textos puramente estáticos.
+  - Nunca alterar código de produção (`src/`) apenas para fazer um teste passar.
 - **Isolamento:** Garantir limpeza de DOM e storages (`sessionStorage`/`localStorage`) entre testes (via `src/test/setup.ts`).
 - **Metas Pragmáticas de Cobertura (`npm run test:coverage`):**
   - `src/utils/`: mínimo de **90%** de linhas/branches.
-  - `src/hooks/` e `src/services/`: mínimo de **75%** de linhas/branches.
-  - `src/components/` e `src/pages/`: mínimo de **60%** em componentes com lógica/formulários.
+  - `src/hooks/` e `src/services/`: mínimo de **75%** de linhas/branches (cobertos indiretamente pelos testes de página ou diretamente quando houver lógica complexa).
+  - `src/components/` e `src/pages/`: mínimo de **60%** nos fluxos principais com formulários e regras condicionais.
   - Para auditar e preencher lacunas de cobertura de forma iterativa em tarefas dedicadas a testes, utilizar a skill `.agents/skills/cobrir-testes/SKILL.md` (atuando apenas em arquivos `*.test.*`, sem refatorar código de produção durante os ciclos).
 
 ---

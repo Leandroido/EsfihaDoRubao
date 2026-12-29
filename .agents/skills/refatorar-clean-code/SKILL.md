@@ -1,23 +1,23 @@
 ---
 name: refatorar-clean-code
-description: Audita arquivos grandes do projeto Esfiha do Rubão em lotes de até 10 arquivos (1 arquivo por vez), fatia responsabilidades conforme o AGENTS.md, cria testes Vitest para os novos módulos e valida em sequência.
+description: Audita arquivos grandes do projeto Esfiha do Rubão em lotes de até 10 arquivos (1 arquivo por vez), fatia responsabilidades conforme o AGENTS.md, cria testes unitários apenas para utils/services extraídos e valida em sequência.
 ---
 
 # Objetivo
-Eliminar arquivos monolíticos, dividindo responsabilidades (UI, hooks, services, utils, types) conforme as regras do `AGENTS.md`, criando testes automatizados para a nova lógica extraída e mantendo o sistema 100% funcional.
+Eliminar arquivos monolíticos, dividindo responsabilidades (UI, hooks, services, utils, types) conforme as regras do `AGENTS.md`, mantendo a pirâmide enxuta de testes e o sistema 100% funcional.
 
 # Limites Estritos de Tamanho (`wc -l` incluindo JSDoc)
 - Componentes e Páginas (`src/components/`, `src/pages/`): **máximo de 150 linhas**.
 - Hooks (`src/hooks/`): **máximo de 120 linhas**.
 - Services e Utils (`src/services/`, `src/utils/`): **máximo de 100 linhas** por arquivo.
 - **Isentos de teto:** `src/types/`, `src/test/` e arquivos `*.test.*`.
-- **Lotes controlados (trava de parada):** Modifique no máximo **10 arquivos por lote** (incluindo os arquivos de teste criados no lote), **escrevendo 1 arquivo por vez**, e execute apenas **1 lote por turno/resposta**. Ao concluir o lote, **pare** e entregue um prompt pronto para o usuário continuar o próximo lote.
+- **Lotes controlados (trava de parada):** Modifique no máximo **10 arquivos por lote** (incluindo os arquivos de teste criados/atualizados no lote), **escrevendo 1 arquivo por vez**, e execute apenas **1 lote por turno/resposta**. Ao concluir o lote, **pare** e entregue um prompt pronto para o usuário continuar o próximo lote.
 
 # Passo a Passo Obrigatório
 
 1. **Auditoria Inicial (Economia de Contexto):**
    - Rode no terminal o comando `find src -type f \( -name "*.ts" -o -name "*.tsx" \) ! -name "*.test.*" | xargs wc -l | sort -nr` para listar os arquivos do maior para o menor.
-   - Identifique todos os arquivos que ultrapassam os limites acima ou misturam JSX, estado e chamadas externas.
+   - Identifique todos los arquivos que ultrapassam os limites acima ou misturam JSX, estado e chamadas externas.
 
 2. **Plano de Fatiamento (Lotes de até 10 arquivos, 1 arquivo por vez):**
    - Selecione um módulo/camada coesa ou arquivo-alvo (priorizando os mais recentes ou extensos).
@@ -29,9 +29,10 @@ Eliminar arquivos monolíticos, dividindo responsabilidades (UI, hooks, services
      - Funções puras (cálculos, formatações, mappers) -> `src/utils/`
      - Blocos visuais repetitivos ou sub-seções da tela -> subcomponentes em `src/components/`
 
-3. **Cobertura de Testes Automatizados (Vitest):**
-   - Para cada novo arquivo criado ou extraído em `src/utils/`, `src/services/` ou `src/hooks/`, crie imediatamente seu arquivo de teste correspondente (`NomeDoArquivo.test.ts` ou `.test.tsx`) usando **Vitest** e **React Testing Library** (`renderHook` para hooks), contabilizando-o dentro do limite de **10 arquivos** do lote.
-   - Faça mock de chamadas externas (Firebase, busca de endereço, etc.) nos testes.
+3. **Cobertura de Testes Enxuta (Sem Pulverização):**
+   - **Para `src/utils/` e `src/services/` extraídos:** Crie ou atualize seu arquivo de teste unitário correspondente (`NomeDoArquivo.test.ts` em Node puro, sem `jsdom`), mockando apenas chamadas externas (`Firebase`, `ViaCEP`, etc.).
+   - **Para `src/components/` e `src/hooks/` de tela extraídos:** **NÃO crie** novos arquivos `.test.tsx` isolados para subcomponentes ou hooks visuais. Valide que o teste da página correspondente em `tests/ui/` (`NewOrderPage.test.tsx`, `OrdersQueuePage.test.tsx`, `CatalogPage.test.tsx`, `ReportsPage.test.tsx`, `SettingsPage.test.tsx`) continua passando sem mockar hooks nem subcomponentes internos.
+   - Contabilize qualquer arquivo de teste criado ou ajustado dentro do limite de **10 arquivos** do lote.
    - **Não acione** a skill `cobrir-testes` durante um lote de refatoração nem altere testes de módulos não relacionados ao lote.
 
 4. **Validação Sequencial Completa (Anti-429):**
