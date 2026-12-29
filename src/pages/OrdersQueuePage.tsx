@@ -43,6 +43,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
   const dispatch = useOrderMotoboyDispatch({
     orders: queue.orders,
     motoboys: dailyMotoboys.motoboys,
+    isAdmin,
     changeStatus: queue.changeStatus,
     assignMotoboy: queue.assignMotoboy,
   });
@@ -70,10 +71,20 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
         </div>
         <OrdersQueueHeaderStats
           selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
-          feesTotalCents={queue.dailyFeesTotalCents} dailyTotalCents={queue.dailyTotalCents}
-          completedOrdersCount={queue.completedOrdersCount} completedTotalCents={queue.completedTotalCents}
-          totalOrdersCount={queue.totalOrdersCount} onDateChange={queue.setSelectedDate}
-          onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents })}
+          feesTotalCents={queue.dailyFeesTotalCents} totalOrdersCount={queue.totalOrdersCount}
+          greenCount={queue.urgencyCounts.green} yellowCount={queue.urgencyCounts.yellow}
+          redCount={queue.urgencyCounts.red} completedOrdersCount={queue.completedOrdersCount}
+          onDateChange={queue.setSelectedDate}
+          onOpenFeesReport={() => onOpenFeesReport?.({
+            date: queue.selectedDate,
+            orders: queue.dailyDeliveryOrders,
+            totalFeesCents: queue.dailyFeesTotalCents,
+            motoboys: dailyMotoboys.motoboys.map(({ expenseTypeId, expenseName, amountCents }) => ({
+              expenseTypeId,
+              expenseName,
+              amountCents,
+            })),
+          })}
         />
       </div>
 
@@ -106,7 +117,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
           {queue.filteredOrders.map((order) => (
             <OrderCard
               key={order.id} order={order} storeSettings={storeSettings} canDelete={isAdmin} canReopen={isAdmin}
-              hasMotoboys={dailyMotoboys.motoboys.length > 0} canEditMotoboy
+              hasMotoboys={dailyMotoboys.motoboys.length > 0}
               onSelectMotoboy={dispatch.requestSelectMotoboy} onChangeStatus={dispatch.handleChangeStatus} onPrint={onPrintOrder}
               onEdit={onEditOrder ? handleEditOrder : undefined} onRequestDelete={setPendingDeleteOrder}
             />

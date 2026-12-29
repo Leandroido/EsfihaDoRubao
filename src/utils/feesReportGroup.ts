@@ -1,22 +1,43 @@
-import type { Order } from '@/src/types/order';
+import type { DailyFeesMotoboyEntry, Order } from '@/src/types/order';
 
-/** Grupo de entregas e subtotal de taxas pertencentes a um motoboy do dia. */
+/** Grupo de entregas, taxas e diária fixa pertencentes a um motoboy no fechamento do dia. */
 export interface MotoboyFeesGroup {
   key: string;
   label: string;
   isUnassigned: boolean;
   orders: Order[];
   totalFeesCents: number;
+  dailyAmountCents: number;
+  totalPayoutCents: number;
+  hasDailyEntry: boolean;
 }
 
 const UNASSIGNED_KEY = '__sem_motoboy__';
 const UNASSIGNED_LABEL = 'Sem motoboy vinculado';
 
+function findDailyAmount(
+  entries: readonly DailyFeesMotoboyEntry[] | undefined,
+  expenseTypeId: string | null | undefined,
+  label: string,
+): { found: boolean; amountCents: number } {
+  if (!entries || entries.length === 0) return { found: false, amountCents: 0 };
+  const id = expenseTypeId?.trim();
+  const normLabel = label.trim().toLowerCase();
+  const match = entries.find(
+    (m) => (id && m.expenseTypeId.trim() === id) || m.expenseName.trim().toLowerCase() === normLabel,
+  );
+  if (!match) return { found: false, amountCents: 0 };
+  return { found: true, amountCents: Math.max(0, Math.trunc(match.amountCents)) };
+}
+
 /**
- * Agrupa pedidos de entrega por motoboy para o relatório de taxas do dia,
- * ordenando motoboys por nome e deixando pedidos sem vínculo por último.
+ * Agrupa pedidos de entrega por motoboy para o fechamento do dia, somando diária fixa + taxas
+ * quando os lançamentos do dia são informados, e deixando pedidos sem vínculo por último.
  */
-export function groupFeesByMotoboy(orders: readonly Order[]): MotoboyFeesGroup[] {
+export function groupFeesByMotoboy(
+  orders: readonly Order[],
+  motoboys?: readonly DailyFeesMotoboyEntry[],
+): MotoboyFeesGroup[] {
   const map = new Map<string, MotoboyFeesGroup>();
 
   for (const order of orders) {
@@ -30,13 +51,20 @@ export function groupFeesByMotoboy(orders: readonly Order[]): MotoboyFeesGroup[]
     if (existing) {
       existing.orders.push(order);
       existing.totalFeesCents += order.deliveryFeeCents;
+      existing.totalPayoutCents = existing.dailyAmountCents + existing.totalFeesCents;
     } else {
+      const daily = hasMotoboy
+        ? findDailyAmount(motoboys, order.motoboyExpenseTypeId, label)
+        : { found: false, amountCents: 0 };
       map.set(key, {
         key,
         label,
         isUnassigned: !hasMotoboy,
         orders: [order],
         totalFeesCents: order.deliveryFeeCents,
+        dailyAmountCents: daily.amountCents,
+        totalPayoutCents: daily.amountCents + order.deliveryFeeCents,
+        hasDailyEntry: daily.found,
       });
     }
   }

@@ -17,11 +17,17 @@ export const validId = (id: unknown): id is string => typeof id === 'string' && 
 export const validUnit = (u: unknown): string => (typeof u === 'string' && UNIT_REGEX.test(u) ? u : 'un');
 export const validDate = (d: unknown): string => (typeof d === 'string' && DATE_REGEX.test(d) ? d : '2026-01-01');
 
+export interface SanitizedOrderBackup {
+  payload: Record<string, unknown>;
+  targetStatus: string;
+  motoboy?: { motoboyExpenseTypeId: string | null; motoboyName: string | null };
+}
+
 /** Sanitiza pedido mantendo apenas campos permitidos nas regras (status inicial em_preparo). */
 export function sanitizeOrderRecord(
   r: Record<string, unknown>,
   ownerId: string,
-): { payload: Record<string, unknown>; targetStatus: string } | null {
+): SanitizedOrderBackup | null {
   const items = Array.isArray(r.items)
     ? r.items.slice(0, 40).filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object')).map((i) => ({
         productId: str(i.productId, 128), productName: str(i.productName, 80) || 'Item', unitPriceCents: int(i.unitPriceCents),
@@ -57,8 +63,14 @@ export function sanitizeOrderRecord(
   const paymentMethod = isApp ? channel : (typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) && r.paymentMethod !== '99' && r.paymentMethod !== 'ifood' ? r.paymentMethod : 'pix');
   const rawChange = paymentMethod === 'dinheiro' && typeof r.changeForCents === 'number' && r.changeForCents >= totalCents ? int(r.changeForCents, totalCents, 10_000_000) : null;
   const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
+  const motoboyId = validId(r.motoboyExpenseTypeId) ? r.motoboyExpenseTypeId : null;
+  const motoboyName = str(r.motoboyName, 80) || null;
+  const motoboy = targetStatus !== 'cancelado' && fulfillmentType === 'delivery' && (motoboyId || motoboyName)
+    ? { motoboyExpenseTypeId: motoboyId, motoboyName }
+    : undefined;
   return {
     targetStatus,
+    ...(motoboy ? { motoboy } : {}),
     payload: {
       orderNumber: str(r.orderNumber, 20) || 'IMPORT', operationDate: validDate(r.operationDate), status: 'em_preparo',
       ...(channel ? { channel } : {}), fulfillmentType, items,

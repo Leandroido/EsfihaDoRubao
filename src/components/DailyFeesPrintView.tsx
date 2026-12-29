@@ -14,7 +14,8 @@ interface DailyFeesPrintViewProps {
 }
 
 /**
- * Relatório compacto otimizado para bobina térmica (58mm/80mm) listando todas as taxas de entrega do dia.
+ * Relatório compacto otimizado para bobina térmica (58mm/80mm) com taxas de entrega
+ * e soma da diária fixa + taxas por motoboy no fechamento do dia.
  */
 export function DailyFeesPrintView({
   report,
@@ -42,6 +43,10 @@ export function DailyFeesPrintView({
     '--receipt-font-size': `${effectiveFontSizePx}px`,
   } as CSSProperties;
 
+  const groups = groupFeesByMotoboy(report.orders, report.motoboys);
+  const totalDailyCents = groups.reduce((acc, g) => acc + g.dailyAmountCents, 0);
+  const hasAnyDaily = groups.some((g) => g.hasDailyEntry);
+
   return (
     <article className={containerClass} style={receiptStyle} aria-label="Relatório térmico das taxas do dia">
       <div className="border-b border-dashed border-black pb-2 text-center">
@@ -56,11 +61,13 @@ export function DailyFeesPrintView({
           <p className="py-1 text-center">Nenhuma entrega registrada.</p>
         ) : (
           <div className="space-y-2.5">
-            {groupFeesByMotoboy(report.orders).map((group) => (
+            {groups.map((group) => (
               <section key={group.key} className="space-y-1 border-b border-dotted border-black pb-1.5 last:border-b-0 last:pb-0">
                 <div className="flex items-start justify-between gap-1.5 font-bold uppercase">
                   <span className="min-w-0 flex-1">{group.label}</span>
-                  <span className="shrink-0 tabular-nums">{formatCents(group.totalFeesCents)}</span>
+                  <span className="shrink-0 tabular-nums">
+                    {formatCents(group.hasDailyEntry ? group.totalPayoutCents : group.totalFeesCents)}
+                  </span>
                 </div>
                 <p className="text-[85%]">
                   {group.orders.length} {group.orders.length === 1 ? 'entrega' : 'entregas'}
@@ -80,6 +87,22 @@ export function DailyFeesPrintView({
                     </li>
                   ))}
                 </ul>
+                {group.hasDailyEntry && (
+                  <div className="space-y-0.5 border-t border-dotted border-black pt-1 text-[90%]">
+                    <div className="flex justify-between gap-2">
+                      <span>Diária</span>
+                      <span className="shrink-0 tabular-nums">{formatCents(group.dailyAmountCents)}</span>
+                    </div>
+                    <div className="flex justify-between gap-2">
+                      <span>Taxas</span>
+                      <span className="shrink-0 tabular-nums">{formatCents(group.totalFeesCents)}</span>
+                    </div>
+                    <div className="flex justify-between gap-2 font-bold">
+                      <span>Diária + taxas</span>
+                      <span className="shrink-0 tabular-nums">{formatCents(group.totalPayoutCents)}</span>
+                    </div>
+                  </div>
+                )}
               </section>
             ))}
           </div>
@@ -91,10 +114,22 @@ export function DailyFeesPrintView({
           <span>Entregas</span>
           <span className="shrink-0 tabular-nums">{report.orders.length}</span>
         </div>
-        <div className="flex justify-between gap-2 pt-0.5 text-[1.15em] font-bold">
-          <span>TOTAL TAXAS</span>
+        {hasAnyDaily && (
+          <div className="flex justify-between gap-2">
+            <span>Diárias</span>
+            <span className="shrink-0 tabular-nums">{formatCents(totalDailyCents)}</span>
+          </div>
+        )}
+        <div className={`flex justify-between gap-2 ${hasAnyDaily ? '' : 'pt-0.5 text-[1.15em] font-bold'}`}>
+          <span>{hasAnyDaily ? 'Taxas' : 'TOTAL TAXAS'}</span>
           <span className="shrink-0 tabular-nums">{formatCents(report.totalFeesCents)}</span>
         </div>
+        {hasAnyDaily && (
+          <div className="flex justify-between gap-2 pt-0.5 text-[1.15em] font-bold">
+            <span>TOTAL GERAL</span>
+            <span className="shrink-0 tabular-nums">{formatCents(totalDailyCents + report.totalFeesCents)}</span>
+          </div>
+        )}
       </div>
     </article>
   );

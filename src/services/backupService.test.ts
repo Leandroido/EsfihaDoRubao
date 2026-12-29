@@ -150,4 +150,35 @@ describe('backupService', () => {
       { pixKey: 'nova', pixMerchantName: 'Rubao', pixMerchantCity: 'Caragua', updatedBy: 'admin-1', updatedAt: 'SERVER_TS' },
     );
   });
+
+  it('reaplica motoboyExpenseTypeId e motoboyName após criar pedidos delivery no restore', async () => {
+    getDocsMock.mockResolvedValue({ docs: [] });
+    const payload = makeEmptyPayload();
+    const baseItem = [{ productId: 'p1', productName: 'Esfiha', unitPriceCents: 600, quantity: 1, notes: '' }];
+    payload.data.orders = [
+      { id: 'ord-done', operationDate: '2026-12-20', status: 'concluido', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm1', motoboyName: 'João' },
+      { id: 'ord-out', operationDate: '2026-12-20', status: 'saiu_para_entrega', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm2', motoboyName: 'Pedro' },
+      { id: 'ord-prep', operationDate: '2026-12-20', status: 'em_preparo', fulfillmentType: 'delivery', items: baseItem, paymentMethod: 'pix', motoboyExpenseTypeId: 'm3', motoboyName: 'Lucas' },
+    ];
+
+    const res = await importStoreBackup('admin-1', payload, ['orders']);
+    expect(res).toEqual({ created: 3, updated: 0, skipped: 0, errors: [] });
+
+    expect(batchUpdateMock).toHaveBeenCalledWith(
+      { col: 'orders', id: 'ord-done' },
+      { status: 'saiu_para_entrega', motoboyExpenseTypeId: 'm1', motoboyName: 'João', updatedAt: 'SERVER_TS' },
+    );
+    expect(batchUpdateMock).toHaveBeenCalledWith(
+      { col: 'orders', id: 'ord-done' },
+      { status: 'concluido', updatedAt: 'SERVER_TS' },
+    );
+    expect(batchUpdateMock).toHaveBeenCalledWith(
+      { col: 'orders', id: 'ord-out' },
+      { status: 'saiu_para_entrega', motoboyExpenseTypeId: 'm2', motoboyName: 'Pedro', updatedAt: 'SERVER_TS' },
+    );
+    expect(batchUpdateMock).toHaveBeenCalledWith(
+      { col: 'orders', id: 'ord-prep' },
+      { motoboyExpenseTypeId: 'm3', motoboyName: 'Lucas', updatedAt: 'SERVER_TS' },
+    );
+  });
 });

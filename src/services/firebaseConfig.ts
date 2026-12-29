@@ -11,7 +11,6 @@ import {
   type Firestore,
   type Timestamp,
 } from 'firebase/firestore';
-import { recordErrorLog } from './errorLogService';
 import { resolveFirebaseOptions, resolveFirestoreDatabaseId } from './firebaseOptionsResolver';
 
 export { resolveFirebaseOptions, resolveFirestoreDatabaseId } from './firebaseOptionsResolver';
@@ -53,18 +52,12 @@ export function timestampToIso(value: unknown): string {
   return new Date(0).toISOString();
 }
 
-/** Verifica conectividade inicial com o Firestore no boot do app. */
+/** Tenta aquecer a conexão inicial com o Firestore sem gerar falso erro quando o cliente está offline. */
 export async function testConnection(): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      recordErrorLog({
-        source: 'firestore',
-        message: 'Não foi possível alcançar o Firestore na inicialização (operando offline).',
-        details: error.message,
-      });
-    }
+  } catch {
+    // O app já opera com cache offline persistente e exibe OfflineBanner quando aplicável.
   }
 }

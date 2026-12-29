@@ -80,6 +80,7 @@ export interface Order {
   motoboyExpenseTypeId?: string | null;
   motoboyName?: string | null;
   ownerId: string;
+  completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -148,9 +149,17 @@ export interface OrderTabsState {
   nextSequence: number;
 }
 
-/** Resumo consolidado das taxas de entrega do dia para conferência e impressão térmica. */
+/** Dados mínimos do gasto diário de um motoboy usados para somar diária + taxas no fechamento. */
+export interface DailyFeesMotoboyEntry {
+  expenseTypeId: string;
+  expenseName: string;
+  amountCents: number;
+}
+
+/** Resumo consolidado das taxas de entrega e diárias de motoboys do dia para conferência e impressão térmica. */
 export interface DailyFeesReport {
   date: string;
   orders: Order[];
   totalFeesCents: number;
+  motoboys?: DailyFeesMotoboyEntry[];
 }

@@ -60,15 +60,13 @@ export function useDailyExpenses(ownerId: string | undefined, operationDate: str
       const existingTypeIds = new Set(expenses.map((item) => item.expenseTypeId));
       const activeById = new Map(activeTypes.filter((t) => t.active).map((t) => [t.id, t]));
       const toCopy = latest.entries.filter((e) => !existingTypeIds.has(e.expenseTypeId) && activeById.has(e.expenseTypeId));
-      for (const entry of toCopy) {
+      await Promise.all(toCopy.map((entry) => {
         const type = activeById.get(entry.expenseTypeId)!;
-        await createDailyExpense(ownerId, {
+        return createDailyExpense(ownerId, {
           operationDate, expenseTypeId: type.id, expenseName: type.name,
-          expenseRole: type.role,
-          amountCents: entry.amountCents,
-          notes: entry.notes,
+          expenseRole: type.role, amountCents: entry.amountCents, notes: entry.notes,
         });
-      }
+      }));
       return { copiedCount: toCopy.length, sourceDate: latest.dateIso };
     } catch { return { copiedCount: 0, error: 'Erro ao copiar gastos do último dia.' }; }
   };

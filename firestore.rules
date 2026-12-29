@@ -300,6 +300,7 @@ service cloud.firestore {
         (data.paymentMethod != 'a_prazo' || (data.customerName.size() >= 1 && data.customerPhone.size() >= 8)) &&
         data.notes is string && data.notes.size() <= 300 &&
         isValidId(data.ownerId) &&
+        (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -320,11 +321,17 @@ service cloud.firestore {
           'changeForCents', 'changeDueCents', 'notes',
           'motoboyExpenseTypeId', 'motoboyName', 'updatedAt'
         ]) && isValidOrder(data) && isValidMotoboyFields(data)) ||
-      (existing.status in ['em_preparo', 'saiu_para_entrega'] &&
+      (existing.status in ['em_preparo', 'saiu_para_entrega', 'concluido'] &&
         diff.hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
         isValidMotoboyFields(data)) ||
       (isValidOrderTransition(existing.status, data.status, existing.fulfillmentType) && (
         diff.hasOnly(['status', 'updatedAt']) ||
+        (data.status == 'concluido' &&
+          diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
+          data.completedAt == request.time) ||
+        (data.status == 'em_preparo' &&
+          diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
+          data.completedAt == null) ||
         (data.status == 'saiu_para_entrega' &&
           diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
           isValidMotoboyFields(data)) ||
@@ -338,7 +345,8 @@ service cloud.firestore {
         data.creditPaidAt == request.time &&
         data.creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']) ||
       (data.status == 'em_preparo' &&
-        diff.hasOnly(['status', 'updatedAt']) &&
+        (diff.hasOnly(['status', 'updatedAt']) ||
+          (diff.hasOnly(['status', 'completedAt', 'updatedAt']) && data.completedAt == null)) &&
         isAdminUser(request.auth.token.email.lower()));
     }
 

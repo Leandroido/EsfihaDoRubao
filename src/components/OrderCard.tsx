@@ -19,7 +19,6 @@ interface OrderCardProps {
   canDelete?: boolean;
   canReopen?: boolean;
   hasMotoboys?: boolean;
-  canEditMotoboy?: boolean;
   onSelectMotoboy?: (order: Order) => void;
   onChangeStatus: (orderId: string, nextStatus: OrderStatus) => void;
   onPrint: (order: Order) => void;
@@ -37,7 +36,7 @@ const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }
 /** Card compacto de pedido na fila diária com ações de status, motoboy, reimpressão e cópias rápidas. */
 export function OrderCard({
   order, storeSettings = null, canDelete = false, canReopen = false,
-  hasMotoboys = false, canEditMotoboy = true, onSelectMotoboy,
+  hasMotoboys = false, onSelectMotoboy,
   onChangeStatus, onPrint, onEdit, onRequestDelete,
 }: OrderCardProps) {
   const { className, Icon } = STATUS_META[order.status];
@@ -46,7 +45,7 @@ export function OrderCard({
   const isAppOrder = order.channel === '99' || order.channel === 'ifood';
   const displayedTotalCents = isAppOrder && typeof order.appNetProfitCents === 'number' ? order.appNetProfitCents : order.totalCents;
   const editLabel = order.status === 'em_preparo' ? 'Editar' : 'Reabrir e editar';
-  const waitTime = useOrderWaitTime(order.createdAt, order.status, order.updatedAt);
+  const waitTime = useOrderWaitTime(order.createdAt, order.status, order.completedAt ?? order.updatedAt);
   const cardBorderClass = getOrderCardBorderClass(waitTime && !waitTime.isFinished ? waitTime.urgency : null);
 
   return (
@@ -135,7 +134,7 @@ export function OrderCard({
           )}
           <WhatsappSummaryButton compact summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }} />
           {!isPickup && onSelectMotoboy && (
-            <OrderMotoboyButton order={order} hasMotoboys={hasMotoboys} canEdit={canEditMotoboy} onSelectMotoboy={onSelectMotoboy} />
+            <OrderMotoboyButton order={order} hasMotoboys={hasMotoboys} onSelectMotoboy={onSelectMotoboy} />
           )}
         </div>
         <OrderStatusActions orderId={order.id} status={order.status} isPickup={isPickup} onChangeStatus={onChangeStatus} />

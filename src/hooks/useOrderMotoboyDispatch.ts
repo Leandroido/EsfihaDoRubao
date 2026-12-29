@@ -9,13 +9,14 @@ export interface PendingMotoboyPick { order: Order; options: DailyExpense[]; mod
 interface UseOrderMotoboyDispatchParams {
   orders: readonly Order[];
   motoboys: readonly DailyExpense[];
+  isAdmin?: boolean;
   changeStatus: (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta | null) => Promise<boolean>;
   assignMotoboy?: (orderId: string, motoboyMeta: OrderMotoboyMeta | null) => Promise<boolean>;
 }
 
 /** Coordena seleção e vínculo de motoboy nos pedidos de entrega sem alterar os gastos do dia. */
 export function useOrderMotoboyDispatch({
-  orders, motoboys, changeStatus, assignMotoboy,
+  orders, motoboys, isAdmin = false, changeStatus, assignMotoboy,
 }: UseOrderMotoboyDispatchParams) {
   const [pendingPick, setPendingPick] = useState<PendingMotoboyPick | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -60,7 +61,12 @@ export function useOrderMotoboyDispatch({
       return;
     }
     if (motoboys.length === 0) {
-      showNotice('Registre um motoboy nos gastos do dia antes de marcar o pedido como saiu para entrega.', 'warning');
+      showNotice(
+        isAdmin
+          ? 'Insira o motoboy em Abrir o Serviço antes de marcar o pedido como saiu para entrega.'
+          : 'Nenhum motoboy cadastrado para hoje. Peça ao administrador para inserir o motoboy antes de sair para entrega.',
+        'warning',
+      );
       return;
     }
     const preselected = order.motoboyExpenseTypeId ? motoboys.find((m) => m.expenseTypeId === order.motoboyExpenseTypeId) : undefined;
@@ -77,7 +83,12 @@ export function useOrderMotoboyDispatch({
     showNotice(null);
     if (order.fulfillmentType === 'retirada' || order.status === 'cancelado') return;
     if (motoboys.length === 0) {
-      showNotice('Cadastre um motoboy nos gastos do dia para selecionar.', 'warning');
+      showNotice(
+        isAdmin
+          ? 'Insira o motoboy em Abrir o Serviço para selecionar.'
+          : 'Nenhum motoboy cadastrado para hoje. Peça ao administrador para inserir o motoboy.',
+        'warning',
+      );
       return;
     }
     setPendingPick({ order, options: [...motoboys], mode: 'assign' });

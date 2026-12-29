@@ -13,13 +13,10 @@ const ARRAY_COLLECTIONS = ALL_BACKUP_KEYS.filter((k): k is Exclude<BackupCollect
 const IMMUTABLE_CREATE_ONLY = new Set<string>(['purchaseNotes', 'ingredientPriceHistory', 'invitedUsers', 'orders']);
 const CREATE_ONLY_TS = new Set<string>(['purchaseNotes', 'ingredientPriceHistory']);
 type BatchOp = (batch: ReturnType<typeof writeBatch>) => void;
-const fetchCollection = (name: string): Promise<BackupRecord[]> =>
-  fetchAllCollectionDocs(name, (d) => ({ id: d.id, ...(serializeFirestoreValue(d.data()) as Record<string, unknown>) }));
+const fetchCollection = (name: string): Promise<BackupRecord[]> => fetchAllCollectionDocs(name, (d) => ({ id: d.id, ...(serializeFirestoreValue(d.data()) as Record<string, unknown>) }));
 
 async function commitOps(ops: BatchOp[]): Promise<void> {
-  for (let i = 0; i < ops.length; i += BATCH_CHUNK) {
-    const batch = writeBatch(db); ops.slice(i, i + BATCH_CHUNK).forEach((fn) => fn(batch)); await batch.commit();
-  }
+  for (let i = 0; i < ops.length; i += BATCH_CHUNK) { const batch = writeBatch(db); ops.slice(i, i + BATCH_CHUNK).forEach((fn) => fn(batch)); await batch.commit(); }
 }
 
 function sanitizeForCollection(col: BackupCollectionKey, record: Record<string, unknown>, uid: string): Record<string, unknown> | null {
@@ -70,10 +67,13 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
           if (!parsedOrder) { result.skipped += 1; continue; }
           const ref = doc(db, 'orders', docId);
           ops.push((b) => b.set(ref, { ...parsedOrder.payload, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }));
+          const moto = parsedOrder.motoboy ?? {};
           if (parsedOrder.payload.fulfillmentType === 'delivery' && parsedOrder.targetStatus === 'concluido') {
-            statusUpdates.push((b) => b.update(ref, { status: 'saiu_para_entrega', updatedAt: serverTimestamp() }));
+            statusUpdates.push((b) => b.update(ref, { status: 'saiu_para_entrega', ...moto, updatedAt: serverTimestamp() }));
             finalStatusUpdates.push((b) => b.update(ref, { status: 'concluido', updatedAt: serverTimestamp() }));
-          } else if (parsedOrder.targetStatus !== 'em_preparo') statusUpdates.push((b) => b.update(ref, { status: parsedOrder.targetStatus, updatedAt: serverTimestamp() }));
+          } else if (parsedOrder.targetStatus !== 'em_preparo') {
+            statusUpdates.push((b) => b.update(ref, { status: parsedOrder.targetStatus, ...(parsedOrder.targetStatus === 'saiu_para_entrega' ? moto : {}), updatedAt: serverTimestamp() }));
+          } else if (parsedOrder.motoboy) statusUpdates.push((b) => b.update(ref, { ...moto, updatedAt: serverTimestamp() }));
           result.created += 1; continue;
         }
         const clean = sanitizeForCollection(col, record, uid);

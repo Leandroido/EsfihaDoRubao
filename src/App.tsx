@@ -11,12 +11,12 @@ import { usePrintOrder } from '@/src/hooks/usePrintOrder';
 import { useStoreSettings } from '@/src/hooks/useStoreSettings';
 import { LoginPage } from '@/src/pages/LoginPage';
 import { NewOrderPage } from '@/src/pages/NewOrderPage';
+import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
 import { UnauthorizedPage } from '@/src/pages/UnauthorizedPage';
 import { getCustomerRecordByPhone, lookupCustomerByPhone, upsertCustomerFromOrder } from '@/src/services/customerService';
 import type { Order } from '@/src/types/order';
 import { buildTestPrintOrder } from '@/src/utils/testPrintOrder';
 
-const OrdersQueuePage = lazy(() => import('@/src/pages/OrdersQueuePage').then((m) => ({ default: m.OrdersQueuePage })));
 const ReportsPage = lazy(() => import('@/src/pages/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const CatalogPage = lazy(() => import('@/src/pages/CatalogPage').then((m) => ({ default: m.CatalogPage })));
 const SettingsPage = lazy(() => import('@/src/pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -79,14 +79,14 @@ function AuthenticatedApp() {
             onTestPrint={() => printer.openPrintPreview(buildTestPrintOrder(user.uid))}
           />
         )}
+        {activeTab === 'fila' && (
+          <OrdersQueuePage
+            ownerId={user.uid} isAdmin={isAdmin} products={catalog.products} storeSettings={storeConfig.settings}
+            onPrintOrder={printer.openPrintPreview} onOpenFeesReport={printer.openFeesPreview}
+            onEditOrder={handleEditOrder}
+          />
+        )}
         <Suspense fallback={<p className="py-16 text-center text-sm text-[#5C534E]">Carregando tela...</p>}>
-          {activeTab === 'fila' && (
-            <OrdersQueuePage
-              ownerId={user.uid} isAdmin={isAdmin} products={catalog.products} storeSettings={storeConfig.settings}
-              onPrintOrder={printer.openPrintPreview} onOpenFeesReport={printer.openFeesPreview}
-              onEditOrder={handleEditOrder}
-            />
-          )}
           {activeTab === 'relatorios' && (
             <ReportsPage ownerId={user.uid} products={catalog.products} isAdmin={isAdmin} />
           )}

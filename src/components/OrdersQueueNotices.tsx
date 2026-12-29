@@ -31,8 +31,8 @@ export function OrdersQueueNotices({
           <span className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" />
             {isAdmin
-              ? 'Nenhum motoboy lançado para este dia. Cadastre antes de despachar entregas.'
-              : 'Nenhum motoboy lançado para este dia. Peça ao administrador para abrir o serviço.'}
+              ? 'Nenhum motoboy lançado para este dia. Insira o motoboy em Abrir o Serviço antes de despachar entregas.'
+              : 'Nenhum motoboy lançado para este dia. Peça ao administrador para inserir o motoboy.'}
           </span>
           {isAdmin && (
             <button

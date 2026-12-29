@@ -71,4 +71,35 @@ describe('backupOrderSanitizer', () => {
     expect(appOrder?.payload.appNetProfitCents).toBe(3400);
     expect(appOrder?.payload.appCustomerPaidCents).toBe(3690);
   });
+
+  it('preserva vínculo de motoboy apenas para delivery não cancelado', () => {
+    const items = [{ productId: 'p1', productName: 'Carne', unitPriceCents: 1000, quantity: 1, notes: '' }];
+
+    const delivery = sanitizeOrderRecord({
+      fulfillmentType: 'delivery',
+      status: 'concluido',
+      items,
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'João',
+    }, 'u1');
+    expect(delivery?.motoboy).toEqual({ motoboyExpenseTypeId: 'm1', motoboyName: 'João' });
+
+    const pickup = sanitizeOrderRecord({
+      fulfillmentType: 'retirada',
+      status: 'concluido',
+      items,
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'João',
+    }, 'u1');
+    expect(pickup?.motoboy).toBeUndefined();
+
+    const canceled = sanitizeOrderRecord({
+      fulfillmentType: 'delivery',
+      status: 'cancelado',
+      items,
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'João',
+    }, 'u1');
+    expect(canceled?.motoboy).toBeUndefined();
+  });
 });

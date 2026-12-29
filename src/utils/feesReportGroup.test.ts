@@ -40,4 +40,28 @@ describe('groupFeesByMotoboy', () => {
       { label: 'Sem motoboy vinculado', count: 1, total: 500, isUnassigned: true },
     ]);
   });
+
+  it('soma diária cadastrada com taxas por id ou nome e mantém grupo sem vínculo sem diária', () => {
+    const orders: Order[] = [
+      { ...BASE_ORDER, id: 'o1', deliveryFeeCents: 600, motoboyExpenseTypeId: 'm1', motoboyName: 'João' },
+      { ...BASE_ORDER, id: 'o2', deliveryFeeCents: 700, motoboyExpenseTypeId: 'old-id', motoboyName: 'pedro' },
+      { ...BASE_ORDER, id: 'o3', deliveryFeeCents: 500 },
+    ];
+    const groups = groupFeesByMotoboy(orders, [
+      { expenseTypeId: 'm1', expenseName: 'João', amountCents: 8000 },
+      { expenseTypeId: 'm2', expenseName: 'Pedro', amountCents: 6000 },
+    ]);
+
+    expect(groups.map((g) => ({
+      label: g.label,
+      hasDailyEntry: g.hasDailyEntry,
+      dailyAmountCents: g.dailyAmountCents,
+      totalFeesCents: g.totalFeesCents,
+      totalPayoutCents: g.totalPayoutCents,
+    }))).toEqual([
+      { label: 'João', hasDailyEntry: true, dailyAmountCents: 8000, totalFeesCents: 600, totalPayoutCents: 8600 },
+      { label: 'pedro', hasDailyEntry: true, dailyAmountCents: 6000, totalFeesCents: 700, totalPayoutCents: 6700 },
+      { label: 'Sem motoboy vinculado', hasDailyEntry: false, dailyAmountCents: 0, totalFeesCents: 500, totalPayoutCents: 500 },
+    ]);
+  });
 });

@@ -29,11 +29,17 @@ describe('orderStatusService', () => {
     vi.clearAllMocks();
   });
 
-  it('atualiza o status do pedido online e enfileira sem lançar erro quando offline', async () => {
+  it('atualiza o status do pedido online, grava/limpa completedAt e enfileira sem lançar erro quando offline', async () => {
     await updateOrderStatus('ord-1', 'concluido');
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-1' },
-      { status: 'concluido', updatedAt: 'SERVER_TIME' },
+      { status: 'concluido', completedAt: 'SERVER_TIME', updatedAt: 'SERVER_TIME' },
+    );
+
+    await updateOrderStatus('ord-1', 'em_preparo');
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-1' },
+      { status: 'em_preparo', completedAt: null, updatedAt: 'SERVER_TIME' },
     );
 
     const onlineSpy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);

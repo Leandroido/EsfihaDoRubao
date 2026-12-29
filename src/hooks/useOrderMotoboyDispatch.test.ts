@@ -147,21 +147,26 @@ describe('useOrderMotoboyDispatch', () => {
     expect(assignMotoboy).toHaveBeenCalledWith('ord-1', { expenseTypeId: 'm2', name: 'Pedro' });
   });
 
-  it('bloqueia saída para entrega quando não há motoboy registrado para o dia', async () => {
+  it('bloqueia saída para entrega quando não há motoboy registrado e orienta atendente e administrador', async () => {
     const changeStatus = vi.fn(async () => true);
     const order = makeOrder();
 
-    const { result } = renderHook(() =>
-      useOrderMotoboyDispatch({ orders: [order], motoboys: [], changeStatus }),
+    const attendant = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [order], motoboys: [], changeStatus, isAdmin: false }),
     );
-
-    await act(async () => {
-      result.current.handleChangeStatus('ord-1', 'saiu_para_entrega');
-    });
-
+    await act(async () => { attendant.result.current.handleChangeStatus('ord-1', 'saiu_para_entrega'); });
     expect(changeStatus).not.toHaveBeenCalled();
-    expect(result.current.noticeTone).toBe('warning');
-    expect(result.current.notice).toMatch(/Registre um motoboy/i);
+    expect(attendant.result.current.noticeTone).toBe('warning');
+    expect(attendant.result.current.notice).toMatch(/Peça ao administrador para inserir o motoboy/i);
+
+    act(() => { attendant.result.current.requestSelectMotoboy(order); });
+    expect(attendant.result.current.notice).toMatch(/Peça ao administrador para inserir o motoboy/i);
+
+    const admin = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [order], motoboys: [], changeStatus, isAdmin: true }),
+    );
+    await act(async () => { admin.result.current.handleChangeStatus('ord-1', 'saiu_para_entrega'); });
+    expect(admin.result.current.notice).toMatch(/Insira o motoboy em Abrir o Serviço/i);
   });
 
   it('limpa o vínculo de motoboy ao cancelar pedido já atribuído', async () => {

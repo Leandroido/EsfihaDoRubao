@@ -122,4 +122,37 @@ describe('DailyFeesModal', () => {
     expect(text.indexOf('Motoboy A')).toBeLessThan(text.indexOf('Motoboy B'));
     expect(text.indexOf('Motoboy B')).toBeLessThan(text.indexOf('Sem motoboy vinculado'));
   });
+
+  it('exibe diária, taxas, diária + taxas e TOTAL GERAL quando há diárias lançadas', () => {
+    const reportWithDaily: DailyFeesReport = {
+      date: '2026-12-21',
+      totalFeesCents: 1300,
+      motoboys: [{ expenseTypeId: 'm1', expenseName: 'Motoboy A', amountCents: 8000 }],
+      orders: [
+        { ...REPORT.orders[0], id: 'o1', motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A', deliveryFeeCents: 600 },
+        { ...REPORT.orders[1], id: 'o2', deliveryFeeCents: 700 },
+      ],
+    };
+
+    render(
+      <DailyFeesModal
+        report={reportWithDaily}
+        open
+        width="80mm"
+        onChangeWidth={vi.fn()}
+        onPrint={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const text = screen.getByRole('article', { name: /Relatório térmico das taxas do dia/i }).textContent ?? '';
+    expect(text).toContain('Diária');
+    expect(text).toContain('Taxas');
+    expect(text).toContain('Diária + taxas');
+    expect(text).toContain('80,00');
+    expect(text).toContain('86,00');
+    expect(text).toContain('Diárias');
+    expect(text).toContain('TOTAL GERAL');
+    expect(text).toContain('93,00');
+  });
 });

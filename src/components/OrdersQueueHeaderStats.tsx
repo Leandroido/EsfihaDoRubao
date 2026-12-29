@@ -1,32 +1,72 @@
-import { Printer } from 'lucide-react';
+import { CheckCircle2, Printer } from 'lucide-react';
 import { formatCents } from '@/src/utils/currency';
 
 interface OrdersQueueHeaderStatsProps {
   selectedDate: string;
   salesWithoutFeesCents: number;
   feesTotalCents: number;
-  dailyTotalCents: number;
-  completedOrdersCount: number;
-  completedTotalCents: number;
   totalOrdersCount: number;
+  greenCount: number;
+  yellowCount: number;
+  redCount: number;
+  completedOrdersCount: number;
   onDateChange: (dateIso: string) => void;
   onOpenFeesReport: () => void;
 }
 
-/** Barra de resumo do topo da Fila de Pedidos: pedidos/concluídos e seus valores, sem taxas, taxas e total. */
+/** Barra de resumo do topo da Fila de Pedidos: painel de contadores (total, semáforo e concluídos), sem taxas, taxas e data. */
 export function OrdersQueueHeaderStats({
-  selectedDate, salesWithoutFeesCents, feesTotalCents, dailyTotalCents, completedOrdersCount, completedTotalCents, totalOrdersCount, onDateChange, onOpenFeesReport,
+  selectedDate, salesWithoutFeesCents, feesTotalCents,
+  totalOrdersCount, greenCount, yellowCount, redCount, completedOrdersCount,
+  onDateChange, onOpenFeesReport,
 }: OrdersQueueHeaderStatsProps) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div
-        title="Pedidos ativos / pedidos concluídos no dia e seus respectivos valores totais (exceto cancelados)"
-        className="inline-flex min-h-[40px] flex-wrap items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 py-1 text-xs font-semibold text-[#5C534E]"
+        role="group"
+        aria-label="Painel de pedidos do dia"
+        className="inline-flex min-h-[40px] flex-wrap items-center divide-x divide-[#F0EEE8] rounded-xl border border-[#E6E2DC] bg-white text-xs font-semibold text-[#5C534E]"
       >
-        <span>Pedidos/Concluídos:</span>
-        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{totalOrdersCount}/{completedOrdersCount}</span>
-        <span className="text-[#A8A29E]" aria-hidden="true">·</span>
-        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(dailyTotalCents)} / {formatCents(completedTotalCents)}</span>
+        <div
+          title="Total de pedidos do dia (exceto cancelados)"
+          aria-label={`Total: ${totalOrdersCount}`}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+        >
+          <span>Total</span>
+          <span className="font-mono text-sm font-bold text-[#1E1916] tabular-nums">{totalOrdersCount}</span>
+        </div>
+        <div
+          title="Em andamento até 30 min"
+          aria-label={`Verde (até 30 min): ${greenCount}`}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+        >
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
+          <span className="font-mono text-sm font-bold text-emerald-700 tabular-nums">{greenCount}</span>
+        </div>
+        <div
+          title="Em andamento de 31 a 60 min"
+          aria-label={`Amarelo (31 a 60 min): ${yellowCount}`}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+        >
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-500" aria-hidden="true" />
+          <span className="font-mono text-sm font-bold text-amber-700 tabular-nums">{yellowCount}</span>
+        </div>
+        <div
+          title="Em andamento há mais de 1 hora"
+          aria-label={`Vermelho (mais de 1h): ${redCount}`}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+        >
+          <span className="h-2.5 w-2.5 rounded-full bg-red-500" aria-hidden="true" />
+          <span className="font-mono text-sm font-bold text-red-700 tabular-nums">{redCount}</span>
+        </div>
+        <div
+          title="Pedidos concluídos no dia"
+          aria-label={`Concluídos: ${completedOrdersCount}`}
+          className="inline-flex items-center gap-1.5 px-2.5 py-1.5"
+        >
+          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
+          <span className="font-mono text-sm font-bold text-[#1E1916] tabular-nums">{completedOrdersCount}</span>
+        </div>
       </div>
       <div
         title="Soma dos valores vendidos sem as taxas de entrega (Total - Taxas)"

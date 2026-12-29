@@ -53,7 +53,7 @@ export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>
     changeDueCents: Number(data.changeDueCents ?? 0), notes: String(data.notes ?? ''),
     ...(typeof data.motoboyExpenseTypeId === 'string' || data.motoboyExpenseTypeId === null ? { motoboyExpenseTypeId: data.motoboyExpenseTypeId } : {}),
     ...(typeof data.motoboyName === 'string' || data.motoboyName === null ? { motoboyName: data.motoboyName } : {}),
-    ownerId: String(data.ownerId ?? ''), createdAt: toIso(data.createdAt), updatedAt: toIso(data.updatedAt),
+    ownerId: String(data.ownerId ?? ''), completedAt: data.completedAt ? toIso(data.completedAt) : null, createdAt: toIso(data.createdAt), updatedAt: toIso(data.updatedAt),
   };
 }
 

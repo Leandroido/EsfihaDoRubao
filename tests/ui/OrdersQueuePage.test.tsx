@@ -163,9 +163,10 @@ describe('OrdersQueuePage', () => {
       />,
     );
 
-    expect(screen.getByText('Pedidos/Concluídos:')).toBeInTheDocument();
-    expect(screen.getByText('2/0')).toBeInTheDocument();
-    expect(screen.getByText(/R\$\s*40,00\s*\/\s*R\$\s*0,00/)).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Painel de pedidos do dia' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Total: 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Concluídos: 0')).toBeInTheDocument();
+    expect(screen.queryByText(/Pedidos\/Concluídos:/i)).not.toBeInTheDocument();
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 33,00')).toBeInTheDocument();
 
@@ -294,8 +295,9 @@ describe('OrdersQueuePage', () => {
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
 
-    expect(screen.getByText('2/1')).toBeInTheDocument();
-    expect(screen.getByText(/R\$\s*40,00\s*\/\s*R\$\s*13,00/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Total: 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Concluídos: 1')).toBeInTheDocument();
+    expect(screen.queryByText(/R\$\s*40,00\s*\/\s*R\$\s*13,00/)).not.toBeInTheDocument();
 
     const cancelButtons = screen.getAllByRole('button', { name: 'Cancelar' });
     await user.click(cancelButtons[0]);
@@ -438,6 +440,9 @@ describe('OrdersQueuePage', () => {
     const { container } = render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
 
     expect(screen.getByLabelText(/Tempo de espera: 20 min/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Verde (até 30 min): 2')).toBeInTheDocument();
+    expect(screen.getByLabelText('Amarelo (31 a 60 min): 0')).toBeInTheDocument();
+    expect(screen.getByLabelText('Vermelho (mais de 1h): 0')).toBeInTheDocument();
     const cards = container.querySelectorAll('article');
     expect(cards[0]).toHaveClass('border-2', 'border-emerald-500');
 

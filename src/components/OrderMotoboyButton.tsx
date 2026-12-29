@@ -4,26 +4,23 @@ import type { Order } from '@/src/types/order';
 interface OrderMotoboyButtonProps {
   order: Order;
   hasMotoboys: boolean;
-  canEdit: boolean;
   onSelectMotoboy: (order: Order) => void;
 }
 
 /** Botão compacto no card de delivery da fila para selecionar ou trocar o motoboy do pedido. */
 export function OrderMotoboyButton({
-  order, hasMotoboys, canEdit, onSelectMotoboy,
+  order, hasMotoboys, onSelectMotoboy,
 }: OrderMotoboyButtonProps) {
   if (order.fulfillmentType === 'retirada' || order.status === 'cancelado') return null;
 
   const hasAssigned = Boolean(order.motoboyName);
-  const disabled = !canEdit || !hasMotoboys;
+  const disabled = !hasMotoboys;
   const label = hasAssigned ? order.motoboyName! : 'Motoboy';
   const title = !hasMotoboys
-    ? 'Nenhum motoboy lançado nos gastos do dia'
-    : !canEdit
-      ? 'Não é possível alterar o motoboy deste pedido'
-      : hasAssigned
-        ? `Trocar motoboy (atual: ${order.motoboyName})`
-        : 'Selecionar motoboy';
+    ? 'Peça ao administrador para inserir o motoboy do dia'
+    : hasAssigned
+      ? `Trocar motoboy (atual: ${order.motoboyName})`
+      : 'Selecionar motoboy';
 
   return (
     <button

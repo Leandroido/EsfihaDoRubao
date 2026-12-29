@@ -4,6 +4,7 @@ import {
 } from '@/src/services/orderService';
 import type { Order, OrderStatus } from '@/src/types/order';
 import { getLocalDateIso } from '@/src/utils/date';
+import { getOrderWaitTimeInfo } from '@/src/utils/orderTime';
 
 export type OrderStatusFilter = 'todos' | OrderStatus;
 
@@ -16,6 +17,7 @@ export function useOrdersQueue(ownerId: string | undefined) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     if (!ownerId) {
@@ -38,6 +40,21 @@ export function useOrdersQueue(ownerId: string | undefined) {
     [orders, statusFilter],
   );
   const activeOrders = useMemo(() => orders.filter((o) => o.status !== 'cancelado'), [orders]);
+  const hasInProgress = useMemo(() => activeOrders.some((o) => o.status !== 'concluido'), [activeOrders]);
+  useEffect(() => {
+    if (!hasInProgress) return;
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [hasInProgress]);
+  const urgencyCounts = useMemo(() => {
+    let green = 0; let yellow = 0; let red = 0;
+    for (const o of activeOrders) {
+      if (o.status === 'concluido') continue;
+      const u = getOrderWaitTimeInfo(o.createdAt, o.status, o.completedAt ?? o.updatedAt, nowMs)?.urgency;
+      if (u === 'green') green += 1; else if (u === 'yellow') yellow += 1; else if (u === 'red') red += 1;
+    }
+    return { green, yellow, red };
+  }, [activeOrders, nowMs]);
   const completedOrdersCount = useMemo(() => orders.filter((o) => o.status === 'concluido').length, [orders]);
   const completedTotalCents = useMemo(
     () => activeOrders.filter((o) => o.status === 'concluido').reduce((acc, o) => acc + o.totalCents, 0),
@@ -92,7 +109,7 @@ export function useOrdersQueue(ownerId: string | undefined) {
 
   return {
     selectedDate, setSelectedDate, statusFilter, setStatusFilter, orders, filteredOrders,
-    completedOrdersCount, completedTotalCents, totalOrdersCount, dailyTotalCents, dailySalesWithoutFeesCents,
+    completedOrdersCount, completedTotalCents, totalOrdersCount, urgencyCounts, dailyTotalCents, dailySalesWithoutFeesCents,
     dailyFeesTotalCents, dailyDeliveryOrders, loading, error, changeStatus, assignMotoboy, removeOrder,
   };
 }

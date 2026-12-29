@@ -22,14 +22,15 @@ export async function updateOrderStatus(
   status: OrderStatus,
   motoboyMeta?: OrderMotoboyMeta | null,
 ): Promise<void> {
-  const extra = motoboyMeta && status === 'saiu_para_entrega'
-    ? {
-        motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128),
-        motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80),
-      }
-    : motoboyMeta === null && status === 'cancelado'
-      ? { motoboyExpenseTypeId: null, motoboyName: null }
-      : {};
+  const extra = status === 'concluido'
+    ? { completedAt: serverTimestamp() }
+    : status === 'em_preparo'
+      ? { completedAt: null }
+      : motoboyMeta && status === 'saiu_para_entrega'
+        ? { motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128), motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80) }
+        : motoboyMeta === null && status === 'cancelado'
+          ? { motoboyExpenseTypeId: null, motoboyName: null }
+          : {};
   const promise = updateDoc(doc(db, COLLECTION_NAME, orderId), { status, ...extra, updatedAt: serverTimestamp() });
   if (isClientOffline()) {
     void promise.catch((error) => {
