@@ -1,6 +1,6 @@
 # Estrutura e Tipos de Testes — Esfiha do Rubão
 
-Este documento consolida a arquitetura, convenções, ferramentas, métricas, categorização e o catálogo completo dos **116 arquivos** e **403 testes automatizados** do projeto **Esfiha do Rubão**.
+Este documento consolida a arquitetura, convenções, ferramentas, métricas, categorização e o catálogo completo dos **116 arquivos** e **405 testes automatizados** do projeto **Esfiha do Rubão**.
 
 ---
 
@@ -8,12 +8,9 @@ Este documento consolida a arquitetura, convenções, ferramentas, métricas, ca
 
 O projeto adota uma estratégia de testes orientada a comportamento, pragmática e defensiva, sem testes supérfluos de CSS ou detalhes internos de implementação.
 
-- **Test Runner:** [Vitest](https://vitest.dev/) (v5.1.2) em modo multi-thread com configuração `globals: true`.
-- **Ambiente de Simulação de DOM:** `jsdom` (v31.3.0).
-- **Bibliotecas de UI:** `@testing-library/react` (v16.3.3), `@testing-library/user-event` (v14.6.15) e `@testing-library/jest-dom/vitest`.
-- **Setup e Isolamento Global:** `src/test/setup.ts` executa após cada teste:
-  - `cleanup()` para desmontar componentes React do DOM.
-  - `sessionStorage.clear()` e `localStorage.clear()` para isolamento de estado entre testes.
+- **Test Runner:** [Vitest](https://vitest.dev/) (v5.1.2) em modo multi-thread com `globals: true` e `projects` separados por ambiente:
+  - Projeto `node`: executa testes puros de domínio, serviços sem DOM e regras de segurança sem overhead de navegador.
+  - Projeto `jsdom` (`v31.3.0`): executa testes `*.test.tsx`, custom hooks e testes unitários/serviços dependentes de Web APIs (`localStorage`, `window`, `FileReader`, `navigator.onLine`), com setup global em `src/test/setup.ts` (`cleanup()`, `sessionStorage.clear()` e `localStorage.clear()`).
 - **Princípios do AGENTS.md:**
   - **Pirâmide Enxuta (Evitar Pulverização):** Testes unitários puros (`src/utils/` e `src/services/`) para regras de negócio e chamadas mockadas; testes de fluxo de tela (`tests/ui/*.test.tsx`) cobrindo páginas inteiras simulando o usuário real (sem pulverizar testes isolados para subcomponentes que já são validados na página).
   - **Fronteira Estrita de Mock:** Em testes de UI, mockar **somente** `src/services/*` e APIs do navegador (`window.print`). Proibido mockar hooks ou componentes internos em testes de página.
@@ -33,13 +30,13 @@ O projeto adota uma estratégia de testes orientada a comportamento, pragmática
 ## 2. Métricas e Resumo Numérico dos Testes
 
 - **Total de Arquivos de Teste:** 116 arquivos (enxugados e consolidados por página)
-- **Total de Casos de Teste (`it`/`test`):** 403 testes (100% aprovados)
+- **Total de Casos de Teste (`it`/`test`):** 405 testes (100% aprovados)
 - **Distribuição por Camada:**
   - `src/utils/`: 45 arquivos (~172 testes)
   - `src/hooks/`: 29 arquivos (~69 testes)
   - `src/services/`: 28 arquivos (~70 testes)
   - `src/components/`: 2 arquivos (~10 testes)
-  - `tests/ui/`: 11 arquivos (~78 testes consolidados)
+  - `tests/ui/`: 11 arquivos (~80 testes consolidados)
   - `tests/security/`: 1 arquivo (~4 testes aprofundados de invariantes e limites)
 
 ---
@@ -89,6 +86,8 @@ Utilizam `renderHook` e `act` do `@testing-library/react` para validar fluxos re
 
 ### 3.4. Testes de Interface e Integração de Páginas (`tests/ui/*.test.tsx`)
 Cobrem as páginas principais e modais com foco na jornada real e teclado do operador, evitando pulverização de testes isolados de subcomponentes.
+- **Fluxo de Entrada e Controle de Acesso (`AppRoot.test.tsx`):**
+  - Valida os 3 estados de entrada no `App` real com mocks apenas de `src/services/*`: usuário deslogado (`LoginPage` + `signInWithGoogle`), usuário logado sem convite (`UnauthorizedPage` + `signOutUser`) e usuário convidado ativo (acesso liberado ao painel principal).
 - **Lançamento Rápido de Pedidos (`NewOrderPage.test.tsx`):**
   - Consolida integralmente toda a jornada: cardápio e busca (`CatalogPicker`), atalhos de teclado (`↑↓` para navegar, `→`/`Enter` para incluir item, busca por código, produtos indisponíveis e filtro de categorias).
   - Carrinho em rascunho (`DraftCartPanel`): auto-seleção de quantidade, bloqueio de não numéricos, ajuste de setas (`←→`), exclusão em zero, edição de valor unitário/brinde, retorno da busca via Enter.
