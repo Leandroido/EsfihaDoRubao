@@ -127,4 +127,18 @@ describe('orderStatusService', () => {
       },
     );
   });
+
+  it('limpa completedAt e metadados do motoboy ao desfazer saiu_para_entrega para em_preparo', async () => {
+    await updateOrderStatus('ord-7', 'em_preparo', null);
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-7' },
+      {
+        status: 'em_preparo',
+        completedAt: null,
+        motoboyExpenseTypeId: null,
+        motoboyName: null,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+  });
 });

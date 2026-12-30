@@ -333,6 +333,11 @@ service cloud.firestore {
         (data.status == 'em_preparo' &&
           diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
           data.completedAt == null) ||
+        (data.status == 'em_preparo' &&
+          existing.status == 'saiu_para_entrega' &&
+          diff.hasOnly(['status', 'completedAt', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
+          data.completedAt == null &&
+          data.motoboyExpenseTypeId == null && data.motoboyName == null) ||
         (data.status == 'saiu_para_entrega' &&
           diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
           isValidMotoboyFields(data)) ||

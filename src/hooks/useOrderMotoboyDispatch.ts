@@ -53,6 +53,13 @@ export function useOrderMotoboyDispatch({
       void changeStatus(order.id, 'cancelado', hasMotoboy ? null : undefined);
       return;
     }
+    if (order && nextStatus === 'em_preparo' && order.status === 'saiu_para_entrega') {
+      const hasMotoboy = Boolean(order.motoboyExpenseTypeId || order.motoboyName);
+      void changeStatus(order.id, 'em_preparo', hasMotoboy ? null : undefined).then((ok) => {
+        if (ok) showNotice(`Pedido #${order.orderNumber} voltou para em preparo${hasMotoboy ? ' e motoboy removido' : ''}.`);
+      });
+      return;
+    }
     const isDeliveryInPrep = Boolean(order) && order?.status === 'em_preparo' && order.fulfillmentType !== 'retirada';
     const redirected = isDeliveryInPrep && nextStatus === 'concluido';
     const effectiveStatus: OrderStatus = redirected ? 'saiu_para_entrega' : nextStatus;

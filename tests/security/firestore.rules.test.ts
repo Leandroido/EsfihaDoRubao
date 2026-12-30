@@ -171,6 +171,8 @@ describe('firestore.rules invariants & optimization', () => {
     expect(extractFunctionBody('isAdmin')).not.toContain('exists(');
     expect(extractFunctionBody('isValidOrderFinancials')).toContain('let isApp =');
     expect(extractFunctionBody('isValidOrderUpdate')).toContain('let diff =');
+    expect(extractFunctionBody('isValidOrderUpdate')).toContain("existing.status == 'saiu_para_entrega'");
+    expect(extractFunctionBody('isValidOrderUpdate')).toContain('data.motoboyExpenseTypeId == null && data.motoboyName == null');
     expect(extractFunctionBody('isValidIngredient')).toContain('let isComp =');
     expect(extractFunctionBody('isValidProduct')).toContain('let isComp =');
 

@@ -514,4 +514,46 @@ describe('OrdersQueuePage', () => {
     await user.click(screen.getByRole('button', { name: /Remover vínculo/i }));
     expect(assignOrderMotoboyMock).toHaveBeenCalledWith('o-assigned', null);
   });
+
+  it('permite desfazer saiu para entrega após confirmação, limpando o motoboy vinculado', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        SAMPLE_ORDER,
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-out',
+          orderNumber: '2040-00',
+          status: 'saiu_para_entrega',
+          fulfillmentType: 'delivery',
+          deliveryFeeCents: 700,
+          totalCents: 2700,
+          motoboyExpenseTypeId: 'm1',
+          motoboyName: 'Motoboy 1',
+        },
+      ]);
+      return vi.fn();
+    });
+
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    const undoButtons = screen.getAllByRole('button', { name: 'Desfazer saída' });
+    expect(undoButtons).toHaveLength(1);
+
+    await user.click(undoButtons[0]);
+    expect(updateOrderStatusMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: /Confirmar desfazer saiu para entrega/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Voltar' }));
+    expect(updateOrderStatusMock).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Desfazer saída' }));
+    await user.click(screen.getByRole('button', { name: 'Confirmar desfazer' }));
+    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-out', 'em_preparo', null);
+    expect(await screen.findByText(/voltou para em preparo e motoboy removido/i)).toBeInTheDocument();
+  });
 });

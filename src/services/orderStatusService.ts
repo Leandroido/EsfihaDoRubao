@@ -25,7 +25,7 @@ export async function updateOrderStatus(
   const extra = status === 'concluido'
     ? { completedAt: serverTimestamp() }
     : status === 'em_preparo'
-      ? { completedAt: null }
+      ? { completedAt: null, ...(motoboyMeta === null ? { motoboyExpenseTypeId: null, motoboyName: null } : {}) }
       : motoboyMeta && status === 'saiu_para_entrega'
         ? { motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128), motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80) }
         : motoboyMeta === null && status === 'cancelado'
