@@ -99,4 +99,21 @@ describe('reportMath', () => {
     expect(report.itemsRevenueCents + report.deliveryFeeCents - report.totalDiscountCents).toBe(report.totalRevenueCents);
     expect(report.totalProfitCents).toBe(1800);
   });
+
+  it('calcula tempo médio real de preparo e entrega ignorando pedidos sem timestamps', () => {
+    const orders: Order[] = [
+      { ...BASE_ORDER, id: 't1', orderNumber: '001', operationDate: '2026-12-20', status: 'concluido', createdAt: '2026-12-20T18:00:00.000Z', readyAt: '2026-12-20T18:20:00.000Z', dispatchedAt: '2026-12-20T18:22:00.000Z', deliveredAt: '2026-12-20T18:36:00.000Z' },
+      { ...BASE_ORDER, id: 't2', orderNumber: '002', operationDate: '2026-12-20', status: 'concluido', createdAt: '2026-12-20T19:00:00.000Z', readyAt: '2026-12-20T19:10:00.000Z', dispatchedAt: '2026-12-20T19:12:00.000Z', deliveredAt: '2026-12-20T19:30:00.000Z' },
+      { ...BASE_ORDER, id: 't3', orderNumber: '003', operationDate: '2026-12-20', status: 'concluido' },
+    ];
+    const report = buildSalesPeriodReport(orders, PRODUCTS, '2026-12-20', '2026-12-20');
+    expect(report.averagePrepMinutes).toBe(15);
+    expect(report.prepSamplesCount).toBe(2);
+    expect(report.averageDeliveryMinutes).toBe(16);
+    expect(report.deliverySamplesCount).toBe(2);
+
+    const empty = buildSalesPeriodReport([orders[2]], PRODUCTS, '2026-12-20', '2026-12-20');
+    expect(empty.averagePrepMinutes).toBeNull();
+    expect(empty.averageDeliveryMinutes).toBeNull();
+  });
 });

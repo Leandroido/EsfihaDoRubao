@@ -1,25 +1,29 @@
-import { CheckCircle2, Printer } from 'lucide-react';
+import { CheckCircle2, Clock, PackageCheck, Printer } from 'lucide-react';
 import { formatCents } from '@/src/utils/currency';
 
 interface OrdersQueueHeaderStatsProps {
   selectedDate: string;
   salesWithoutFeesCents: number;
   feesTotalCents: number;
+  totalSoldCents?: number;
+  queuePrepMinutes?: number;
   totalOrdersCount: number;
   greenCount: number;
   yellowCount: number;
   redCount: number;
+  readyOrdersCount?: number;
   completedOrdersCount: number;
   onDateChange: (dateIso: string) => void;
   onOpenFeesReport: () => void;
 }
 
-/** Barra de resumo do topo da Fila de Pedidos: painel de contadores (total, semáforo e concluídos), sem taxas, taxas e data. */
+/** Barra de resumo do topo da Fila de Pedidos: contadores, tempo de preparo da fila, sem taxas, taxas, total vendido e data. */
 export function OrdersQueueHeaderStats({
-  selectedDate, salesWithoutFeesCents, feesTotalCents,
-  totalOrdersCount, greenCount, yellowCount, redCount, completedOrdersCount,
+  selectedDate, salesWithoutFeesCents, feesTotalCents, totalSoldCents, queuePrepMinutes = 0,
+  totalOrdersCount, greenCount, yellowCount, redCount, readyOrdersCount = 0, completedOrdersCount,
   onDateChange, onOpenFeesReport,
 }: OrdersQueueHeaderStatsProps) {
+  const resolvedTotalSoldCents = totalSoldCents ?? (salesWithoutFeesCents + feesTotalCents);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div
@@ -63,6 +67,14 @@ export function OrdersQueueHeaderStats({
           <span className="font-mono text-sm font-bold text-red-700 tabular-nums">{redCount}</span>
         </div>
         <div
+          title="Pedidos prontos"
+          aria-label={`Pedidos prontos: ${readyOrdersCount}`}
+          className="inline-flex items-center gap-1 px-2.5 py-1.5"
+        >
+          <PackageCheck className="h-3.5 w-3.5 shrink-0 text-teal-700" aria-hidden="true" />
+          <span className="font-mono text-sm font-bold text-teal-700 tabular-nums">{readyOrdersCount}</span>
+        </div>
+        <div
           title="Pedidos concluídos no dia"
           aria-label={`Concluídos: ${completedOrdersCount}`}
           className="inline-flex items-center gap-1 px-2.5 py-1.5"
@@ -71,6 +83,15 @@ export function OrdersQueueHeaderStats({
           <span className="text-[11px] font-medium text-[#5C534E]" aria-hidden="true">OK</span>
           <span className="font-mono text-sm font-bold text-[#1E1916] tabular-nums">{completedOrdersCount}</span>
         </div>
+      </div>
+      <div
+        title="Tempo estimado para preparar todos os pedidos em preparo"
+        aria-label={`Tempo estimado de preparo da fila: ${queuePrepMinutes} min`}
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-2.5 text-xs font-semibold text-[#5C534E]"
+      >
+        <Clock className="h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+        <span className="text-[11px] font-medium">Preparo:</span>
+        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{queuePrepMinutes} min</span>
       </div>
       <div
         title="Soma dos valores vendidos sem as taxas de entrega (Total - Taxas)"
@@ -89,6 +110,14 @@ export function OrdersQueueHeaderStats({
         <span>Taxas:</span>
         <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(feesTotalCents)}</span>
       </button>
+      <div
+        title="Soma total vendida no dia (exceto cancelados)"
+        aria-label={`Total vendido: ${formatCents(resolvedTotalSoldCents)}`}
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E]"
+      >
+        <span>Total vendido:</span>
+        <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(resolvedTotalSoldCents)}</span>
+      </div>
       <input
         type="date"
         aria-label="Data da fila"

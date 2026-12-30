@@ -46,6 +46,7 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
 /** Rótulos legíveis para os status da fila de pedidos. */
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   em_preparo: 'Em preparo',
+  pronto: 'Pronto',
   saiu_para_entrega: 'Saiu para entrega',
   concluido: 'Concluído',
   cancelado: 'Cancelado',

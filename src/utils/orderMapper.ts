@@ -53,6 +53,9 @@ export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>
     changeDueCents: Number(data.changeDueCents ?? 0), notes: String(data.notes ?? ''),
     ...(typeof data.motoboyExpenseTypeId === 'string' || data.motoboyExpenseTypeId === null ? { motoboyExpenseTypeId: data.motoboyExpenseTypeId } : {}),
     ...(typeof data.motoboyName === 'string' || data.motoboyName === null ? { motoboyName: data.motoboyName } : {}),
+    ...(typeof data.estimatedTotalMinutes === 'number' && Number.isFinite(data.estimatedTotalMinutes) ? { estimatedTotalMinutes: data.estimatedTotalMinutes } : {}),
+    ...(data.readyAt ? { readyAt: typeof data.readyAt === 'number' ? data.readyAt : toIso(data.readyAt) } : {}), ...(data.dispatchedAt ? { dispatchedAt: typeof data.dispatchedAt === 'number' ? data.dispatchedAt : toIso(data.dispatchedAt) } : {}),
+    ...(data.deliveredAt ? { deliveredAt: typeof data.deliveredAt === 'number' ? data.deliveredAt : toIso(data.deliveredAt) } : {}),
     ownerId: String(data.ownerId ?? ''), completedAt: data.completedAt ? toIso(data.completedAt) : null, createdAt: toIso(data.createdAt), updatedAt: toIso(data.updatedAt),
   };
 }
@@ -83,17 +86,15 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
     ? calculateAppDiscountCents(calculateItemsSubtotalCents(cleanItems), feeCents, appNetProfitCents)
     : (input.discountCents ?? 0);
   const totals = buildOrderTotals(cleanItems, feeCents, paymentMethod, changeForCents, effectiveDiscountCents, isAppChannel);
+  const eta = typeof input.estimatedTotalMinutes === 'number' && Number.isFinite(input.estimatedTotalMinutes) && input.estimatedTotalMinutes >= 0 ? Math.min(600, Math.round(input.estimatedTotalMinutes)) : undefined;
   return {
     orderNumber: generateOrderNumber(now), operationDate: getLocalDateIso(now), status: 'em_preparo' as OrderStatus,
     channel, fulfillmentType, items: cleanItems,
-    customerName: sanitizeText(input.customerName, VALIDATION_LIMITS.customerNameMax),
-    customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
+    customerName: sanitizeText(input.customerName, VALIDATION_LIMITS.customerNameMax), customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
     address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address),
     ...totals,
-    ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}),
-    ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
-    paymentMethod,
-    ...(paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
-    changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ownerId,
+    ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}), ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
+    paymentMethod, ...(paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
+    ...(eta !== undefined ? { estimatedTotalMinutes: eta } : {}), changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ownerId,
   };
 }

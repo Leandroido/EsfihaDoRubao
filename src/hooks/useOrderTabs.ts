@@ -89,15 +89,16 @@ export function useOrderTabs(
   const validateCurrentDraft = (customerNameOverride?: string): string | null =>
     buildValidatedOrderPayload({ draft, deliveryFeeCents, changeForCents, customerNameOverride }).error;
 
-  const submitOrder = async (options?: { customerNameOverride?: string }): Promise<Order | null> => {
+  const submitOrder = async (options?: { customerNameOverride?: string; estimatedTotalMinutes?: number }): Promise<Order | null> => {
     if (!ownerId) { setError('Você precisa estar autenticado para registrar pedidos.'); return null; }
     if (!activeTab) return null;
     const { payload, error: validationError } = buildValidatedOrderPayload({ draft, deliveryFeeCents, changeForCents, customerNameOverride: options?.customerNameOverride });
     if (!payload || validationError) { setError(validationError); return null; }
+    const payloadWithEta = options?.estimatedTotalMinutes !== undefined ? { ...payload, estimatedTotalMinutes: options.estimatedTotalMinutes } : payload;
     setSubmitting(true); setError(null);
     try {
-      const saved = activeTab.editingOrder ? await updateOrder(activeTab.editingOrder, payload) : await createOrder(ownerId, payload);
-      if (onUpsertCustomer) void onUpsertCustomer(ownerId, payload, draft.customerDeliveryNotes);
+      const saved = activeTab.editingOrder ? await updateOrder(activeTab.editingOrder, payloadWithEta) : await createOrder(ownerId, payloadWithEta);
+      if (onUpsertCustomer) void onUpsertCustomer(ownerId, payloadWithEta, draft.customerDeliveryNotes);
       setState((prev) => closeOrderTab(prev, activeTab.id));
       return saved;
     } catch (err) {
@@ -109,7 +110,6 @@ export function useOrderTabs(
       return null;
     } finally { setSubmitting(false); }
   };
-
   return {
     tabs: state.tabs, activeTab, activeTabId, nextSequence: getNextOrderTabSequence(state),
     draft, totals, deliveryFeeCents, changeForCents, effectiveDiscountText, isAutoDiscount: autoAppDiscountCents !== null,

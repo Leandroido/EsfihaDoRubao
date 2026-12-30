@@ -60,10 +60,21 @@ function simulateOrderCreateRule(params: {
     'orderNumber', 'operationDate', 'status', 'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
     'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
     'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
-    'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt',
+    'changeForCents', 'changeDueCents', 'notes', 'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes',
+    'ownerId', 'createdAt', 'updatedAt',
   ]);
   for (const key of Object.keys(payload)) {
     if (!allowedKeys.has(key)) return { allowed: false, reason: `extra-field:${key}` };
+  }
+  if (
+    payload.estimatedTotalMinutes !== undefined &&
+    payload.estimatedTotalMinutes !== null &&
+    (typeof payload.estimatedTotalMinutes !== 'number' ||
+      !Number.isFinite(payload.estimatedTotalMinutes) ||
+      payload.estimatedTotalMinutes < 0 ||
+      payload.estimatedTotalMinutes > 600)
+  ) {
+    return { allowed: false, reason: 'invalid-estimated-total-minutes' };
   }
 
   if (payload.ownerId !== auth.uid) return { allowed: false, reason: 'owner-mismatch' };
@@ -173,6 +184,10 @@ describe('firestore.rules invariants & optimization', () => {
     expect(extractFunctionBody('isValidOrderUpdate')).toContain('let diff =');
     expect(extractFunctionBody('isValidOrderUpdate')).toContain("existing.status == 'saiu_para_entrega'");
     expect(extractFunctionBody('isValidOrderUpdate')).toContain('data.motoboyExpenseTypeId == null && data.motoboyName == null');
+    expect(extractFunctionBody('isValidOrderUpdate')).toContain("data.get('readyAt', null) == null");
+    expect(extractFunctionBody('isValidOrderUpdate')).toContain("data.get('dispatchedAt', null) == null");
+    expect(extractFunctionBody('isValidOrderUpdate')).toContain("data.get('deliveredAt', null) == null");
+    expect(extractFunctionBody('isValidOrderUpdate')).toContain("data.get('completedAt', null) == null");
     expect(extractFunctionBody('isValidIngredient')).toContain('let isComp =');
     expect(extractFunctionBody('isValidProduct')).toContain('let isComp =');
 
@@ -204,7 +219,7 @@ describe('firestore.rules invariants & optimization', () => {
       ['match /products/{productId}', ['isValidUnitCode', 'isValidProductIngredient', 'isValidProductComponent', 'isValidProduct']],
       ['match /deliveryZones/{zoneId}', ['isValidDeliveryZone']],
       ['match /settings/{settingId}', ['isValidStoreSettings', 'isValidPrimaryOwnerCreate']],
-      ['match /orders/{orderId}', ['isValidOrderItem', 'isValidAddress', 'isValidOrderFinancials', 'isValidMotoboyFields', 'isValidOrder', 'isValidOrderTransition', 'isValidOrderUpdate']],
+      ['match /orders/{orderId}', ['isValidOrderItem', 'isValidAddress', 'isValidOrderFinancials', 'isValidMotoboyFields', 'isValidTimeValue', 'isValidOrderTiming', 'isValidOrder', 'isValidOrderTransition', 'isValidOrderUpdate']],
       ['match /customers/{phoneKey}', ['isValidPhoneKey', 'isValidAddress', 'isValidCustomer']],
       ['match /expenseTypes/{expenseTypeId}', ['isValidExpenseType']],
       ['match /dailyExpenses/{entryId}', ['isValidDailyExpense', 'canReadDailyExpense', 'isValidDailyExpenseUpdate']],
@@ -395,6 +410,178 @@ describe('firestore.rules invariants & optimization', () => {
       },
     });
     expect(validAppOrder.allowed).toBe(true);
+  });
+
+  it('permite novos campos opcionais de tempo de preparo, rota e configuração sem quebrar compatibilidade', () => {
+    const productFn = extractFunctionBody('isValidProduct');
+    const productsBlock = extractMatchBlock('match /products/{productId}');
+    expect(productFn).toContain("'prepWeight'");
+    expect(productsBlock).toContain("'prepWeight'");
+
+    const zoneFn = extractFunctionBody('isValidDeliveryZone');
+    const zonesBlock = extractMatchBlock('match /deliveryZones/{zoneId}');
+    expect(zoneFn).toContain("'estimatedDeliveryMinutes'");
+    expect(zoneFn).toContain("'region'");
+    expect(zonesBlock).toContain("'estimatedDeliveryMinutes'");
+    expect(zonesBlock).toContain("'region'");
+
+    const settingsFn = extractFunctionBody('isValidStoreSettings');
+    const settingsBlock = extractMatchBlock('match /settings/{settingId}');
+    for (const field of ['storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes']) {
+      expect(settingsFn).toContain(`'${field}'`);
+      expect(settingsBlock).toContain(`'${field}'`);
+    }
+
+    const orderTimingFn = extractFunctionBody('isValidOrderTiming');
+    const ordersBlock = extractMatchBlock('match /orders/{orderId}');
+    const orderUpdateFn = extractFunctionBody('isValidOrderUpdate');
+    for (const field of ['readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes']) {
+      expect(orderTimingFn).toContain(`'${field}'`);
+      expect(ordersBlock).toContain(`'${field}'`);
+      expect(orderUpdateFn).toContain(`'${field}'`);
+    }
+
+    const SERVER_TIME = Symbol('request.time');
+    const auth = { uid: 'uid_1', email: 'atendente@loja.com', emailVerified: true, provider: 'google.com' };
+    const invitedUser = { active: true, role: 'atendente' as const };
+    const baseItems = [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 600, quantity: 2, notes: '', isGift: false }];
+    const baseOrder = {
+      orderNumber: '1200-06',
+      operationDate: '2026-12-28',
+      status: 'em_preparo',
+      channel: 'loja',
+      fulfillmentType: 'retirada',
+      items: baseItems,
+      customerName: '',
+      customerPhone: '',
+      address: { street: '', number: '', neighborhood: '', complement: '' },
+      subtotalCents: 1200,
+      deliveryFeeCents: 0,
+      totalCents: 1200,
+      paymentMethod: 'pix',
+      changeForCents: null,
+      changeDueCents: 0,
+      notes: '',
+      ownerId: 'uid_1',
+      createdAt: SERVER_TIME,
+      updatedAt: SERVER_TIME,
+    };
+
+    expect(
+      simulateOrderCreateRule({
+        auth,
+        invitedUser,
+        orderId: 'order_eta_ok',
+        serverTimeSentinel: SERVER_TIME,
+        payload: { ...baseOrder, readyAt: '2026-12-28T18:12:00Z', estimatedTotalMinutes: 25 },
+      }).allowed,
+    ).toBe(true);
+
+    expect(
+      simulateOrderCreateRule({
+        auth,
+        invitedUser,
+        orderId: 'order_eta_bad',
+        serverTimeSentinel: SERVER_TIME,
+        payload: { ...baseOrder, estimatedTotalMinutes: 999 },
+      }),
+    ).toEqual({ allowed: false, reason: 'invalid-estimated-total-minutes' });
+  });
+
+  it('permite rollback de saiu_para_entrega para em_preparo removendo readyAt, dispatchedAt e deliveredAt via deleteField()', () => {
+    const DELETE_FIELD = Symbol('deleteField');
+    const SERVER_TIME = Symbol('request.time');
+    const existing = {
+      status: 'saiu_para_entrega',
+      motoboyExpenseTypeId: 'm1',
+      motoboyName: 'Lucas',
+      readyAt: '2026-12-30T18:10:00Z',
+      dispatchedAt: '2026-12-30T18:12:00Z',
+      completedAt: null,
+      updatedAt: '2026-12-30T18:12:00Z',
+    };
+    const patch: Record<string, unknown> = {
+      status: 'em_preparo',
+      completedAt: null,
+      motoboyExpenseTypeId: null,
+      motoboyName: null,
+      readyAt: DELETE_FIELD,
+      dispatchedAt: DELETE_FIELD,
+      deliveredAt: DELETE_FIELD,
+      updatedAt: SERVER_TIME,
+    };
+
+    const nextDoc: Record<string, unknown> = { ...existing };
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === DELETE_FIELD) delete nextDoc[k];
+      else nextDoc[k] = v;
+    }
+    const affectedKeys = new Set(Object.keys(patch).filter((k) => existing[k as keyof typeof existing] !== nextDoc[k] || (k in existing && !(k in nextDoc))));
+    const allowedRollbackKeys = new Set(['status', 'completedAt', 'motoboyExpenseTypeId', 'motoboyName', 'readyAt', 'dispatchedAt', 'deliveredAt', 'updatedAt']);
+
+    const rollbackAllowed =
+      existing.status === 'saiu_para_entrega' &&
+      nextDoc.status === 'em_preparo' &&
+      [...affectedKeys].every((k) => allowedRollbackKeys.has(k)) &&
+      (nextDoc.completedAt ?? null) === null &&
+      nextDoc.motoboyExpenseTypeId === null &&
+      nextDoc.motoboyName === null &&
+      (nextDoc.readyAt ?? null) === null &&
+      (nextDoc.dispatchedAt ?? null) === null &&
+      (nextDoc.deliveredAt ?? null) === null;
+
+    expect(rollbackAllowed).toBe(true);
+    expect('readyAt' in nextDoc).toBe(false);
+    expect('dispatchedAt' in nextDoc).toBe(false);
+    expect('deliveredAt' in nextDoc).toBe(false);
+  });
+
+  it('permite avançar para pronto gravando readyAt e desfazer pronto -> em_preparo removendo readyAt via deleteField()', () => {
+    const orderFn = extractFunctionBody('isValidOrder');
+    const transitionFn = extractFunctionBody('isValidOrderTransition');
+    const updateFn = extractFunctionBody('isValidOrderUpdate');
+    expect(orderFn).toContain("'pronto'");
+    expect(transitionFn).toContain("'pronto'");
+    expect(updateFn).toContain("data.status == 'pronto'");
+
+    const DELETE_FIELD = Symbol('deleteField');
+    const SERVER_TIME = Symbol('request.time');
+    const inPrep = { status: 'em_preparo', completedAt: null, updatedAt: 't0' };
+    const readyDoc = { ...inPrep, status: 'pronto', readyAt: SERVER_TIME, updatedAt: SERVER_TIME };
+    expect(readyDoc.status).toBe('pronto');
+
+    const undoPatch: Record<string, unknown> = {
+      status: 'em_preparo',
+      completedAt: null,
+      readyAt: DELETE_FIELD,
+      updatedAt: SERVER_TIME,
+    };
+    const nextDoc: Record<string, unknown> = { ...readyDoc, readyAt: '2026-12-30T18:10:00Z' };
+    for (const [k, v] of Object.entries(undoPatch)) {
+      if (v === DELETE_FIELD) delete nextDoc[k];
+      else nextDoc[k] = v;
+    }
+    const affected = new Set(Object.keys(undoPatch));
+    const allowedUndoKeys = new Set(['status', 'completedAt', 'readyAt', 'updatedAt']);
+
+    expect([...affected].every((k) => allowedUndoKeys.has(k))).toBe(true);
+    expect(nextDoc.status).toBe('em_preparo');
+    expect((nextDoc.completedAt ?? null) === null).toBe(true);
+    expect((nextDoc.readyAt ?? null) === null).toBe(true);
+    expect('readyAt' in nextDoc).toBe(false);
+  });
+
+  it('restringe allow delete de dailyOrderCounters, orders e dailyExpenses exclusivamente a admin', () => {
+    const countersBlock = extractMatchBlock('match /dailyOrderCounters/{operationDate}');
+    const ordersBlock = extractMatchBlock('match /orders/{orderId}');
+    const expensesBlock = extractMatchBlock('match /dailyExpenses/{entryId}');
+
+    expect(countersBlock).toContain('allow delete: if isAdmin()');
+    expect(countersBlock).toContain('allow get: if isAuthorized()');
+    expect(countersBlock).toContain('allow create: if isAuthorized()');
+    expect(countersBlock).toContain('allow update: if isAuthorized()');
+    expect(ordersBlock).toContain('allow delete: if isValidId(orderId) && isAdmin()');
+    expect(expensesBlock).toContain('allow delete: if isValidId(entryId) && isAdmin()');
   });
 });
 

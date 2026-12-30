@@ -14,6 +14,7 @@ export type SettledPaymentMethod = Exclude<PaymentMethod, 'a_prazo' | '99' | 'if
 /** Estados do ciclo de vida do pedido na fila do dia. */
 export type OrderStatus =
   | 'em_preparo'
+  | 'pronto'
   | 'saiu_para_entrega'
   | 'concluido'
   | 'cancelado';
@@ -80,6 +81,14 @@ export interface Order {
   motoboyExpenseTypeId?: string | null;
   motoboyName?: string | null;
   ownerId: string;
+  /** Momento em que o pedido ficou pronto para saída/retirada (ISO ou epoch ms). */
+  readyAt?: string | number;
+  /** Momento em que o motoboy saiu para entrega (ISO ou epoch ms). */
+  dispatchedAt?: string | number;
+  /** Momento em que o pedido foi efetivamente entregue ao cliente (ISO ou epoch ms). */
+  deliveredAt?: string | number;
+  /** Previsão total estimada (preparo + entrega) em minutos registrada para o pedido. */
+  estimatedTotalMinutes?: number;
   completedAt?: string | null;
   createdAt: string;
   updatedAt: string;
@@ -100,6 +109,7 @@ export interface OrderInput {
   paymentMethod: PaymentMethod;
   changeForCents: number | null;
   notes: string;
+  estimatedTotalMinutes?: number;
 }
 
 /** Rascunho temporário de pedido salvo em localStorage. */

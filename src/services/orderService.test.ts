@@ -150,11 +150,11 @@ describe('orderService', () => {
     );
   });
 
-  it('atualiza apenas o status e timestamp do pedido', async () => {
+  it('atualiza o status e grava timestamps ao sair para entrega', async () => {
     await updateOrderStatus('ord-abc', 'saiu_para_entrega');
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-abc' },
-      { status: 'saiu_para_entrega', updatedAt: 'SERVER_TIME' },
+      { status: 'saiu_para_entrega', readyAt: 'SERVER_TIME', dispatchedAt: 'SERVER_TIME', updatedAt: 'SERVER_TIME' },
     );
   });
 

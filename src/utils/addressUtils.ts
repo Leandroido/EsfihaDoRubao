@@ -42,13 +42,6 @@ export function buildGoogleMapsDirectionUrl(address: OrderAddress): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(buildFullAddressQuery(address))}`;
 }
 
-/**
- * Monta a URL gratuita do Waze para iniciar navegação até o endereço informado.
- */
-export function buildWazeDirectionUrl(address: OrderAddress): string {
-  return `https://waze.com/ul?q=${encodeURIComponent(buildFullAddressQuery(address))}&navigate=yes`;
-}
-
 /** Dados opcionais do pedido incluídos no texto compartilhado com o entregador. */
 export interface RouteShareDetails {
   customerName?: string;
@@ -58,7 +51,7 @@ export interface RouteShareDetails {
 
 /**
  * Monta texto pronto para compartilhar com o entregador contendo nome, forma de
- * pagamento, endereço, observações e links separados para Google Maps e Waze.
+ * pagamento, endereço, observações e link direto do Google Maps.
  */
 export function buildRouteShareText(address: OrderAddress, details?: string | RouteShareDetails): string {
   const opts: RouteShareDetails = typeof details === 'string' ? { notes: details } : (details ?? {});
@@ -70,7 +63,6 @@ export function buildRouteShareText(address: OrderAddress, details?: string | Ro
   const cleanNotes = opts.notes?.trim() ?? '';
   const shouldShowNotes = Boolean(cleanNotes) && cleanNotes.toLowerCase() !== complement.toLowerCase();
   const mapsUrl = buildGoogleMapsDirectionUrl(address);
-  const wazeUrl = buildWazeDirectionUrl(address);
 
   const infoLines = [
     ...(customerName ? [`Nome: ${customerName}`] : []),
@@ -82,7 +74,6 @@ export function buildRouteShareText(address: OrderAddress, details?: string | Ro
   const blocks = [
     ...(infoLines.length > 0 ? [infoLines.join('\n')] : []),
     `Google Maps:\n${mapsUrl}`,
-    `Waze:\n${wazeUrl}`,
   ];
 
   return blocks.join('\n\n');

@@ -115,6 +115,7 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByText('Lucro líquido')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Incluir gastos' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir o Serviço' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Resumo financeiro do dia')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Editar gastos do dia' })).toBeInTheDocument();
     expect(screen.queryByText('Gastos:')).not.toBeInTheDocument();
 
@@ -169,8 +170,11 @@ describe('OrdersQueuePage', () => {
     expect(screen.queryByText(/Pedidos\/Concluídos:/i)).not.toBeInTheDocument();
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 33,00')).toBeInTheDocument();
+    expect(screen.getByLabelText('Tempo estimado de preparo da fila: 12 min')).toHaveTextContent('12 min');
 
     const feesBtn = screen.getByRole('button', { name: /Taxas:.*7,00/i });
+    expect(feesBtn.nextElementSibling).toHaveTextContent(/Total vendido:.*R\$\s*40,00/i);
+    expect(screen.getByLabelText(/Total vendido:\s*R\$\s*40,00/i)).toBeInTheDocument();
     await user.click(feesBtn);
 
     expect(onOpenFeesReport).toHaveBeenCalledTimes(1);
@@ -194,6 +198,7 @@ describe('OrdersQueuePage', () => {
       'o2',
       'saiu_para_entrega',
       { expenseTypeId: 'm1', name: 'Motoboy 1' },
+      expect.objectContaining({ id: 'o2' }),
     );
     expect(await screen.findByText(/saiu com Motoboy 1/i)).toBeInTheDocument();
   });
@@ -215,6 +220,7 @@ describe('OrdersQueuePage', () => {
       'o2',
       'saiu_para_entrega',
       { expenseTypeId: 'm2', name: 'Motoboy 2' },
+      expect.objectContaining({ id: 'o2' }),
     );
   });
 
@@ -227,6 +233,7 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 25,00')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Taxas:\s*R\$\s*7,00/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Total vendido:\s*R\$\s*32,00/i)).toBeInTheDocument();
     expect(screen.queryByText('Descontos:')).not.toBeInTheDocument();
   });
 
@@ -267,6 +274,7 @@ describe('OrdersQueuePage', () => {
       'o2',
       'saiu_para_entrega',
       { expenseTypeId: 'm1', name: 'Motoboy 1' },
+      expect.objectContaining({ id: 'o2' }),
     );
   });
 
@@ -309,7 +317,7 @@ describe('OrdersQueuePage', () => {
 
     await user.click(cancelButtons[0]);
     await user.click(screen.getByRole('button', { name: 'Confirmar cancelamento' }));
-    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-out', 'cancelado', null);
+    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-out', 'cancelado', null, expect.objectContaining({ id: 'o-out' }));
 
     deleteOrderMock.mockClear();
     await user.click(screen.getByRole('button', { name: /Excluir pedido #2040-00/i }));
@@ -366,7 +374,7 @@ describe('OrdersQueuePage', () => {
     expect(onPrintOrder).toHaveBeenCalledWith(SAMPLE_ORDER);
   });
 
-  it('copia resumo para WhatsApp, chave PIX e rota Maps/Waze no clipboard a partir do card', async () => {
+  it('copia resumo para WhatsApp, chave PIX e rota apenas Google Maps (sem Waze) no clipboard a partir do card', async () => {
     dailyMotoboysState.items = [];
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
@@ -396,12 +404,12 @@ describe('OrdersQueuePage', () => {
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(writeText).toHaveBeenNthCalledWith(2, '12345678900');
 
-    await user.click(screen.getAllByRole('button', { name: /Copiar link Maps\/Waze/i })[0]);
+    await user.click(screen.getAllByRole('button', { name: /Copiar link Google Maps/i })[0]);
     expect(writeText).toHaveBeenCalledTimes(3);
     const routeText = writeText.mock.calls[2][0] as string;
     expect(routeText).toContain('Av. Brasil, 100 - Centro');
     expect(routeText).toContain('https://www.google.com/maps/search/?api=1&query=');
-    expect(routeText).toContain('https://waze.com/ul?q=');
+    expect(routeText).not.toMatch(/waze/i);
   });
 
   it('exibe Retirada no balcão e oculta opções de rota e entrega em pedidos de retirada', () => {
@@ -478,6 +486,7 @@ describe('OrdersQueuePage', () => {
 
     render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.getByLabelText(/Tempo de espera: 15 min \(concluído\)/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Tempo estimado de preparo da fila: 0 min')).toHaveTextContent('0 min');
   });
 
   // =========================================================================
@@ -553,7 +562,235 @@ describe('OrdersQueuePage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Desfazer saída' }));
     await user.click(screen.getByRole('button', { name: 'Confirmar desfazer' }));
-    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-out', 'em_preparo', null);
+    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-out', 'em_preparo', null, expect.objectContaining({ id: 'o-out' }));
     expect(await screen.findByText(/voltou para em preparo e motoboy removido/i)).toBeInTheDocument();
+  });
+
+  it('abre modal da rota do motoboy com reordenação ↑/↓ persistida na sessão e cópia para WhatsApp', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Lucas', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        {
+          ...SAMPLE_ORDER,
+          id: 'r-preparo',
+          orderNumber: '009',
+          status: 'em_preparo',
+          fulfillmentType: 'delivery',
+          address: { street: 'Rua Prep', number: '1', neighborhood: 'Bairro Norte', complement: '' },
+          deliveryFeeCents: 700,
+          totalCents: 2000,
+          motoboyExpenseTypeId: 'm1',
+          motoboyName: 'Lucas',
+        },
+        {
+          ...SAMPLE_ORDER,
+          id: 'r-norte',
+          orderNumber: '010',
+          status: 'saiu_para_entrega',
+          fulfillmentType: 'delivery',
+          paymentMethod: 'dinheiro',
+          changeForCents: 5000,
+          changeDueCents: 3000,
+          notes: 'Interfone 2',
+          address: { street: 'Rua A', number: '10', neighborhood: 'Bairro Norte', complement: 'Bloco B' },
+          deliveryFeeCents: 700,
+          totalCents: 2000,
+          motoboyExpenseTypeId: 'm1',
+          motoboyName: 'Lucas',
+        },
+        {
+          ...SAMPLE_ORDER,
+          id: 'r-sul',
+          orderNumber: '011',
+          status: 'saiu_para_entrega',
+          fulfillmentType: 'delivery',
+          paymentMethod: 'pix',
+          address: { street: 'Av. Sul', number: '99', neighborhood: 'Bairro Sul', complement: '' },
+          deliveryFeeCents: 900,
+          totalCents: 2200,
+          motoboyExpenseTypeId: 'm1',
+          motoboyName: 'Lucas',
+        },
+      ]);
+      return vi.fn();
+    });
+    const zones = [
+      { id: 'z1', neighborhood: 'Bairro Norte', feeCents: 700, estimatedDeliveryMinutes: 12, region: 'norte' as const, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'z2', neighborhood: 'Bairro Sul', feeCents: 900, estimatedDeliveryMinutes: 20, region: 'sul' as const, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    const settings = {
+      pixKey: '', pixMerchantName: '', pixMerchantCity: '', storeAddress: 'Rua Loja, 1 - Centro',
+      updatedBy: 'u1', updatedAt: '2026-12-21T00:00:00.000Z',
+    };
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} zones={zones} storeSettings={settings} onPrintOrder={vi.fn()} />);
+
+    const routeBtn = screen.getByRole('button', { name: /Rota Lucas \(2 • ~32 min\)/i });
+    expect(routeBtn).toBeInTheDocument();
+    expect(screen.getByLabelText('Regiões opostas')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Abrir no Google Maps/i })).not.toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+
+    await user.click(routeBtn);
+    const modal = screen.getByRole('dialog', { name: 'Rota de Lucas' });
+    expect(modal).toBeInTheDocument();
+    expect(modal).toHaveTextContent('Atenção: há entregas em regiões opostas na mesma saída.');
+    let stops = modal.querySelectorAll('ol li');
+    expect(stops).toHaveLength(2);
+    expect(stops[0]).toHaveTextContent('1. #010');
+    expect(stops[1]).toHaveTextContent('2. #011');
+    expect(modal).not.toHaveTextContent('#009');
+    expect(modal).not.toHaveTextContent(/Pix|22,00/i);
+
+    await user.click(screen.getByRole('button', { name: 'Mover pedido #011 para cima' }));
+    stops = modal.querySelectorAll('ol li');
+    expect(stops[0]).toHaveTextContent('1. #011');
+    expect(stops[1]).toHaveTextContent('2. #010');
+
+    await user.click(screen.getAllByRole('button', { name: 'Fechar' })[0]);
+    expect(screen.queryByRole('dialog', { name: 'Rota de Lucas' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Rota Lucas \(2 • ~32 min\)/i }));
+    const reopened = screen.getByRole('dialog', { name: 'Rota de Lucas' });
+    stops = reopened.querySelectorAll('ol li');
+    expect(stops[0]).toHaveTextContent('1. #011');
+    expect(stops[1]).toHaveTextContent('2. #010');
+
+    await user.click(screen.getByRole('button', { name: 'Copiar rota para WhatsApp' }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const copied = writeText.mock.calls[0][0] as string;
+    expect(copied).toContain('Rota de entregas (~32 min · atenção: regiões opostas na mesma saída):');
+    expect(copied.indexOf('Mapa: https://www.google.com/maps/dir/')).toBeLessThan(copied.indexOf('1. #011'));
+    expect(copied.indexOf('Av.%20Sul')).toBeLessThan(copied.indexOf('Rua%20A'));
+    expect(copied.indexOf('1. #011')).toBeLessThan(copied.indexOf('2. #010'));
+    expect(copied).toContain('------------------------------');
+    expect(copied).toContain('Rua A, 10, Bairro Norte (Bloco B)');
+    expect(copied).toContain('Obs: Interfone 2');
+    expect(copied).toMatch(/Pagamento: Dinheiro — R\$\s*20,00 \(troco para R\$\s*50,00 · levar R\$\s*30,00\)/);
+    expect(copied).not.toContain('#009');
+    expect(copied).not.toMatch(/Pix|22,00/i);
+    expect(await screen.findByRole('button', { name: 'Copiado!' })).toBeInTheDocument();
+  });
+
+  it('contabiliza pedidos prontos no topo, exibe selo Pronto e mostrador 12m / ~35m no card', async () => {
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [];
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-21T23:27:00.000Z'));
+
+    try {
+      vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
+        onData([
+          {
+            ...SAMPLE_ORDER,
+            id: 'o-prep',
+            orderNumber: '001',
+            status: 'em_preparo',
+            createdAt: '2026-12-21T23:15:00.000Z',
+            estimatedTotalMinutes: 35,
+          },
+          {
+            ...SAMPLE_ORDER,
+            id: 'o-ready',
+            orderNumber: '002',
+            status: 'pronto',
+            createdAt: '2026-12-21T23:15:00.000Z',
+            estimatedTotalMinutes: 35,
+          },
+        ]);
+        return vi.fn();
+      });
+
+      render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+      expect(screen.getByLabelText('Total: 2')).toBeInTheDocument();
+      const readyCounter = screen.getByLabelText('Pedidos prontos: 1');
+      expect(readyCounter).toHaveAttribute('title', 'Pedidos prontos');
+      expect(readyCounter).toHaveTextContent('1');
+      expect(screen.queryByText('Prontos')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Tempo estimado de preparo da fila: 11 min')).toHaveTextContent('11 min');
+      expect(screen.getByRole('button', { name: 'Pronto (1)' })).toBeInTheDocument();
+      expect(screen.getAllByText('12m / ~35m')).toHaveLength(2);
+      expect(screen.getByText('Pronto')).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Pedido pronto' }));
+    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-prep', 'pronto', undefined, expect.objectContaining({ id: 'o-prep' }));
+
+    await user.click(screen.getByRole('button', { name: 'Desfazer pronto' }));
+    expect(updateOrderStatusMock).toHaveBeenCalledWith('o-ready', 'em_preparo', undefined, expect.objectContaining({ id: 'o-ready' }));
+  });
+
+  it('ao sair para entrega a partir de pronto seleciona único motoboy automaticamente ou abre modal quando há 2+', async () => {
+    vi.clearAllMocks();
+    const orderService = await import('@/src/services/orderService');
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    vi.mocked(orderService.subscribeOrdersByDate).mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-ready-1',
+          orderNumber: '015',
+          status: 'pronto',
+          fulfillmentType: 'delivery',
+          address: { street: 'Av. Brasil', number: '100', neighborhood: 'Centro', complement: '' },
+        },
+      ]);
+      return vi.fn();
+    });
+
+    const user = userEvent.setup();
+    const firstRender = render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Saiu para entrega' }));
+    expect(screen.queryByRole('dialog', { name: /Selecionar motoboy/i })).not.toBeInTheDocument();
+    expect(updateOrderStatusMock).toHaveBeenCalledWith(
+      'o-ready-1',
+      'saiu_para_entrega',
+      { expenseTypeId: 'm1', name: 'Motoboy 1' },
+      expect.objectContaining({ id: 'o-ready-1' }),
+    );
+    firstRender.unmount();
+
+    vi.clearAllMocks();
+    dailyMotoboysState.items = [
+      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd2', operationDate: '2026-12-21', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    vi.mocked(orderService.subscribeOrdersByDate).mockImplementationOnce((_o, _d, onData) => {
+      onData([
+        {
+          ...SAMPLE_ORDER,
+          id: 'o-ready-2',
+          orderNumber: '016',
+          status: 'pronto',
+          fulfillmentType: 'delivery',
+          address: { street: 'Av. Brasil', number: '200', neighborhood: 'Centro', complement: '' },
+        },
+      ]);
+      return vi.fn();
+    });
+
+    render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
+    await user.click(screen.getByRole('button', { name: 'Saiu para entrega' }));
+    expect(screen.getByRole('dialog', { name: /Selecionar motoboy/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Motoboy 2/i }));
+    expect(updateOrderStatusMock).toHaveBeenCalledWith(
+      'o-ready-2',
+      'saiu_para_entrega',
+      { expenseTypeId: 'm2', name: 'Motoboy 2' },
+      expect.objectContaining({ id: 'o-ready-2' }),
+    );
   });
 });

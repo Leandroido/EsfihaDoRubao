@@ -124,6 +124,11 @@
         "pixKey": { "type": "string", "maxLength": 120 },
         "pixMerchantName": { "type": "string", "maxLength": 25 },
         "pixMerchantCity": { "type": "string", "maxLength": 15 },
+        "storeAddress": { "type": "string", "maxLength": 200 },
+        "basePrepMinutes": { "type": "integer", "minimum": 0, "maximum": 180 },
+        "kitchenCapacityPerMin": { "type": "number", "minimum": 0.1, "maximum": 100 },
+        "defaultDeliveryMinutes": { "type": "integer", "minimum": 1, "maximum": 240 },
+        "queueResetGapMinutes": { "type": "integer", "minimum": 1, "maximum": 240 },
         "updatedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

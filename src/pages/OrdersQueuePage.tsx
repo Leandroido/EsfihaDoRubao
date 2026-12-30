@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CourierRoutesBar } from '@/src/components/CourierRoutesBar';
 import { DailyExpensesModal } from '@/src/components/DailyExpensesModal';
 import { DailyProfitStrip } from '@/src/components/DailyProfitStrip';
 import { DeleteOrderConfirmModal } from '@/src/components/DeleteOrderConfirmModal';
@@ -12,20 +13,21 @@ import { useDailyMotoboys } from '@/src/hooks/useDailyMotoboys';
 import { useExpenseTypes } from '@/src/hooks/useExpenseTypes';
 import { useOrderMotoboyDispatch } from '@/src/hooks/useOrderMotoboyDispatch';
 import { useOrdersQueue, type OrderStatusFilter } from '@/src/hooks/useOrdersQueue';
-import type { Product } from '@/src/types/catalog';
+import type { DeliveryZone, Product } from '@/src/types/catalog';
 import type { DailyFeesReport, Order } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { calculateDailyProfitSummary } from '@/src/utils/expenseMath';
 import { ORDER_STATUS_LABELS } from '@/src/utils/orderFormat';
+import { calculateQueuePrepMinutes } from '@/src/utils/prepTimeMath';
 
 interface OrdersQueuePageProps {
-  ownerId: string; isAdmin?: boolean; products?: Product[]; storeSettings: StoreSettings | null;
+  ownerId: string; isAdmin?: boolean; products?: Product[]; zones?: DeliveryZone[]; storeSettings: StoreSettings | null;
   onPrintOrder: (order: Order) => void; onOpenFeesReport?: (report: DailyFeesReport) => void; onEditOrder?: (order: Order) => void;
 }
-const FILTERS: OrderStatusFilter[] = ['todos', 'em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'];
+const FILTERS: OrderStatusFilter[] = ['todos', 'em_preparo', 'pronto', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
-/** Fila operacional de pedidos do dia com filtros, edição, reimpressão, taxas, vínculo de motoboy e gastos (admin). */
-export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], storeSettings, onPrintOrder, onOpenFeesReport, onEditOrder }: OrdersQueuePageProps) {
+/** Fila operacional de pedidos do dia com filtros, rotas por motoboy, edição, reimpressão, taxas e gastos (admin). */
+export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones = [], storeSettings, onPrintOrder, onOpenFeesReport, onEditOrder }: OrdersQueuePageProps) {
   const queue = useOrdersQueue(ownerId);
   const expenseTypes = useExpenseTypes(ownerId, isAdmin);
   const dailyExpenses = useDailyExpenses(ownerId, queue.selectedDate, isAdmin);
@@ -39,6 +41,10 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
   const profitSummary = useMemo(
     () => calculateDailyProfitSummary(queue.orders, products, dailyExpenses.expenses, queue.selectedDate),
     [queue.orders, products, dailyExpenses.expenses, queue.selectedDate],
+  );
+  const queuePrepMinutes = useMemo(
+    () => calculateQueuePrepMinutes(queue.orders, products, storeSettings),
+    [queue.orders, products, storeSettings],
   );
   const dispatch = useOrderMotoboyDispatch({
     orders: queue.orders,
@@ -61,52 +67,37 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], store
   return (
     <div className="mx-auto w-full max-w-7xl min-w-0 px-3 py-4 sm:px-6 sm:py-5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila de Pedidos</h1>
           {isAdmin && (
-            <button type="button" onClick={() => setExpensesModalOpen(true)} className="inline-flex min-h-[38px] items-center rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700">
-              Abrir o Serviço
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => setExpensesModalOpen(true)} className="inline-flex min-h-[38px] items-center rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700">
+                Abrir o Serviço
+              </button>
+              <DailyProfitStrip profitSummary={profitSummary} onOpenExpenses={() => setExpensesModalOpen(true)} />
+            </div>
           )}
         </div>
         <OrdersQueueHeaderStats
           selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
-          feesTotalCents={queue.dailyFeesTotalCents} totalOrdersCount={queue.totalOrdersCount}
+          feesTotalCents={queue.dailyFeesTotalCents} totalSoldCents={queue.dailyTotalCents} queuePrepMinutes={queuePrepMinutes}
+          totalOrdersCount={queue.totalOrdersCount}
           greenCount={queue.urgencyCounts.green} yellowCount={queue.urgencyCounts.yellow}
-          redCount={queue.urgencyCounts.red} completedOrdersCount={queue.completedOrdersCount}
+          redCount={queue.urgencyCounts.red} readyOrdersCount={queue.orders.filter((o) => o.status === 'pronto').length}
+          completedOrdersCount={queue.completedOrdersCount}
           onDateChange={queue.setSelectedDate}
-          onOpenFeesReport={() => onOpenFeesReport?.({
-            date: queue.selectedDate,
-            orders: queue.dailyDeliveryOrders,
-            totalFeesCents: queue.dailyFeesTotalCents,
-            motoboys: dailyMotoboys.motoboys.map(({ expenseTypeId, expenseName, amountCents }) => ({
-              expenseTypeId,
-              expenseName,
-              amountCents,
-            })),
-          })}
+          onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents, motoboys: dailyMotoboys.motoboys.map(({ expenseTypeId, expenseName, amountCents }) => ({ expenseTypeId, expenseName, amountCents })) })}
         />
       </div>
-
-      {isAdmin && <DailyProfitStrip profitSummary={profitSummary} onOpenExpenses={() => setExpensesModalOpen(true)} />}
-
       <div className="mt-3 flex max-w-full gap-1.5 overflow-x-auto pb-1">
         {FILTERS.map((filter) => {
           const active = queue.statusFilter === filter;
           const count = filter === 'todos' ? queue.orders.length : queue.orders.filter((o) => o.status === filter).length;
-          return (
-            <button key={filter} type="button" onClick={() => queue.setStatusFilter(filter)} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${active ? 'bg-[#1E1916] text-white' : 'border border-[#E6E2DC] bg-white text-[#5C534E] hover:text-[#1E1916]'}`}>
-              {filter === 'todos' ? 'Todos' : ORDER_STATUS_LABELS[filter]} ({count})
-            </button>
-          );
+          return <button key={filter} type="button" onClick={() => queue.setStatusFilter(filter)} className={`min-h-[38px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${active ? 'bg-[#1E1916] text-white' : 'border border-[#E6E2DC] bg-white text-[#5C534E] hover:text-[#1E1916]'}`}>{filter === 'todos' ? 'Todos' : ORDER_STATUS_LABELS[filter]} ({count})</button>;
         })}
       </div>
-
-      <OrdersQueueNotices
-        error={queue.error} notice={dispatch.notice} noticeTone={dispatch.noticeTone}
-        showNoMotoboyWarning={!queue.loading && dailyMotoboys.motoboys.length === 0 && queue.dailyDeliveryOrders.length > 0}
-        isAdmin={isAdmin} onOpenExpenses={() => setExpensesModalOpen(true)}
-      />
+      <CourierRoutesBar orders={queue.orders} motoboys={dailyMotoboys.motoboys} zones={zones} storeSettings={storeSettings} />
+      <OrdersQueueNotices error={queue.error} notice={dispatch.notice} noticeTone={dispatch.noticeTone} showNoMotoboyWarning={!queue.loading && dailyMotoboys.motoboys.length === 0 && queue.dailyDeliveryOrders.length > 0} isAdmin={isAdmin} onOpenExpenses={() => setExpensesModalOpen(true)} />
 
       {queue.loading ? (
         <p className="py-16 text-center text-sm text-[#5C534E]">Carregando pedidos...</p>

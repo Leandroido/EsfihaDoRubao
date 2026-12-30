@@ -60,10 +60,11 @@ export function useOrderMotoboyDispatch({
       });
       return;
     }
-    const isDeliveryInPrep = Boolean(order) && order?.status === 'em_preparo' && order.fulfillmentType !== 'retirada';
-    const redirected = isDeliveryInPrep && nextStatus === 'concluido';
+    const isDeliveryAwaitingDispatch =
+      Boolean(order) && (order?.status === 'em_preparo' || order?.status === 'pronto') && order.fulfillmentType !== 'retirada';
+    const redirected = isDeliveryAwaitingDispatch && nextStatus === 'concluido';
     const effectiveStatus: OrderStatus = redirected ? 'saiu_para_entrega' : nextStatus;
-    if (!order || !isDeliveryInPrep || effectiveStatus !== 'saiu_para_entrega') {
+    if (!order || !isDeliveryAwaitingDispatch || effectiveStatus !== 'saiu_para_entrega') {
       void changeStatus(orderId, effectiveStatus);
       return;
     }

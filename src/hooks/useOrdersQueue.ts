@@ -76,8 +76,9 @@ export function useOrdersQueue(ownerId: string | undefined) {
 
   const changeStatus = async (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta | null): Promise<boolean> => {
     setError(null);
+    const existing = orders.find((o) => o.id === orderId);
     try {
-      await updateOrderStatus(orderId, nextStatus, motoboyMeta);
+      await updateOrderStatus(orderId, nextStatus, motoboyMeta, existing);
       return true;
     } catch {
       setError('Não foi possível atualizar o status do pedido.');

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent } from 'react';
-import { Trash2 } from 'lucide-react';
+import { Clock, Trash2 } from 'lucide-react';
 import type { OrderItem } from '@/src/types/order';
 import { formatCents } from '@/src/utils/currency';
 import { DraftCartItemRow } from './DraftCartItemRow';
@@ -7,6 +7,10 @@ import { DraftCartItemRow } from './DraftCartItemRow';
 interface DraftCartPanelProps {
   items: OrderItem[];
   subtotalCents: number;
+  etaMinutes?: number;
+  etaPrepMinutes?: number;
+  etaDeliveryMinutes?: number;
+  etaUsedDefaultZone?: boolean;
   focusRequest: { productId: string; seq: number } | null;
   onIncrement: (item: OrderItem) => void;
   onDecrement: (productId: string) => void;
@@ -113,6 +117,22 @@ export function DraftCartPanel(props: DraftCartPanelProps) {
         <span className="font-medium text-[#5C534E]">Subtotal dos itens</span>
         <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(subtotalCents)}</span>
       </div>
+      {items.length > 0 && props.etaMinutes !== undefined && (
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F0EEE8] bg-[#FAF9F6] px-3 py-2 text-xs text-[#5C534E]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#1E1916]">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-[#B73116]" />
+            <span>
+              Previsão total: <strong className="font-mono font-bold tabular-nums">~{props.etaMinutes} min</strong>
+            </span>
+          </span>
+          <span className="text-[11px] text-[#5C534E]">
+            {props.etaDeliveryMinutes !== undefined
+              ? `(Cozinha: ${props.etaPrepMinutes ?? props.etaMinutes} min + Entrega: ${props.etaDeliveryMinutes} min)`
+              : `(Cozinha: ${props.etaPrepMinutes ?? props.etaMinutes} min · Retirada)`}
+            {props.etaUsedDefaultZone && <span className="text-[#78716C]"> · tempo padrão do bairro</span>}
+          </span>
+        </div>
+      )}
     </section>
   );
 }

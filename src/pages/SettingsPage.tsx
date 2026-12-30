@@ -2,7 +2,9 @@ import { DataBackupCard } from '@/src/components/DataBackupCard';
 import { DocsLinksCard } from '@/src/components/DocsLinksCard';
 import { ErrorLogCard } from '@/src/components/ErrorLogCard';
 import { InvitedUsersTab } from '@/src/components/InvitedUsersTab';
+import { OperationSettingsCard } from '@/src/components/OperationSettingsCard';
 import { PixSettingsCard } from '@/src/components/PixSettingsCard';
+import { ResetDayCard } from '@/src/components/ResetDayCard';
 import type { InvitedUser, InvitedUserInput } from '@/src/types/auth';
 import type { StoreSettings, StoreSettingsInput } from '@/src/types/settings';
 
@@ -41,6 +43,15 @@ export function SettingsPage(props: SettingsPageProps) {
         onSave={props.onSaveSettings}
       />
 
+      <OperationSettingsCard
+        key={`op-${pixKeyId}`}
+        settings={props.storeSettings}
+        loading={props.settingsLoading}
+        error={props.settingsError}
+        canEdit={props.isAdmin}
+        onSave={props.onSaveSettings}
+      />
+
       {props.isAdmin && (
         <InvitedUsersTab
           users={props.users}
@@ -54,6 +65,8 @@ export function SettingsPage(props: SettingsPageProps) {
       )}
 
       {props.isAdmin && props.ownerId && <DataBackupCard ownerId={props.ownerId} />}
+
+      {props.isAdmin && <ResetDayCard />}
 
       {props.isAdmin && <ErrorLogCard />}
 

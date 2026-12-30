@@ -189,4 +189,42 @@ describe('useOrderMotoboyDispatch', () => {
 
     expect(changeStatus).toHaveBeenCalledWith('ord-1', 'cancelado', null);
   });
+
+  it('atribui automaticamente ou abre seleção ao despachar pedido em status pronto', async () => {
+    const changeStatus = vi.fn(async () => true);
+    const singleMotoboy = [makeMotoboy('de-1', 'João', 'et-joao')];
+    const readyOrder = makeOrder({ id: 'o-ready', status: 'pronto' });
+
+    const single = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [readyOrder], motoboys: singleMotoboy, changeStatus }),
+    );
+    await act(async () => {
+      single.result.current.handleChangeStatus('o-ready', 'saiu_para_entrega');
+    });
+    expect(changeStatus).toHaveBeenCalledWith('o-ready', 'saiu_para_entrega', {
+      expenseTypeId: 'et-joao',
+      name: 'João',
+    });
+
+    const multiChangeStatus = vi.fn(async () => true);
+    const twoMotoboys = [makeMotoboy('de-1', 'João', 'm1'), makeMotoboy('de-2', 'Pedro', 'm2')];
+    const multi = renderHook(() =>
+      useOrderMotoboyDispatch({ orders: [readyOrder], motoboys: twoMotoboys, changeStatus: multiChangeStatus }),
+    );
+
+    act(() => {
+      multi.result.current.handleChangeStatus('o-ready', 'saiu_para_entrega');
+    });
+    expect(multi.result.current.pendingPick?.mode).toBe('dispatch');
+    expect(multi.result.current.pendingPick?.options).toHaveLength(2);
+
+    await act(async () => {
+      multi.result.current.confirmMotoboy(twoMotoboys[1]);
+    });
+    expect(multiChangeStatus).toHaveBeenCalledWith('o-ready', 'saiu_para_entrega', {
+      expenseTypeId: 'm2',
+      name: 'Pedro',
+    });
+  });
 });
+

@@ -8,6 +8,7 @@ const { deleteDocMock, invalidateCacheMock, updateDocMock } = vi.hoisted(() => (
 
 vi.mock('firebase/firestore', () => ({
   deleteDoc: deleteDocMock,
+  deleteField: vi.fn(() => 'DELETE_FIELD'),
   doc: vi.fn((_db: unknown, name: string, id: string) => ({ name, id })),
   serverTimestamp: vi.fn(() => 'SERVER_TIME'),
   updateDoc: updateDocMock,
@@ -22,7 +23,7 @@ vi.mock('./orderQueryService', () => ({
   invalidateRecentOrdersCache: invalidateCacheMock,
 }));
 
-import { assignOrderMotoboy, deleteOrder, settleCreditOrder, updateOrderStatus } from './orderStatusService';
+import { assignOrderMotoboy, deleteOrder, markOrderReady, settleCreditOrder, updateOrderStatus } from './orderStatusService';
 
 describe('orderStatusService', () => {
   beforeEach(() => {
@@ -33,7 +34,7 @@ describe('orderStatusService', () => {
     await updateOrderStatus('ord-1', 'concluido');
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-1' },
-      { status: 'concluido', completedAt: 'SERVER_TIME', updatedAt: 'SERVER_TIME' },
+      { status: 'concluido', completedAt: 'SERVER_TIME', readyAt: 'SERVER_TIME', dispatchedAt: 'SERVER_TIME', deliveredAt: 'SERVER_TIME', updatedAt: 'SERVER_TIME' },
     );
 
     await updateOrderStatus('ord-1', 'em_preparo');
@@ -83,10 +84,31 @@ describe('orderStatusService', () => {
       { name: 'orders', id: 'ord-4' },
       {
         status: 'saiu_para_entrega',
+        readyAt: 'SERVER_TIME',
+        dispatchedAt: 'SERVER_TIME',
         motoboyExpenseTypeId: 'et-motoboy-1',
         motoboyName: 'Entregador 1',
         updatedAt: 'SERVER_TIME',
       },
+    );
+  });
+
+  it('preserva readyAt e dispatchedAt existentes ao concluir e grava readyAt via markOrderReady', async () => {
+    await updateOrderStatus('ord-4b', 'concluido', undefined, { readyAt: 1000, dispatchedAt: 2000 });
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-4b' },
+      {
+        status: 'concluido',
+        completedAt: 'SERVER_TIME',
+        deliveredAt: 'SERVER_TIME',
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+
+    await markOrderReady('ord-4c');
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-4c' },
+      { readyAt: 'SERVER_TIME', updatedAt: 'SERVER_TIME' },
     );
   });
 
@@ -128,15 +150,76 @@ describe('orderStatusService', () => {
     );
   });
 
-  it('limpa completedAt e metadados do motoboy ao desfazer saiu_para_entrega para em_preparo', async () => {
-    await updateOrderStatus('ord-7', 'em_preparo', null);
+  it('remove readyAt, dispatchedAt, deliveredAt via deleteField() e limpa motoboy ao desfazer saiu_para_entrega para em_preparo', async () => {
+    await updateOrderStatus('ord-7', 'em_preparo', null, { status: 'saiu_para_entrega', readyAt: 1000, dispatchedAt: 2000 });
     expect(updateDocMock).toHaveBeenCalledWith(
       { name: 'orders', id: 'ord-7' },
       {
         status: 'em_preparo',
         completedAt: null,
+        readyAt: 'DELETE_FIELD',
+        dispatchedAt: 'DELETE_FIELD',
+        deliveredAt: 'DELETE_FIELD',
         motoboyExpenseTypeId: null,
         motoboyName: null,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+
+    await updateOrderStatus('ord-8', 'em_preparo', undefined, { status: 'saiu_para_entrega', readyAt: 1000, dispatchedAt: 2000 });
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-8' },
+      {
+        status: 'em_preparo',
+        completedAt: null,
+        readyAt: 'DELETE_FIELD',
+        dispatchedAt: 'DELETE_FIELD',
+        deliveredAt: 'DELETE_FIELD',
+        motoboyExpenseTypeId: null,
+        motoboyName: null,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+  });
+
+  it('grava readyAt ao marcar pronto, preserva ao avançar de pronto e remove readyAt via deleteField() ao desfazer pronto', async () => {
+    await updateOrderStatus('ord-9', 'pronto');
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-9' },
+      { status: 'pronto', readyAt: 'SERVER_TIME', updatedAt: 'SERVER_TIME' },
+    );
+
+    await updateOrderStatus('ord-9', 'saiu_para_entrega', { expenseTypeId: 'm1', name: 'Lucas' }, { status: 'pronto', readyAt: 1000 });
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-9' },
+      {
+        status: 'saiu_para_entrega',
+        dispatchedAt: 'SERVER_TIME',
+        motoboyExpenseTypeId: 'm1',
+        motoboyName: 'Lucas',
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+
+    await updateOrderStatus('ord-9b', 'concluido', undefined, { status: 'pronto', readyAt: 1000 });
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-9b' },
+      {
+        status: 'concluido',
+        completedAt: 'SERVER_TIME',
+        deliveredAt: 'SERVER_TIME',
+        dispatchedAt: 'SERVER_TIME',
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+
+    await updateOrderStatus('ord-9', 'em_preparo', undefined, { status: 'pronto', readyAt: 1000 });
+    expect(updateDocMock).toHaveBeenLastCalledWith(
+      { name: 'orders', id: 'ord-9' },
+      {
+        status: 'em_preparo',
+        completedAt: null,
+        readyAt: 'DELETE_FIELD',
         updatedAt: 'SERVER_TIME',
       },
     );

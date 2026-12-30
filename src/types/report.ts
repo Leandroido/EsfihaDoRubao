@@ -45,4 +45,10 @@ export interface SalesPeriodReport {
   dailyRows: SalesDaySummary[];
   soldItems: SoldItemSummary[];
   paymentTotals: Record<PaymentMethod, number>;
+  /** Média real de preparo em minutos considerando pedidos com readyAt gravado. */
+  averagePrepMinutes: number | null;
+  prepSamplesCount: number;
+  /** Média real de entrega em minutos considerando pedidos com dispatchedAt e deliveredAt gravados. */
+  averageDeliveryMinutes: number | null;
+  deliverySamplesCount: number;
 }

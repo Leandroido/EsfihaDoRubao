@@ -13,7 +13,7 @@ interface CopyRouteLinkButtonProps {
   className?: string;
 }
 
-/** Botão para copiar nome, pagamento, endereço, observações e links separados para Google Maps e Waze. */
+/** Botão para copiar nome, pagamento, endereço, observações e link direto do Google Maps. */
 export function CopyRouteLinkButton({
   address,
   customerName,
@@ -39,14 +39,14 @@ export function CopyRouteLinkButton({
 
   const label = copied
     ? (compact ? 'Copiado!' : 'Link copiado!')
-    : (compact ? 'Maps/Waze' : 'Copiar link Maps/Waze');
+    : (compact ? 'Maps' : 'Copiar link Maps');
 
   return (
     <>
       <button
         type="button"
-        aria-label="Copiar link Maps/Waze"
-        title="Copiar link Maps/Waze"
+        aria-label="Copiar link Google Maps"
+        title="Copiar link Google Maps"
         onClick={() => void handleCopy()}
         className={`inline-flex ${compact ? 'min-h-[36px] min-w-0 flex-1 whitespace-nowrap px-2' : 'min-h-[40px] px-3'} items-center justify-center gap-1 rounded-xl border border-[#E6E2DC] bg-white text-xs font-semibold text-[#1E1916] transition-colors hover:bg-[#FAF9F6] ${className}`}
       >
@@ -62,7 +62,7 @@ export function CopyRouteLinkButton({
           readOnly
           rows={6}
           value={shareText}
-          aria-label="Links do endereço para Maps e Waze"
+          aria-label="Link do endereço para Google Maps"
           onFocus={(e) => e.currentTarget.select()}
           className="w-full rounded-lg border border-[#E6E2DC] bg-white p-2 text-xs text-[#44403C] focus:outline-none"
         />

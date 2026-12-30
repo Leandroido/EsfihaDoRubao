@@ -152,6 +152,8 @@ export interface Product {
   category: ProductCategory;
   priceCents: number;
   costCents?: number;
+  /** Peso relativo de esforço/forno na fila de preparo (opcional; padrão por categoria/brinde). */
+  prepWeight?: number;
   ingredients?: ProductIngredient[];
   isComposite?: boolean;
   components?: ProductComponent[];
@@ -169,6 +171,7 @@ export interface ProductInput {
   category: ProductCategory;
   priceCents: number;
   costCents?: number;
+  prepWeight?: number;
   ingredients?: ProductIngredient[];
   isComposite?: boolean;
   components?: ProductComponent[];
@@ -176,11 +179,18 @@ export interface ProductInput {
   unavailable?: boolean;
 }
 
+/** Regiões geográficas simplificadas para agrupamento de rotas e detecção de trajetos opostos. */
+export type DeliveryRegion = 'centro' | 'norte' | 'sul' | 'oeste';
+
 /** Taxa de entrega cadastrada por bairro ou região. */
 export interface DeliveryZone {
   id: string;
   neighborhood: string;
   feeCents: number;
+  /** Tempo médio de deslocamento até o bairro em minutos (opcional; usa fallback da loja). */
+  estimatedDeliveryMinutes?: number;
+  /** Região usada para agrupar entregas e identificar bairros opostos na mesma saída. */
+  region?: DeliveryRegion;
   active: boolean;
   ownerId: string;
   createdAt: string;
@@ -191,6 +201,8 @@ export interface DeliveryZone {
 export interface DeliveryZoneInput {
   neighborhood: string;
   feeCents: number;
+  estimatedDeliveryMinutes?: number;
+  region?: DeliveryRegion;
   active: boolean;
 }
 

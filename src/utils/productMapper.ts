@@ -44,12 +44,14 @@ export function buildProductPayload(input: ProductInput) {
       ? calculateProductCostCents(ingredients)
       : Math.max(0, Math.trunc(input.costCents ?? 0));
 
+  const hasPrepWeight = typeof input.prepWeight === 'number' && Number.isFinite(input.prepWeight) && input.prepWeight >= 0;
   return {
     code: sanitizeText(input.code ?? '', VALIDATION_LIMITS.productCodeMax).toUpperCase(),
     name: sanitizeText(input.name, VALIDATION_LIMITS.productNameMax),
     category: input.category,
     priceCents: Math.trunc(input.priceCents),
     costCents,
+    prepWeight: hasPrepWeight ? Math.min(100, input.prepWeight!) : null,
     ingredients,
     isComposite,
     components,
@@ -70,6 +72,9 @@ export function mapFirestoreDocToProduct(
   const fallbackCost = isComposite ? calculateCompositeCostCents(components) : calculateProductCostCents(ingredients);
   const code = typeof data.code === 'string' ? data.code.trim() : '';
 
+  const prepWeight = typeof data.prepWeight === 'number' && Number.isFinite(data.prepWeight) && data.prepWeight >= 0
+    ? data.prepWeight
+    : undefined;
   return {
     id,
     ...(code ? { code } : {}),
@@ -77,6 +82,7 @@ export function mapFirestoreDocToProduct(
     category: data.category as Product['category'],
     priceCents: Number(data.priceCents ?? 0),
     costCents: typeof data.costCents === 'number' ? data.costCents : fallbackCost,
+    ...(prepWeight !== undefined ? { prepWeight } : {}),
     ingredients,
     isComposite,
     components,

@@ -164,4 +164,39 @@ describe('ReportsPage', () => {
       expect(settleCreditMock).toHaveBeenCalledWith('o2', 'dinheiro');
     });
   });
+
+  it('exibe tempo médio de preparo e entrega com pedidos registrados e traço quando não há registros', async () => {
+    fetchMock.mockResolvedValueOnce({
+      orders: [
+        {
+          ...ORDERS[0],
+          createdAt: '2026-12-21T19:00:00.000Z',
+          readyAt: '2026-12-21T19:18:00.000Z',
+          dispatchedAt: '2026-12-21T19:20:00.000Z',
+          deliveredAt: '2026-12-21T19:34:00.000Z',
+        },
+        {
+          ...ORDERS[0],
+          id: 'o2',
+          createdAt: '2026-12-21T20:00:00.000Z',
+          readyAt: '2026-12-21T20:22:00.000Z',
+          dispatchedAt: '2026-12-21T20:25:00.000Z',
+          deliveredAt: '2026-12-21T20:45:00.000Z',
+        },
+      ],
+      truncated: false,
+    });
+    const { unmount } = render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(screen.getByText('Tempo médio de preparo')).toBeInTheDocument());
+    expect(screen.getByText('Tempo médio de entrega')).toBeInTheDocument();
+    expect(screen.getByText('20 min')).toBeInTheDocument();
+    expect(screen.getByText('17 min')).toBeInTheDocument();
+    expect(screen.getByText('2 pedido(s) com registro')).toBeInTheDocument();
+    expect(screen.getByText('2 entrega(s) com registro')).toBeInTheDocument();
+    unmount();
+
+    fetchMock.mockResolvedValueOnce({ orders: ORDERS, truncated: false });
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(screen.getAllByText('Sem registros no período')).toHaveLength(2));
+  });
 });

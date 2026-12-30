@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, Pencil, Printer, RotateCcw, Store, Trash2, Truck, XCircle } from 'lucide-react';
+import { CheckCircle2, Clock, PackageCheck, Pencil, Printer, RotateCcw, Store, Trash2, Truck, XCircle } from 'lucide-react';
 import type { Order, OrderStatus } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
 import { formatCents } from '@/src/utils/currency';
@@ -29,6 +29,7 @@ interface OrderCardProps {
 
 const STATUS_META: Record<OrderStatus, { className: string; Icon: typeof Clock }> = {
   em_preparo: { className: 'text-amber-800', Icon: Clock },
+  pronto: { className: 'rounded-md bg-teal-100 px-1.5 py-0.5 text-teal-800', Icon: PackageCheck },
   saiu_para_entrega: { className: 'text-sky-800', Icon: Truck },
   concluido: { className: 'text-emerald-800', Icon: CheckCircle2 },
   cancelado: { className: 'text-stone-600', Icon: XCircle },
@@ -54,6 +55,7 @@ export function OrderCard({
       <div className="absolute -top-px -right-px z-10">
         <OrderWaitTimeBadge
           waitTime={waitTime}
+          estimatedTotalMinutes={order.estimatedTotalMinutes}
           className="rounded-tl-none rounded-br-none rounded-bl-2xl rounded-tr-2xl px-3 py-1.5 shadow-sm"
         />
       </div>

@@ -28,6 +28,7 @@ describe('whatsappSummary', () => {
     expect(text).toContain('Por favor, confira os dados do seu pedido abaixo:');
     expect(text).toContain('Resumo do pedido #2010-05');
     expect(text).not.toContain('*');
+    expect(text).not.toMatch(/waze/i);
     expect(text).toContain('Cliente: Pedro');
     expect(text).toContain('Entrega: Av. Brasil, 100 - Vila Nova - Casa 2');
     expect(text).toContain('Entrega: Av. Brasil, 100 - Vila Nova - Casa 2\n\nItens do pedido:\n- 2x Esfiha Queijo');

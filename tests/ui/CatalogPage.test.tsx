@@ -567,4 +567,95 @@ describe('CatalogPage', () => {
     rerender(<CatalogPage {...buildProps({ ownerId: 'u3', isAdmin: true })} />);
     expect(screen.getByText(/Exemplo: Motoboy, Atendente, Ajudante/i)).toBeInTheDocument();
   });
+
+  it('salva peso no preparo opcional do produto e tempo/região opcionais da taxa de entrega', async () => {
+    const user = userEvent.setup();
+    const props = buildProps();
+    render(<CatalogPage {...props} />);
+
+    await user.click(screen.getByRole('button', { name: /Novo produto/i }));
+    const prepWeightInput = screen.getByLabelText(/Peso no preparo/i);
+    expect(prepWeightInput).toHaveAttribute('placeholder', expect.stringMatching(/0 bebida, 1 comida/i));
+    await user.type(screen.getByPlaceholderText(/Esfiha de Carne/i), 'Esfiha Especial');
+    await user.type(screen.getByPlaceholderText('6,50'), '10,00');
+    await user.type(prepWeightInput, '2.5');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(props.onSaveProduct).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Esfiha Especial',
+        priceCents: 1000,
+        prepWeight: 2.5,
+      }),
+      undefined,
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Taxas/i }));
+    await user.click(screen.getByRole('button', { name: /Nova taxa/i }));
+    await user.type(screen.getByPlaceholderText(/Ex\.: Centro/i), 'Vila Norte');
+    await user.type(screen.getByPlaceholderText('7,00'), '8,00');
+    await user.type(screen.getByLabelText(/Tempo médio de entrega/i), '22');
+    await user.selectOptions(screen.getByLabelText(/Região\/Sentido/i), 'norte');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+
+    expect(props.onSaveZone).toHaveBeenCalledWith(
+      {
+        neighborhood: 'Vila Norte',
+        feeCents: 800,
+        estimatedDeliveryMinutes: 22,
+        region: 'norte',
+        active: true,
+      },
+      undefined,
+    );
+  });
+
+  it('filtra ingredientes por nome sem acentos, taxas por bairro/região e gastos por nome em tempo real', async () => {
+    const user = userEvent.setup();
+    const zonesWithRegions: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Centro', region: 'centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'z2', neighborhood: 'Indaiá', region: 'sul', feeCents: 700, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'z3', neighborhood: 'Massaguaçu', region: 'norte', feeCents: 1200, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    render(<CatalogPage {...buildProps({ zones: zonesWithRegions })} />);
+
+    await user.click(screen.getByRole('button', { name: /^Ingredientes/i }));
+    const ingredientSearch = screen.getByRole('searchbox', { name: 'Buscar ingredientes' });
+    await user.type(ingredientSearch, 'oleo');
+    expect(screen.getByText('Óleo')).toBeInTheDocument();
+    expect(screen.queryByText('Queijo')).not.toBeInTheDocument();
+    expect(screen.queryByText('Farinha')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    expect(screen.getByText('Queijo')).toBeInTheDocument();
+    await user.type(ingredientSearch, 'chocolate');
+    expect(screen.getByText('Nenhum ingrediente encontrado para a busca.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Taxas/i }));
+    const zoneSearch = screen.getByRole('searchbox', { name: 'Buscar taxas ou bairros' });
+    await user.type(zoneSearch, 'indaia');
+    expect(screen.getByText('Indaiá')).toBeInTheDocument();
+    expect(screen.queryByText('Centro')).not.toBeInTheDocument();
+    expect(screen.queryByText('Massaguaçu')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    await user.type(zoneSearch, 'Norte');
+    expect(screen.getByText('Massaguaçu')).toBeInTheDocument();
+    expect(screen.queryByText('Indaiá')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    await user.type(zoneSearch, 'inexistente');
+    expect(screen.getByText('Nenhuma taxa encontrada para a busca.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^Gastos/i }));
+    const expenseSearch = screen.getByRole('searchbox', { name: 'Buscar gastos' });
+    await user.type(expenseSearch, 'atend');
+    expect(screen.getByRole('button', { name: 'Excluir gasto Atendente' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Excluir gasto Motoboy' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
+    expect(screen.getByRole('button', { name: 'Excluir gasto Motoboy' })).toBeInTheDocument();
+    await user.type(expenseSearch, 'zelador');
+    expect(screen.getByText('Nenhum gasto encontrado para a busca.')).toBeInTheDocument();
+  });
 });

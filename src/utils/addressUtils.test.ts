@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildGoogleMapsDirectionUrl, buildRouteShareText, buildWazeDirectionUrl, formatCep, normalizeCep } from './addressUtils';
+import { buildGoogleMapsDirectionUrl, buildRouteShareText, formatCep, normalizeCep } from './addressUtils';
 
 describe('addressUtils', () => {
   it('limpa e formata CEP no padrão 00000-000', () => {
@@ -35,7 +35,7 @@ describe('addressUtils', () => {
     expect(decoded).toBe('Rua das Flores, 55, Indaiá, São Sebastião - SP, Brasil');
   });
 
-  it('gera URL do Waze e texto compartilhável com links para Maps e Waze', () => {
+  it('gera texto compartilhável contendo apenas o link do Google Maps (sem Waze)', () => {
     const address = {
       street: 'Rua das Flores',
       number: '55',
@@ -44,9 +44,6 @@ describe('addressUtils', () => {
       city: 'Caraguatatuba',
       state: 'SP',
     };
-    const wazeUrl = buildWazeDirectionUrl(address);
-    expect(wazeUrl).toContain('https://waze.com/ul?q=');
-    expect(wazeUrl).toContain('&navigate=yes');
 
     const shareText = buildRouteShareText(address, {
       customerName: 'Maria',
@@ -55,7 +52,7 @@ describe('addressUtils', () => {
     });
     expect(shareText).toContain('Nome: Maria\nPagamento: Cartão de Débito\nEndereço: Rua das Flores, 55 - Indaiá - Casa 2\nObs: Portão azul');
     expect(shareText).toContain('\n\nGoogle Maps:\nhttps://www.google.com/maps/search/?api=1&query=');
-    expect(shareText).toContain(`\n\nWaze:\n${wazeUrl}`);
+    expect(shareText).not.toMatch(/waze/i);
 
     const duplicateNoteText = buildRouteShareText(address, 'casa 2');
     expect(duplicateNoteText).not.toContain('Obs:');

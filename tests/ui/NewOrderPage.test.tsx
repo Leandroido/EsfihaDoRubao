@@ -1051,4 +1051,59 @@ describe('NewOrderPage', () => {
     expect(screen.queryByRole('button', { name: /Cadastrar/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Novo bairro pré-cadastrado/i)).not.toBeInTheDocument();
   });
+
+  it('exibe previsão em tempo real com fallback de bairro e salva estimatedTotalMinutes no pedido', async () => {
+    const user = userEvent.setup();
+    const zones: DeliveryZone[] = [
+      { id: 'z-default', neighborhood: 'Bairro Sem Tempo', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'z-custom', neighborhood: 'Parque Norte', feeCents: 800, estimatedDeliveryMinutes: 25, region: 'norte', active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    const storeSettings = {
+      pixKey: '',
+      pixMerchantName: '',
+      pixMerchantCity: '',
+      basePrepMinutes: 10,
+      kitchenCapacityPerMin: 2,
+      defaultDeliveryMinutes: 15,
+      updatedBy: 'u1',
+      updatedAt: '2026-12-30T00:00:00.000Z',
+    };
+
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={storeSettings} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Cliente ETA');
+
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+
+    // 1 esfiha (peso 1) -> preparo 10 + ceil(1/2) = 11 min; sem bairro -> fallback 15 min -> 26 min
+    expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
+      /Previsão total:\s*~26 min.*\(Cozinha: 11 min \+ Entrega: 15 min\).*tempo padrão do bairro/i,
+    );
+
+    // Seleciona bairro com tempo próprio (25 min) -> 11 + 25 = 36 min, sem aviso de padrão
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
+    await user.click(combobox);
+    await user.click(await screen.findByRole('button', { name: /^Parque Norte/i }));
+    expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
+      /Previsão total:\s*~36 min.*\(Cozinha: 11 min \+ Entrega: 25 min\)/i,
+    );
+    expect(screen.queryByText(/tempo padrão do bairro/i)).not.toBeInTheDocument();
+
+    // Retirada usa apenas preparo (11 min) e persiste estimatedTotalMinutes ao registrar
+    await user.click(screen.getByRole('button', { name: 'Retirada' }));
+    expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
+      /Previsão total:\s*~11 min.*\(Cozinha: 11 min · Retirada\)/i,
+    );
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
+    await waitFor(() => {
+      expect(createOrderMock).toHaveBeenCalledWith(
+        'u1',
+        expect.objectContaining({
+          estimatedTotalMinutes: 11,
+        }),
+      );
+    });
+  });
 });

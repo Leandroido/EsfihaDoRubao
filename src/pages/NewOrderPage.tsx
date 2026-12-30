@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { CatalogPicker } from '@/src/components/CatalogPicker';
 import { DraftCartPanel } from '@/src/components/DraftCartPanel';
 import { NewOrderHeader } from '@/src/components/NewOrderHeader';
@@ -12,6 +12,7 @@ import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catal
 import type { CustomerLookupResult, CustomerRecord } from '@/src/types/customer';
 import type { Order, OrderDraftTab, OrderInput, OrderItem } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
+import { calculateDeliveryEtaMinutes, calculatePrepTimeMinutes, resolveProductPrepWeight, resolveZoneDeliveryMinutes } from '@/src/utils/prepTimeMath';
 
 interface NewOrderPageProps {
   ownerId: string; products: Product[]; zones: DeliveryZone[]; storeSettings: StoreSettings | null;
@@ -46,13 +47,21 @@ export function NewOrderPage(props: NewOrderPageProps) {
   const editingOrder = orderTabs.activeTab?.editingOrder;
   const isSelectedZonePending = Boolean(orderTabs.draft.selectedZoneId && orderTabs.draft.selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(orderTabs.draft.selectedZoneId));
 
+  const etaInfo = useMemo(() => {
+    const load = orderTabs.draft.items.reduce((sum, item) => sum + resolveProductPrepWeight(products.find((p) => p.id === item.productId) ?? item) * item.quantity, 0);
+    const prepMinutes = calculatePrepTimeMinutes(0, load, storeSettings);
+    if (orderTabs.draft.fulfillmentType === 'retirada') return { etaMinutes: prepMinutes, prepMinutes, deliveryMinutes: undefined, usedDefaultZone: false };
+    const neigh = orderTabs.draft.address.neighborhood.trim().toLowerCase();
+    const zone = zones.find((z) => z.id === orderTabs.draft.selectedZoneId) ?? (neigh ? zones.find((z) => z.neighborhood.trim().toLowerCase() === neigh) : undefined);
+    const deliveryMinutes = resolveZoneDeliveryMinutes(zone, storeSettings);
+    return { etaMinutes: calculateDeliveryEtaMinutes({ prepMinutes, stops: [{ minutes: deliveryMinutes, region: zone?.region }] }), prepMinutes, deliveryMinutes, usedDefaultZone: !(typeof zone?.estimatedDeliveryMinutes === 'number' && zone.estimatedDeliveryMinutes > 0) };
+  }, [orderTabs.draft.items, orderTabs.draft.fulfillmentType, orderTabs.draft.selectedZoneId, orderTabs.draft.address.neighborhood, products, zones, storeSettings]);
   const submit = useNewOrderSubmit({
     activeTab: orderTabs.activeTab, draft: orderTabs.draft, deliveryFeeCents: orderTabs.deliveryFeeCents, printOnSave,
     isModalOpen: newTabModalOpen || Boolean(pendingCloseTab), phoneInputRef, zoneFocusRef, validateCurrentDraft: orderTabs.validateCurrentDraft,
-    updateField: orderTabs.updateField, setError: orderTabs.setError, closeTab: orderTabs.closeTab, submitOrder: orderTabs.submitOrder,
+    updateField: orderTabs.updateField, setError: orderTabs.setError, closeTab: orderTabs.closeTab, submitOrder: (opts) => orderTabs.submitOrder({ ...opts, estimatedTotalMinutes: etaInfo.etaMinutes }),
     onGetCustomerRecordByPhone: props.onGetCustomerRecordByPhone, onOrderCreated: props.onOrderCreated, onSuccessMessage: setSuccessMsg,
   });
-
   useEffect(() => {
     if (!editOrderRequest || editOrderRequest.seq === lastEditSeqRef.current) return;
     lastEditSeqRef.current = editOrderRequest.seq;
@@ -61,7 +70,6 @@ export function NewOrderPage(props: NewOrderPageProps) {
     props.onConsumeEditRequest?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editOrderRequest]);
-
   useEffect(() => {
     if (!hasActiveTab || newTabModalOpen || pendingCloseTab) return;
     const applyFocus = (onlyIfIdle: boolean) => {
@@ -103,7 +111,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
           </div>
           <div className="min-w-0 space-y-4 lg:col-span-5 lg:space-y-5">
             <DraftCartPanel
-              items={orderTabs.draft.items} subtotalCents={orderTabs.totals.subtotalCents} focusRequest={focusQty}
+              items={orderTabs.draft.items} subtotalCents={orderTabs.totals.subtotalCents} etaMinutes={etaInfo.etaMinutes} etaPrepMinutes={etaInfo.prepMinutes} etaDeliveryMinutes={etaInfo.deliveryMinutes} etaUsedDefaultZone={etaInfo.usedDefaultZone} focusRequest={focusQty}
               onIncrement={handleIncrementFromCart} onDecrement={orderTabs.decrementProduct} onSetQuantity={orderTabs.setProductQuantity}
               onUpdateUnitPrice={orderTabs.updateItemUnitPrice} onToggleGift={orderTabs.toggleItemGift} onUpdateNotes={orderTabs.updateItemNotes}
               onQtyEnter={() => { setClearSearchSignal((n) => n + 1); searchInputRef.current?.focus(); }}

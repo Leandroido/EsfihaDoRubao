@@ -33,6 +33,26 @@ describe('storeSettingsService', () => {
       pixMerchantName: 'Esfiha do Rubao Caraguata',
       pixMerchantCity: 'Caraguatatuba L',
       updatedBy: 'admin-1',
-    }));
+    }), { merge: true });
+  });
+
+  it('salva endereço da loja e parâmetros opcionais de preparo/entrega', async () => {
+    await saveStoreSettings('admin-1', {
+      pixKey: '',
+      pixMerchantName: '',
+      pixMerchantCity: '',
+      storeAddress: '  Rua A, 10  ',
+      basePrepMinutes: 12,
+      kitchenCapacityPerMin: 2.5,
+      defaultDeliveryMinutes: 18,
+    });
+
+    expect(setDocMock).toHaveBeenCalledWith('settings/store', expect.objectContaining({
+      storeAddress: 'Rua A, 10',
+      basePrepMinutes: 12,
+      kitchenCapacityPerMin: 2.5,
+      defaultDeliveryMinutes: 18,
+      updatedBy: 'admin-1',
+    }), { merge: true });
   });
 });

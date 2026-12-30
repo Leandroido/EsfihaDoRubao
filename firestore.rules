@@ -160,6 +160,7 @@ service cloud.firestore {
         data.category in ['esfiha_salgada', 'esfiha_doce', 'bebida', 'combo', 'outros'] &&
         data.priceCents is int && data.priceCents > 0 && data.priceCents <= 1000000 &&
         (!('costCents' in data) || data.costCents == null || (data.costCents is int && data.costCents >= 0 && data.costCents <= 10000000)) &&
+        (!('prepWeight' in data) || data.prepWeight == null || ((data.prepWeight is int || data.prepWeight is float) && data.prepWeight >= 0 && data.prepWeight <= 100)) &&
         (!('ingredients' in data) || (
           data.ingredients is list && data.ingredients.size() <= 40 &&
           (data.ingredients.size() == 0 || isValidProductIngredient(data.ingredients[0]))
@@ -180,6 +181,8 @@ service cloud.firestore {
     function isValidDeliveryZone(data) {
       return data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
         data.feeCents is int && data.feeCents >= 0 && data.feeCents <= 1000000 &&
+        (!('estimatedDeliveryMinutes' in data) || data.estimatedDeliveryMinutes == null || (data.estimatedDeliveryMinutes is int && data.estimatedDeliveryMinutes >= 1 && data.estimatedDeliveryMinutes <= 240)) &&
+        (!('region' in data) || data.region == null || data.region in ['centro', 'norte', 'sul', 'oeste']) &&
         data.active is bool &&
         isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
@@ -190,6 +193,11 @@ service cloud.firestore {
       return data.pixKey is string && data.pixKey.size() <= 120 &&
         data.pixMerchantName is string && data.pixMerchantName.size() <= 25 &&
         data.pixMerchantCity is string && data.pixMerchantCity.size() <= 15 &&
+        (!('storeAddress' in data) || (data.storeAddress is string && data.storeAddress.size() <= 200)) &&
+        (!('basePrepMinutes' in data) || data.basePrepMinutes == null || (data.basePrepMinutes is int && data.basePrepMinutes >= 0 && data.basePrepMinutes <= 180)) &&
+        (!('kitchenCapacityPerMin' in data) || data.kitchenCapacityPerMin == null || ((data.kitchenCapacityPerMin is int || data.kitchenCapacityPerMin is float) && data.kitchenCapacityPerMin > 0 && data.kitchenCapacityPerMin <= 100)) &&
+        (!('defaultDeliveryMinutes' in data) || data.defaultDeliveryMinutes == null || (data.defaultDeliveryMinutes is int && data.defaultDeliveryMinutes >= 1 && data.defaultDeliveryMinutes <= 240)) &&
+        (!('queueResetGapMinutes' in data) || data.queueResetGapMinutes == null || (data.queueResetGapMinutes is int && data.queueResetGapMinutes >= 1 && data.queueResetGapMinutes <= 240)) &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -226,27 +234,34 @@ service cloud.firestore {
     }
 
     function isValidAddress(addr) {
+      let num = addr.get('number', '');
+      let comp = addr.get('complement', '');
+      let ref = addr.get('reference', '');
+      let cep = addr.get('cep', '');
+      let city = addr.get('city', '');
+      let state = addr.get('state', '');
       return addr is map &&
         addr.keys().hasOnly(['street', 'number', 'neighborhood', 'complement', 'cep', 'city', 'state', 'reference']) &&
         addr.street is string && addr.street.size() <= 120 &&
         addr.neighborhood is string && addr.neighborhood.size() <= 80 &&
-        (!('number' in addr) || (addr.number is string && addr.number.size() <= 20)) &&
-        (!('complement' in addr) || (addr.complement is string && addr.complement.size() <= 120)) &&
-        (!('reference' in addr) || (addr.reference is string && addr.reference.size() <= 120)) &&
-        (!('cep' in addr) || (addr.cep is string && addr.cep.size() <= 12)) &&
-        (!('city' in addr) || (addr.city is string && addr.city.size() <= 80)) &&
-        (!('state' in addr) || (addr.state is string && addr.state.size() <= 10));
+        num is string && num.size() <= 20 &&
+        comp is string && comp.size() <= 120 &&
+        ref is string && ref.size() <= 120 &&
+        cep is string && cep.size() <= 12 &&
+        city is string && city.size() <= 80 &&
+        state is string && state.size() <= 10;
     }
 
     function isValidOrderItem(item) {
+      let notes = item.get('notes', '');
       return item is map &&
         item.keys().hasOnly(['productId', 'productName', 'unitPriceCents', 'quantity', 'notes', 'isGift', 'originalUnitPriceCents', 'category', 'code']) &&
         item.productId is string && item.productId.size() <= 128 &&
         item.productName is string && item.productName.size() >= 1 && item.productName.size() <= 80 &&
         item.quantity is int && item.quantity > 0 && item.quantity <= 999 &&
         item.unitPriceCents is int && item.unitPriceCents >= 0 && item.unitPriceCents <= 1000000 &&
-        (!('notes' in item) || (item.notes is string && item.notes.size() <= 120)) &&
-        (!('isGift' in item) || item.isGift is bool);
+        notes is string && notes.size() <= 120 &&
+        item.get('isGift', false) is bool;
     }
 
     function isValidOrderFinancials(data) {
@@ -254,10 +269,12 @@ service cloud.firestore {
       let sub = data.subtotalCents;
       let fee = data.deliveryFeeCents;
       let total = data.totalCents;
-      let hasDiscount = 'discountCents' in data && data.discountCents != null;
-      let discount = hasDiscount ? data.discountCents : 0;
-      let hasProfit = 'appNetProfitCents' in data && data.appNetProfitCents != null;
-      let profit = hasProfit ? data.appNetProfitCents : 0;
+      let rawDiscount = data.get('discountCents', 0);
+      let discount = rawDiscount == null ? 0 : rawDiscount;
+      let rawProfit = data.get('appNetProfitCents', null);
+      let hasProfit = rawProfit != null;
+      let profit = hasProfit ? rawProfit : 0;
+      let custPaid = data.get('appCustomerPaidCents', null);
       let changeFor = data.changeForCents;
       return sub is int && sub >= 0 && sub <= 10000000 &&
         fee is int && fee >= 0 && fee <= 1000000 &&
@@ -265,8 +282,7 @@ service cloud.firestore {
         total is int && total >= 0 && total <= 10000000 &&
         discount is int && (discount >= 0 || (isApp && discount >= -10000000)) &&
         total == sub + fee - discount &&
-        (!('appCustomerPaidCents' in data) || data.appCustomerPaidCents == null ||
-          (data.appCustomerPaidCents is int && data.appCustomerPaidCents >= 0 && data.appCustomerPaidCents <= 10000000)) &&
+        (custPaid == null || (custPaid is int && custPaid >= 0 && custPaid <= 10000000)) &&
         (!hasProfit || (profit is int && profit >= 0 && profit <= 10000000)) &&
         (!isApp || (hasProfit && total == profit)) &&
         (isApp ? data.paymentMethod == data.channel : data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo', 'dinheiro']) &&
@@ -278,8 +294,20 @@ service cloud.firestore {
     }
 
     function isValidMotoboyFields(data) {
-      return (!('motoboyExpenseTypeId' in data) || data.motoboyExpenseTypeId == null || isValidId(data.motoboyExpenseTypeId)) &&
-        (!('motoboyName' in data) || data.motoboyName == null || (data.motoboyName is string && data.motoboyName.size() <= 80));
+      return (data.get('motoboyExpenseTypeId', null) == null || isValidId(data.motoboyExpenseTypeId)) &&
+        (data.get('motoboyName', null) == null || (data.motoboyName is string && data.motoboyName.size() <= 80));
+    }
+
+    function isValidTimeValue(val) {
+      return val == null || val is timestamp || (val is string && val.size() <= 40) || (val is number && val >= 0);
+    }
+
+    function isValidOrderTiming(data) {
+      let eta = data.get('estimatedTotalMinutes', null);
+      return isValidTimeValue(data.get('readyAt', null)) &&
+        isValidTimeValue(data.get('dispatchedAt', null)) &&
+        isValidTimeValue(data.get('deliveredAt', null)) &&
+        (eta == null || (eta is number && eta >= 0 && eta <= 600));
     }
 
     function isValidOrder(data) {
@@ -287,27 +315,31 @@ service cloud.firestore {
       let addr = data.address;
       return data.orderNumber is string && data.orderNumber.size() >= 1 && data.orderNumber.size() <= 20 &&
         data.operationDate is string && data.operationDate.size() == 10 &&
-        data.status in ['em_preparo', 'saiu_para_entrega', 'concluido', 'cancelado'] &&
-        (!('channel' in data) || data.channel == null || data.channel in ['loja', '99', 'ifood']) &&
+        data.status in ['em_preparo', 'pronto', 'saiu_para_entrega', 'concluido', 'cancelado'] &&
+        (data.get('channel', null) == null || data.channel in ['loja', '99', 'ifood']) &&
         data.fulfillmentType in ['delivery', 'retirada'] &&
         data.items is list && data.items.size() >= 1 && data.items.size() <= 40 &&
         isValidOrderItem(data.items[0]) &&
         data.customerName is string && data.customerName.size() <= 80 &&
         data.customerPhone is string && data.customerPhone.size() <= 30 &&
         isValidAddress(addr) &&
-        (isPickup || (addr.street.size() >= 1 && 'number' in addr && addr.number.size() >= 1 && addr.neighborhood.size() >= 1)) &&
+        (isPickup || (addr.street.size() >= 1 && addr.get('number', '').size() >= 1 && addr.neighborhood.size() >= 1)) &&
         isValidOrderFinancials(data) &&
         (data.paymentMethod != 'a_prazo' || (data.customerName.size() >= 1 && data.customerPhone.size() >= 8)) &&
         data.notes is string && data.notes.size() <= 300 &&
         isValidId(data.ownerId) &&
-        (!('completedAt' in data) || data.completedAt == null || data.completedAt is timestamp) &&
+        isValidOrderTiming(data) &&
+        (data.get('completedAt', null) == null || data.completedAt is timestamp) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
     function isValidOrderTransition(oldStatus, newStatus, fulfillmentType) {
-      return (oldStatus == 'em_preparo' && newStatus in ['saiu_para_entrega', 'cancelado']) ||
-        (oldStatus == 'em_preparo' && newStatus == 'concluido' && fulfillmentType == 'retirada') ||
+      return (oldStatus in ['em_preparo', 'pronto'] && (
+          newStatus in ['saiu_para_entrega', 'cancelado'] ||
+          (newStatus == 'concluido' && fulfillmentType == 'retirada') ||
+          (oldStatus != newStatus && newStatus in ['em_preparo', 'pronto'])
+        )) ||
         (oldStatus == 'saiu_para_entrega' && newStatus in ['concluido', 'cancelado', 'em_preparo']);
     }
 
@@ -319,28 +351,40 @@ service cloud.firestore {
           'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
           'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
           'changeForCents', 'changeDueCents', 'notes',
-          'motoboyExpenseTypeId', 'motoboyName', 'updatedAt'
+          'motoboyExpenseTypeId', 'motoboyName',
+          'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes', 'updatedAt'
         ]) && isValidOrder(data) && isValidMotoboyFields(data)) ||
-      (existing.status in ['em_preparo', 'saiu_para_entrega', 'concluido'] &&
-        diff.hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
-        isValidMotoboyFields(data)) ||
+      (existing.status == 'em_preparo' &&
+        diff.hasOnly(['readyAt', 'updatedAt']) &&
+        isValidTimeValue(data.readyAt)) ||
+      (existing.status in ['em_preparo', 'pronto', 'saiu_para_entrega', 'concluido'] &&
+        diff.hasOnly(['motoboyExpenseTypeId', 'motoboyName', 'estimatedTotalMinutes', 'updatedAt']) &&
+        isValidMotoboyFields(data) && isValidOrderTiming(data)) ||
       (isValidOrderTransition(existing.status, data.status, existing.fulfillmentType) && (
         diff.hasOnly(['status', 'updatedAt']) ||
+        (data.status == 'pronto' &&
+          diff.hasOnly(['status', 'readyAt', 'updatedAt']) &&
+          isValidTimeValue(data.readyAt)) ||
         (data.status == 'concluido' &&
-          diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
+          diff.hasOnly(['status', 'completedAt', 'readyAt', 'dispatchedAt', 'deliveredAt', 'updatedAt']) &&
           data.completedAt is timestamp &&
-          (data.completedAt == request.time || isAdminUser(request.auth.token.email.lower()))) ||
+          (data.completedAt == request.time || isAdminUser(request.auth.token.email.lower())) &&
+          isValidOrderTiming(data)) ||
         (data.status == 'em_preparo' &&
-          diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
-          data.completedAt == null) ||
+          diff.hasOnly(['status', 'completedAt', 'readyAt', 'updatedAt']) &&
+          data.get('completedAt', null) == null &&
+          data.get('readyAt', null) == null) ||
         (data.status == 'em_preparo' &&
           existing.status == 'saiu_para_entrega' &&
-          diff.hasOnly(['status', 'completedAt', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
-          data.completedAt == null &&
-          data.motoboyExpenseTypeId == null && data.motoboyName == null) ||
+          diff.hasOnly(['status', 'completedAt', 'motoboyExpenseTypeId', 'motoboyName', 'readyAt', 'dispatchedAt', 'deliveredAt', 'updatedAt']) &&
+          data.get('completedAt', null) == null &&
+          data.motoboyExpenseTypeId == null && data.motoboyName == null &&
+          data.get('readyAt', null) == null &&
+          data.get('dispatchedAt', null) == null &&
+          data.get('deliveredAt', null) == null) ||
         (data.status == 'saiu_para_entrega' &&
-          diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
-          isValidMotoboyFields(data)) ||
+          diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'readyAt', 'dispatchedAt', 'estimatedTotalMinutes', 'updatedAt']) &&
+          isValidMotoboyFields(data) && isValidOrderTiming(data)) ||
         (data.status == 'cancelado' &&
           diff.hasOnly(['status', 'motoboyExpenseTypeId', 'motoboyName', 'updatedAt']) &&
           data.motoboyExpenseTypeId == null && data.motoboyName == null)
@@ -351,8 +395,8 @@ service cloud.firestore {
         data.creditPaidAt == request.time &&
         data.creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']) ||
       (data.status == 'em_preparo' &&
-        (diff.hasOnly(['status', 'updatedAt']) ||
-          (diff.hasOnly(['status', 'completedAt', 'updatedAt']) && data.completedAt == null)) &&
+        diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
+        data.get('completedAt', null) == null &&
         isAdminUser(request.auth.token.email.lower()));
     }
 
@@ -504,7 +548,7 @@ service cloud.firestore {
       allow get: if isValidId(productId) && isAuthorized();
       allow list: if isAuthorized();
       allow create: if isAuthorized() && isValidId(productId) &&
-        request.resource.data.keys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'ownerId', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'prepWeight', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'ownerId', 'createdAt', 'updatedAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
@@ -513,7 +557,7 @@ service cloud.firestore {
         request.resource.data.ownerId == resource.data.ownerId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'name', 'category', 'priceCents', 'costCents', 'prepWeight', 'ingredients', 'isComposite', 'components', 'active', 'unavailable', 'updatedAt']) &&
         isValidProduct(request.resource.data);
       allow delete: if isValidId(productId) && isAdmin();
     }
@@ -522,7 +566,7 @@ service cloud.firestore {
       allow get: if isValidId(zoneId) && isAuthorized();
       allow list: if isAuthorized();
       allow create: if isAuthorized() && isValidId(zoneId) &&
-        request.resource.data.keys().hasOnly(['neighborhood', 'feeCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['neighborhood', 'feeCents', 'estimatedDeliveryMinutes', 'region', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
@@ -531,7 +575,7 @@ service cloud.firestore {
         request.resource.data.ownerId == resource.data.ownerId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['neighborhood', 'feeCents', 'active', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['neighborhood', 'feeCents', 'estimatedDeliveryMinutes', 'region', 'active', 'updatedAt']) &&
         isValidDeliveryZone(request.resource.data);
       allow delete: if isValidId(zoneId) && isAdmin();
     }
@@ -541,7 +585,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if (
         settingId == 'store' && isAdmin() &&
-        request.resource.data.keys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'updatedBy', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes', 'updatedBy', 'updatedAt']) &&
         request.resource.data.updatedBy == request.auth.uid &&
         request.resource.data.updatedAt == request.time &&
         isValidStoreSettings(request.resource.data)
@@ -552,7 +596,7 @@ service cloud.firestore {
       allow update: if settingId == 'store' && isAdmin() &&
         request.resource.data.updatedBy == request.auth.uid &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'updatedBy', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes', 'updatedBy', 'updatedAt']) &&
         isValidStoreSettings(request.resource.data);
       allow delete: if false;
     }
@@ -565,7 +609,8 @@ service cloud.firestore {
           'orderNumber', 'operationDate', 'status', 'channel', 'fulfillmentType', 'items', 'customerName', 'customerPhone',
           'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
           'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
-          'changeForCents', 'changeDueCents', 'notes', 'ownerId', 'createdAt', 'updatedAt'
+          'changeForCents', 'changeDueCents', 'notes', 'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes',
+          'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.status == 'em_preparo' &&
