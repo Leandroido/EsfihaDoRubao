@@ -45,7 +45,8 @@ export function DailyFeesPrintView({
 
   const groups = groupFeesByMotoboy(report.orders, report.motoboys);
   const totalDailyCents = groups.reduce((acc, g) => acc + g.dailyAmountCents, 0);
-  const hasAnyDaily = groups.some((g) => g.hasDailyEntry);
+  const dailyGroupsCount = groups.filter((g) => g.hasDailyEntry).length;
+  const hasAnyDaily = dailyGroupsCount > 0;
 
   return (
     <article className={containerClass} style={receiptStyle} aria-label="Relatório térmico das taxas do dia">
@@ -71,6 +72,7 @@ export function DailyFeesPrintView({
                 </div>
                 <p className="text-[85%]">
                   {group.orders.length} {group.orders.length === 1 ? 'entrega' : 'entregas'}
+                  {dailyGroupsCount > 1 && group.hasDailyEntry ? ` · Diária ${formatCents(group.dailyAmountCents)}` : ''}
                 </p>
                 <ul className="space-y-1">
                   {group.orders.map((order) => (
@@ -87,22 +89,6 @@ export function DailyFeesPrintView({
                     </li>
                   ))}
                 </ul>
-                {group.hasDailyEntry && (
-                  <div className="space-y-0.5 border-t border-dotted border-black pt-1 text-[90%]">
-                    <div className="flex justify-between gap-2">
-                      <span>Diária</span>
-                      <span className="shrink-0 tabular-nums">{formatCents(group.dailyAmountCents)}</span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span>Taxas</span>
-                      <span className="shrink-0 tabular-nums">{formatCents(group.totalFeesCents)}</span>
-                    </div>
-                    <div className="flex justify-between gap-2 font-bold">
-                      <span>Diária + taxas</span>
-                      <span className="shrink-0 tabular-nums">{formatCents(group.totalPayoutCents)}</span>
-                    </div>
-                  </div>
-                )}
               </section>
             ))}
           </div>
@@ -116,7 +102,7 @@ export function DailyFeesPrintView({
         </div>
         {hasAnyDaily && (
           <div className="flex justify-between gap-2">
-            <span>Diárias</span>
+            <span>{dailyGroupsCount === 1 ? 'Diária' : 'Diárias'}</span>
             <span className="shrink-0 tabular-nums">{formatCents(totalDailyCents)}</span>
           </div>
         )}

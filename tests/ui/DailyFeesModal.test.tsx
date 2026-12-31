@@ -123,7 +123,7 @@ describe('DailyFeesModal', () => {
     expect(text.indexOf('Motoboy B')).toBeLessThan(text.indexOf('Sem motoboy vinculado'));
   });
 
-  it('exibe diária, taxas, diária + taxas e TOTAL GERAL quando há diárias lançadas', () => {
+  it('exibe resumo financeiro (Diária, Taxas e TOTAL GERAL) apenas uma vez no rodapé sem bloco duplicado', () => {
     const reportWithDaily: DailyFeesReport = {
       date: '2026-12-21',
       totalFeesCents: 1300,
@@ -145,14 +145,51 @@ describe('DailyFeesModal', () => {
       />,
     );
 
-    const text = screen.getByRole('article', { name: /Relatório térmico das taxas do dia/i }).textContent ?? '';
+    const article = screen.getByRole('article', { name: /Relatório térmico das taxas do dia/i });
+    const text = article.textContent ?? '';
     expect(text).toContain('Diária');
     expect(text).toContain('Taxas');
-    expect(text).toContain('Diária + taxas');
+    expect(text).not.toContain('Diária + taxas');
+    expect(text.match(/Diária/g)).toHaveLength(1);
+    expect(text.match(/Taxas/g)).toHaveLength(1);
+    expect(text.match(/TOTAL GERAL/g)).toHaveLength(1);
     expect(text).toContain('80,00');
     expect(text).toContain('86,00');
-    expect(text).toContain('Diárias');
-    expect(text).toContain('TOTAL GERAL');
+    expect(text).toContain('13,00');
     expect(text).toContain('93,00');
+  });
+
+  it('com múltiplos motoboys com diária, mantém o resumo total apenas no rodapé', () => {
+    const multiDailyReport: DailyFeesReport = {
+      date: '2026-12-21',
+      totalFeesCents: 1300,
+      motoboys: [
+        { expenseTypeId: 'm1', expenseName: 'Motoboy A', amountCents: 8000 },
+        { expenseTypeId: 'm2', expenseName: 'Motoboy B', amountCents: 6000 },
+      ],
+      orders: [
+        { ...REPORT.orders[0], id: 'o1', motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A', deliveryFeeCents: 600 },
+        { ...REPORT.orders[1], id: 'o2', motoboyExpenseTypeId: 'm2', motoboyName: 'Motoboy B', deliveryFeeCents: 700 },
+      ],
+    };
+
+    render(
+      <DailyFeesModal
+        report={multiDailyReport}
+        open
+        width="80mm"
+        onChangeWidth={vi.fn()}
+        onPrint={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    const text = screen.getByRole('article', { name: /Relatório térmico das taxas do dia/i }).textContent ?? '';
+    expect(text).not.toContain('Diária + taxas');
+    expect(text.match(/Taxas/g)).toHaveLength(1);
+    expect(text.match(/Diárias/g)).toHaveLength(1);
+    expect(text.match(/TOTAL GERAL/g)).toHaveLength(1);
+    expect(text).toContain('140,00');
+    expect(text).toContain('153,00');
   });
 });
