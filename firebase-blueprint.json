@@ -129,6 +129,12 @@
         "kitchenCapacityPerMin": { "type": "number", "minimum": 0.1, "maximum": 100 },
         "defaultDeliveryMinutes": { "type": "integer", "minimum": 1, "maximum": 240 },
         "queueResetGapMinutes": { "type": "integer", "minimum": 1, "maximum": 240 },
+        "esfihasPerTray": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "ovenTrayCapacity": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "trayPrepMinutes": { "type": "integer", "minimum": 1, "maximum": 180 },
+        "prepStaffCount": { "type": "integer", "minimum": 1, "maximum": 20 },
+        "ovenBakeMinutes": { "type": "integer", "minimum": 1, "maximum": 120 },
+        "packagingMinutes": { "type": "integer", "minimum": 0, "maximum": 60 },
         "updatedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },

@@ -37,9 +37,15 @@ describe('ReceiptPrintView', () => {
   it('exibe dados completos da comanda térmica incluindo QR Code do Google Maps', () => {
     render(<ReceiptPrintView order={ORDER} width="80mm" preview />);
     expect(screen.getByText('ESFIHA DO RUBÃO')).toBeInTheDocument();
-    expect(screen.getByText(/#1945-10/)).toBeInTheDocument();
+    const orderNumberBanner = screen.getByText(/PEDIDO #1945-10/i);
+    expect(orderNumberBanner).toBeInTheDocument();
+    expect(orderNumberBanner.parentElement).toHaveClass('bg-black', 'text-white');
     expect(screen.getByText(/3x Esfiha Carne/)).toBeInTheDocument();
-    expect(screen.getByText(/sem cebola/)).toBeInTheDocument();
+    const noteEl = screen.getByText('OBS: sem cebola');
+    expect(noteEl).toBeInTheDocument();
+    expect(noteEl).toHaveClass('font-bold');
+    expect(noteEl).not.toHaveClass('text-[95%]');
+    expect(screen.getByText('OUTROS (Total: 3)')).toBeInTheDocument();
     expect(screen.getByText(/Rua Central, 42 - Centro - Casa B/)).toBeInTheDocument();
     expect(screen.getByText(/Ref\.: Casa B/)).toBeInTheDocument();
     expect(screen.getByText(/Caraguatatuba - SP/)).toBeInTheDocument();
@@ -101,6 +107,10 @@ describe('ReceiptPrintView', () => {
     const separators = screen.getAllByRole('separator');
     expect(separators).toHaveLength(2);
 
+    expect(screen.getByText('ESFIHAS SALGADAS (Total: 3)')).toBeInTheDocument();
+    expect(screen.getByText('ESFIHAS DOCES (Total: 1)')).toBeInTheDocument();
+    expect(screen.getByText('BEBIDAS (Total: 1)')).toBeInTheDocument();
+
     const renderedText = screen.getByRole('article', { name: /Comanda térmica do pedido/i }).textContent ?? '';
     expect(renderedText.indexOf('Esfiha Carne')).toBeLessThan(renderedText.indexOf('Esfiha Queijo'));
     expect(renderedText.indexOf('Esfiha Queijo')).toBeLessThan(renderedText.indexOf('Esfiha Chocolate'));
@@ -140,7 +150,7 @@ describe('ReceiptPrintView', () => {
     );
     expect(screen.getByText(/3x Esfiha Carne/)).toBeInTheDocument();
     expect(screen.getByText(/1x Esfiha Doce/)).toBeInTheDocument();
-    expect(screen.getByText('iFood')).toBeInTheDocument();
+    expect(screen.getByText(/iFood — Pago pelo app \(Não cobrar na entrega\)/)).toBeInTheDocument();
     expect(screen.queryByText(/R\$/)).not.toBeInTheDocument();
     expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
     expect(screen.queryByText('Taxa de entrega')).not.toBeInTheDocument();
@@ -172,5 +182,29 @@ describe('ReceiptPrintView', () => {
     expect(screen.queryByText('Subtotal')).not.toBeInTheDocument();
     expect(screen.queryByText('Taxa de entrega')).not.toBeInTheDocument();
     expect(screen.queryByText('Desconto')).not.toBeInTheDocument();
+  });
+
+  it('exibe Cobrar em DINHEIRO e troco na comanda de pedido app com dinheiro na entrega', () => {
+    render(
+      <ReceiptPrintView
+        order={{
+          ...ORDER,
+          channel: 'ifood',
+          paymentMethod: 'dinheiro',
+          appNetProfitCents: 3000,
+          appCustomerPaidCents: 4500,
+          totalCents: 3000,
+          changeForCents: 5000,
+          changeDueCents: 500,
+        }}
+        width="80mm"
+        preview
+      />,
+    );
+    expect(screen.getByText(/iFood — Cobrar em/)).toBeInTheDocument();
+    expect(screen.getByText(/DINHEIRO/)).toBeInTheDocument();
+    expect(screen.getByText(/:\s*R\$\s*45,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Troco p\/\s*R\$\s*50,00\s*->\s*levar\s*R\$\s*5,00/)).toBeInTheDocument();
+    expect(screen.queryByText(/30,00/)).not.toBeInTheDocument();
   });
 });

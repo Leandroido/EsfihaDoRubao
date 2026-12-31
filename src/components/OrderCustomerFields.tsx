@@ -20,7 +20,6 @@ interface OrderCustomerFieldsProps {
   onPhoneChange: (value: string) => void;
   onAcceptCustomerMatch: () => void;
   onDismissCustomerMatch: () => void;
-  onShiftTabToSearch?: () => void;
 }
 
 /** Campos de cliente (nome travado quando cadastrado a prazo, telefone, observação fixa e banners de status). */
@@ -41,7 +40,6 @@ export function OrderCustomerFields(props: OrderCustomerFieldsProps) {
             title={isCreditNameLocked ? 'Nome cadastrado fixo. Edite apenas em Cadastros > Clientes.' : undefined}
             value={isCreditNameLocked && registeredCreditCustomer ? registeredCreditCustomer.name.trim() : draft.customerName}
             onChange={(e) => { if (!isCreditNameLocked) props.onUpdateField('customerName', e.target.value); }}
-            onKeyDown={(e) => { if (e.key === 'Tab' && e.shiftKey && props.onShiftTabToSearch) { e.preventDefault(); props.onShiftTabToSearch(); } }}
             placeholder={isCreditPayment ? 'Nome do cliente *' : 'Nome do cliente (opcional)'}
             className={`${inputClass} ${isCreditNameLocked ? 'cursor-not-allowed bg-[#F0EEE8] pr-9 font-semibold text-[#44403C]' : ''}`}
           />

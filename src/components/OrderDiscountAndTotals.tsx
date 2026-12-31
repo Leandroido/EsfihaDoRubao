@@ -1,3 +1,5 @@
+import { Clock } from 'lucide-react';
+import type { OrderEtaInfo } from '@/src/types/order';
 import { formatCents } from '@/src/utils/currency';
 import type { OrderTotals } from '@/src/utils/orderMath';
 
@@ -7,20 +9,42 @@ interface OrderDiscountAndTotalsProps {
   isPickup: boolean;
   totals: OrderTotals;
   displayTotalCents?: number;
+  hasItems?: boolean;
+  etaInfo?: OrderEtaInfo;
   onChangeDiscount: (value: string) => void;
 }
 
-/** Campo de desconto no total (com ajuste automático em apps 99/iFood) e resumo financeiro do pedido. */
+/** Campo de desconto no total, previsão de tempo e resumo financeiro do pedido. */
 export function OrderDiscountAndTotals({
   discountText,
   isAutoDiscount = false,
   isPickup,
   totals,
   displayTotalCents,
+  hasItems = false,
+  etaInfo,
   onChangeDiscount,
 }: OrderDiscountAndTotalsProps) {
+  const showEta = hasItems && etaInfo?.etaMinutes !== undefined;
+
   return (
     <div className="space-y-2 border-t border-[#E6E2DC] pt-3">
+      {showEta && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F0EEE8] bg-[#FAF9F6] px-3 py-2 text-xs text-[#5C534E]">
+          <span className="inline-flex items-center gap-1.5 font-medium text-[#1E1916]">
+            <Clock className="h-3.5 w-3.5 shrink-0 text-[#B73116]" />
+            <span>
+              Previsão total: <strong className="font-mono font-bold tabular-nums">~{etaInfo.etaMinutes} min</strong>
+            </span>
+          </span>
+          <span className="text-[11px] text-[#5C534E]">
+            {etaInfo.deliveryMinutes !== undefined
+              ? `(Cozinha: ${etaInfo.prepMinutes ?? etaInfo.etaMinutes} min + Entrega: ${etaInfo.deliveryMinutes} min)`
+              : `(Cozinha: ${etaInfo.prepMinutes ?? etaInfo.etaMinutes} min · Retirada)`}
+            {etaInfo.usedDefaultZone && <span className="text-[#78716C]"> · tempo padrão do bairro</span>}
+          </span>
+        </div>
+      )}
       <div className="flex items-center justify-between gap-3">
         <label htmlFor="order-discount-input" className="text-xs font-semibold text-[#5C534E]">
           Desconto no total (R$)

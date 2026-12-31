@@ -83,7 +83,7 @@ describe('deliveryRouteUrl', () => {
     expect(plan.hasOppositeRegions).toBe(true);
     expect(plan.url.startsWith('https://www.google.com/maps/dir/')).toBe(true);
     expect(plan.url).toContain(encodeURIComponent('Av. Principal, 50, Centro'));
-    expect(plan.url).toContain(encodeURIComponent('Rua N2, 6, Jardim Norte'));
+    expect(plan.url).toContain(encodeURIComponent('Rua N2, 6 - Jardim Norte, Caraguatatuba - SP'));
     expect(plan.whatsappText).toContain('atenção: regiões opostas na mesma saída');
     expect(plan.whatsappText).toContain('#1800-06 - Fabi [norte] (12 min)');
     expect(plan.whatsappText).toContain('#1800-02 - Beto (14 min)');
@@ -110,13 +110,13 @@ describe('deliveryRouteUrl', () => {
     expect(plan.url).toBe(
       `https://www.google.com/maps/dir/${[
         'Rua da Loja, 1, Centro',
-        'Rua A, 10, Bairro X, São Paulo - SP',
-        'Rua B, 20, Bairro Y',
+        'Rua A, 10 - Bairro X, São Paulo - SP',
+        'Rua B, 20 - Bairro Y, Caraguatatuba - SP',
       ].map(encodeURIComponent).join('/')}`,
     );
   });
 
-  it('filtra apenas delivery em saiu_para_entrega e exibe pagamento/valor/troco apenas para dinheiro ou cartão', () => {
+  it('filtra apenas delivery em saiu_para_entrega e formata pagamento/cobrança para todos os canais e métodos', () => {
     const orders: Order[] = [
       makeOrder({
         id: 'o1', orderNumber: '001', paymentMethod: 'dinheiro', totalCents: 3500, changeForCents: 5000, changeDueCents: 1500,
@@ -130,25 +130,35 @@ describe('deliveryRouteUrl', () => {
       makeOrder({ id: 'o4', orderNumber: '004', paymentMethod: 'a_prazo', totalCents: 4500, address: { street: 'Rua D', number: '4', neighborhood: 'Centro', complement: '' } }),
       makeOrder({ id: 'o5', orderNumber: '005', channel: '99', paymentMethod: '99', totalCents: 4200, address: { street: 'Rua E', number: '5', neighborhood: 'Centro', complement: '' } }),
       makeOrder({ id: 'o6', orderNumber: '006', channel: 'ifood', paymentMethod: 'ifood', totalCents: 5100, address: { street: 'Rua F', number: '6', neighborhood: 'Centro', complement: '' } }),
+      makeOrder({
+        id: 'o6b', orderNumber: '006B', channel: 'ifood', paymentMethod: 'dinheiro', totalCents: 3000, appCustomerPaidCents: 4800,
+        changeForCents: 5000, changeDueCents: 200, address: { street: 'Rua F2', number: '62', neighborhood: 'Centro', complement: '' },
+      }),
       makeOrder({ id: 'o7', orderNumber: '007', status: 'em_preparo', address: { street: 'Rua G', number: '7', neighborhood: 'Centro', complement: '' } }),
       makeOrder({ id: 'o8', orderNumber: '008', fulfillmentType: 'retirada', address: { street: '', number: '', neighborhood: '', complement: '' } }),
     ];
 
     const plan = buildDeliveryRoutePlan({ storeAddress: 'Rua Loja, 10', orders });
 
-    expect(plan.orderedOrders.map((o) => o.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6']);
-    expect(plan.stops[0].paymentSummary).toMatch(/^Dinheiro — R\$\s*35,00 \(troco para R\$\s*50,00 · levar R\$\s*15,00\)$/);
-    expect(plan.stops[1].paymentSummary).toMatch(/^Cartão de Débito — R\$\s*28,00$/);
-    expect(plan.stops[2].paymentSummary).toBe('');
-    expect(plan.stops[3].paymentSummary).toBe('');
-    expect(plan.stops[4].paymentSummary).toBe('');
-    expect(plan.stops[5].paymentSummary).toBe('');
+    expect(plan.orderedOrders.map((o) => o.id)).toEqual(['o1', 'o2', 'o3', 'o4', 'o5', 'o6', 'o6b']);
+    expect(plan.stops[0].paymentSummary).toMatch(/^Dinheiro — Cobrar R\$\s*35,00 \(Troco p\/ R\$\s*50,00 -> levar R\$\s*15,00\)$/);
+    expect(plan.stops[1].paymentSummary).toMatch(/^Cartão de Débito — Cobrar R\$\s*28,00$/);
+    expect(plan.stops[2].paymentSummary).toMatch(/^Pix — Cobrar R\$\s*40,00$/);
+    expect(plan.stops[3].paymentSummary).toMatch(/^A prazo — R\$\s*45,00 \(Não cobrar na entrega\)$/);
+    expect(plan.stops[4].paymentSummary).toBe('99 — Pago pelo app (Não cobrar na entrega)');
+    expect(plan.stops[5].paymentSummary).toBe('iFood — Pago pelo app (Não cobrar na entrega)');
+    expect(plan.stops[6].paymentSummary).toMatch(/^iFood — Cobrar em DINHEIRO: R\$\s*48,00 \(Troco p\/ R\$\s*50,00 -> levar R\$\s*2,00\)$/);
 
-    expect(plan.whatsappText).toContain('Rua A, 1, Centro (Apto 2)');
+    expect(plan.whatsappText).toContain('Endereço: Rua A, 1 - Centro, Caraguatatuba - SP (Apto 2)\nGoogle Maps: https://www.google.com/maps/search/?api=1&query=');
     expect(plan.whatsappText).toContain('Obs: Sem campainha');
-    expect(plan.whatsappText).toMatch(/Pagamento: Dinheiro — R\$\s*35,00 \(troco para R\$\s*50,00 · levar R\$\s*15,00\)/);
-    expect(plan.whatsappText).toMatch(/Pagamento: Cartão de Débito — R\$\s*28,00/);
-    expect(plan.whatsappText).not.toMatch(/Pix|A prazo|40,00|45,00|42,00|51,00|iFood|Pagamento: 99/i);
+    expect(plan.whatsappText).toMatch(/Pagamento: Dinheiro — Cobrar R\$\s*35,00 \(Troco p\/ R\$\s*50,00 -> levar R\$\s*15,00\)/);
+    expect(plan.whatsappText).toMatch(/Pagamento: Cartão de Débito — Cobrar R\$\s*28,00/);
+    expect(plan.whatsappText).toMatch(/Pagamento: Pix — Cobrar R\$\s*40,00/);
+    expect(plan.whatsappText).toMatch(/Pagamento: A prazo — R\$\s*45,00 \(Não cobrar na entrega\)/);
+    expect(plan.whatsappText).toContain('Pagamento: 99 — Pago pelo app (Não cobrar na entrega)');
+    expect(plan.whatsappText).toContain('Pagamento: iFood — Pago pelo app (Não cobrar na entrega)');
+    expect(plan.whatsappText).toMatch(/Pagamento: iFood — Cobrar em DINHEIRO: R\$\s*48,00 \(Troco p\/ R\$\s*50,00 -> levar R\$\s*2,00\)/);
+    expect(plan.whatsappText).not.toMatch(/42,00|51,00|30,00/);
   });
 
   it('calcula estimatedRouteMinutes usando max+4 na mesma região e soma em regiões opostas', () => {
@@ -203,8 +213,8 @@ describe('deliveryRouteUrl', () => {
     expect(plan.url).toBe(
       `https://www.google.com/maps/dir/${[
         'Rua Loja, 1',
-        'Rua Sul, 2, Sul A',
-        'Rua Norte, 1, Norte A',
+        'Rua Sul, 2 - Sul A, Caraguatatuba - SP',
+        'Rua Norte, 1 - Norte A, Caraguatatuba - SP',
       ].map(encodeURIComponent).join('/')}`,
     );
     expect(plan.whatsappText.indexOf('1. #002 - Beto')).toBeGreaterThan(-1);

@@ -129,8 +129,20 @@ function simulateOrderCreateRule(params: {
   if (isApp) {
     const profit = payload.appNetProfitCents;
     if (!Number.isInteger(profit) || (profit as number) < 0) return { allowed: false, reason: 'missing-app-profit' };
-    if (total !== profit || payload.paymentMethod !== payload.channel) {
+    const isAppCash = payload.paymentMethod === 'dinheiro';
+    if (total !== profit || (payload.paymentMethod !== payload.channel && !isAppCash)) {
       return { allowed: false, reason: 'app-total-or-method-mismatch' };
+    }
+    const custPaid = payload.appCustomerPaidCents;
+    if (isAppCash && (!Number.isInteger(custPaid) || (custPaid as number) <= 0 || (custPaid as number) > 10_000_000)) {
+      return { allowed: false, reason: 'missing-app-customer-paid' };
+    }
+    const changeBase = isAppCash ? (custPaid as number) : (total as number);
+    const changeFor = payload.changeForCents;
+    if (changeFor == null) {
+      if (payload.changeDueCents !== 0) return { allowed: false, reason: 'invalid-change-due' };
+    } else if (!isAppCash || !Number.isInteger(changeFor) || (changeFor as number) < changeBase || payload.changeDueCents !== (changeFor as number) - changeBase) {
+      return { allowed: false, reason: 'invalid-change' };
     }
   }
   return { allowed: true };
@@ -181,6 +193,8 @@ describe('firestore.rules invariants & optimization', () => {
     expect(extractFunctionBody('isAuthorized')).not.toContain('exists(');
     expect(extractFunctionBody('isAdmin')).not.toContain('exists(');
     expect(extractFunctionBody('isValidOrderFinancials')).toContain('let isApp =');
+    expect(extractFunctionBody('isValidOrderFinancials')).toContain('let isAppCash =');
+    expect(extractFunctionBody('isValidOrderFinancials')).toContain('let changeBase =');
     expect(extractFunctionBody('isValidOrderUpdate')).toContain('let diff =');
     expect(extractFunctionBody('isValidOrderUpdate')).toContain("existing.status == 'saiu_para_entrega'");
     expect(extractFunctionBody('isValidOrderUpdate')).toContain('data.motoboyExpenseTypeId == null && data.motoboyName == null');
@@ -410,6 +424,48 @@ describe('firestore.rules invariants & optimization', () => {
       },
     });
     expect(validAppOrder.allowed).toBe(true);
+
+    const validAppCash = simulateOrderCreateRule({
+      auth, invitedUser, orderId: 'order_app_cash_1', serverTimeSentinel: SERVER_TIME,
+      payload: {
+        orderNumber: '1200-06', operationDate: '2026-12-28', status: 'em_preparo', channel: 'ifood',
+        fulfillmentType: 'delivery', items: baseItems, customerName: 'Maria', customerPhone: '',
+        address: { street: 'Rua B', number: '20', neighborhood: 'Centro', complement: '' },
+        subtotalCents: 3000, deliveryFeeCents: 500, discountCents: 500,
+        appNetProfitCents: 3000, appCustomerPaidCents: 4500, totalCents: 3000,
+        paymentMethod: 'dinheiro', changeForCents: 5000, changeDueCents: 500,
+        notes: '', ownerId: 'uid_1', createdAt: SERVER_TIME, updatedAt: SERVER_TIME,
+      },
+    });
+    expect(validAppCash.allowed).toBe(true);
+
+    const appCashMissingPaid = simulateOrderCreateRule({
+      auth, invitedUser, orderId: 'order_app_cash_2', serverTimeSentinel: SERVER_TIME,
+      payload: {
+        orderNumber: '1200-07', operationDate: '2026-12-28', status: 'em_preparo', channel: '99',
+        fulfillmentType: 'delivery', items: baseItems, customerName: 'Maria', customerPhone: '',
+        address: { street: 'Rua B', number: '20', neighborhood: 'Centro', complement: '' },
+        subtotalCents: 3000, deliveryFeeCents: 500, discountCents: 500,
+        appNetProfitCents: 3000, appCustomerPaidCents: 0, totalCents: 3000,
+        paymentMethod: 'dinheiro', changeForCents: null, changeDueCents: 0,
+        notes: '', ownerId: 'uid_1', createdAt: SERVER_TIME, updatedAt: SERVER_TIME,
+      },
+    });
+    expect(appCashMissingPaid).toEqual({ allowed: false, reason: 'missing-app-customer-paid' });
+
+    const appCashBadChange = simulateOrderCreateRule({
+      auth, invitedUser, orderId: 'order_app_cash_3', serverTimeSentinel: SERVER_TIME,
+      payload: {
+        orderNumber: '1200-08', operationDate: '2026-12-28', status: 'em_preparo', channel: 'ifood',
+        fulfillmentType: 'delivery', items: baseItems, customerName: 'Maria', customerPhone: '',
+        address: { street: 'Rua B', number: '20', neighborhood: 'Centro', complement: '' },
+        subtotalCents: 3000, deliveryFeeCents: 500, discountCents: 500,
+        appNetProfitCents: 3000, appCustomerPaidCents: 4500, totalCents: 3000,
+        paymentMethod: 'dinheiro', changeForCents: 4000, changeDueCents: 1000,
+        notes: '', ownerId: 'uid_1', createdAt: SERVER_TIME, updatedAt: SERVER_TIME,
+      },
+    });
+    expect(appCashBadChange).toEqual({ allowed: false, reason: 'invalid-change' });
   });
 
   it('permite novos campos opcionais de tempo de preparo, rota e configuração sem quebrar compatibilidade', () => {
@@ -427,7 +483,10 @@ describe('firestore.rules invariants & optimization', () => {
 
     const settingsFn = extractFunctionBody('isValidStoreSettings');
     const settingsBlock = extractMatchBlock('match /settings/{settingId}');
-    for (const field of ['storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes']) {
+    for (const field of [
+      'storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes',
+      'esfihasPerTray', 'ovenTrayCapacity', 'trayPrepMinutes', 'prepStaffCount', 'ovenBakeMinutes', 'packagingMinutes',
+    ]) {
       expect(settingsFn).toContain(`'${field}'`);
       expect(settingsBlock).toContain(`'${field}'`);
     }

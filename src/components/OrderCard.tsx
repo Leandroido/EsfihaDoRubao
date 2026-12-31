@@ -113,14 +113,9 @@ export function OrderCard({
         <p className="font-medium text-[#1E1916]">{isPickup ? 'Retirada no balcão' : formatAddressLine(order.address)}</p>
         <p className="mt-1">
           <span>{PAYMENT_METHOD_LABELS[order.paymentMethod]}</span>
-          {order.paymentMethod === 'a_prazo' && (
-            <span className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${order.creditPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
-              {order.creditPaid ? 'Pago' : 'Em aberto'}
-            </span>
-          )}
-          {order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (
-            <><span className="mx-1.5" aria-hidden="true">·</span><span>Troco p/ {formatCents(order.changeForCents)} (levar {formatCents(order.changeDueCents)})</span></>
-          )}
+          {isAppOrder && order.paymentMethod === 'dinheiro' && typeof order.appCustomerPaidCents === 'number' && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="font-semibold text-[#B73116]">Cobrar {formatCents(order.appCustomerPaidCents)}</span></>)}
+          {order.paymentMethod === 'a_prazo' && (<span className={`ml-1.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${order.creditPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>{order.creditPaid ? 'Pago' : 'Em aberto'}</span>)}
+          {order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (<><span className="mx-1.5" aria-hidden="true">·</span><span>Troco p/ {formatCents(order.changeForCents)} (levar {formatCents(order.changeDueCents)})</span></>)}
           {!isPickup && (<><span className="mx-1.5" aria-hidden="true">·</span><span>Entrega {formatCents(order.deliveryFeeCents)}</span></>)}
           {order.motoboyName && (<><span className="mx-1.5" aria-hidden="true">·</span><span className="font-medium text-sky-800">Motoboy: {order.motoboyName}</span></>)}
           {(order.discountCents ?? 0) !== 0 && (<><span className="mx-1.5" aria-hidden="true">·</span><span className={(order.discountCents ?? 0) > 0 ? 'text-[#B73116]' : 'text-emerald-700'}>{(order.discountCents ?? 0) > 0 ? `Desc. -${formatCents(order.discountCents ?? 0)}` : `Acrésc. +${formatCents(Math.abs(order.discountCents ?? 0))}`}</span></>)}
@@ -133,7 +128,7 @@ export function OrderCard({
       <div className="mt-3.5 space-y-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {!isPickup && (
-            <CopyRouteLinkButton address={order.address} customerName={order.customerName} paymentMethod={order.paymentMethod} notes={order.notes} compact />
+            <CopyRouteLinkButton address={order.address} customerName={order.customerName} channel={order.channel} paymentMethod={order.paymentMethod} totalCents={displayedTotalCents} appCustomerPaidCents={order.appCustomerPaidCents} changeForCents={order.changeForCents} changeDueCents={order.changeDueCents} notes={order.notes} compact />
           )}
           <WhatsappSummaryButton compact summaryInput={{ ...order, pixKey: storeSettings?.pixKey, pixMerchantName: storeSettings?.pixMerchantName }} />
           {!isPickup && onSelectMotoboy && (

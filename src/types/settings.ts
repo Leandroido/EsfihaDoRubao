@@ -13,6 +13,18 @@ export interface StoreSettings {
   defaultDeliveryMinutes?: number;
   /** Intervalo máximo em minutos entre pedidos consecutivos para manter no mesmo lote (padrão: 15). */
   queueResetGapMinutes?: number;
+  /** Quantidade de esfirras por forma (padrão: 15). */
+  esfihasPerTray?: number;
+  /** Quantidade máxima de formas simultâneas no forno (padrão: 4). */
+  ovenTrayCapacity?: number;
+  /** Tempo de bancada em minutos para abrir e rechear 1 forma (padrão: 17). */
+  trayPrepMinutes?: number;
+  /** Quantidade de pessoas montando na bancada (padrão: 1). */
+  prepStaffCount?: number;
+  /** Tempo de forno por fornada em minutos (padrão: 7). */
+  ovenBakeMinutes?: number;
+  /** Tempo fixo de embalagem em minutos (padrão: 3). */
+  packagingMinutes?: number;
   updatedBy: string;
   updatedAt: string;
 }
@@ -27,5 +39,11 @@ export interface StoreSettingsInput {
   kitchenCapacityPerMin?: number;
   defaultDeliveryMinutes?: number;
   queueResetGapMinutes?: number;
+  esfihasPerTray?: number;
+  ovenTrayCapacity?: number;
+  trayPrepMinutes?: number;
+  prepStaffCount?: number;
+  ovenBakeMinutes?: number;
+  packagingMinutes?: number;
 }
 

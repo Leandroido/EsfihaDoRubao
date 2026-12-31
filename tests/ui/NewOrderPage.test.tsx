@@ -92,7 +92,7 @@ describe('NewOrderPage', () => {
     expect(screen.getByRole('tab', { name: 'Maria' })).toBeInTheDocument();
 
     // Salva pedido em retirada -> fecha a aba automaticamente
-    await user.click(screen.getByRole('button', { name: 'Retirada' }));
+    await user.click(screen.getByRole('radio', { name: 'Retirada' }));
     await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
     expect(createOrderMock).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('tab', { name: 'Maria' })).not.toBeInTheDocument();
@@ -125,19 +125,17 @@ describe('NewOrderPage', () => {
     expect(searchInput).toHaveFocus();
   });
 
-  it('pula para rua com Tab quando nome está preenchido, volta com Shift+Tab e testa brinde/desconto/troco/WhatsApp', async () => {
+  it('vai da busca para o primeiro controle do checkout com Tab, volta com Shift+Tab e testa brinde/desconto/troco/WhatsApp', async () => {
     const user = userEvent.setup();
     render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
     await openFirstTab(user, 'Cliente Teste');
 
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
-    const streetInput = screen.getByLabelText('Rua ou Avenida');
-    const customerNameInput = screen.getByPlaceholderText(/Nome do cliente/i);
+    const lojaRadio = screen.getByRole('radio', { name: 'Loja' });
 
     await user.tab();
-    expect(streetInput).toHaveFocus();
+    expect(lojaRadio).toHaveFocus();
 
-    await user.click(customerNameInput);
     await user.keyboard('{Shift>}{Tab}{/Shift}');
     expect(searchInput).toHaveFocus();
 
@@ -156,24 +154,120 @@ describe('NewOrderPage', () => {
     await user.type(screen.getByLabelText(/Desconto no valor total/i), '2,00');
     expect(screen.getByRole('button', { name: /Registrar pedido · R\$\s*7,00/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Dinheiro' }));
+    await user.click(screen.getByRole('radio', { name: 'Dinheiro' }));
     expect(screen.getByLabelText(/Precisa de troco para\?/i)).toHaveFocus();
-    await user.click(screen.getByRole('button', { name: 'Pix' }));
+    await user.click(screen.getByRole('radio', { name: 'Pix' }));
     expect(screen.queryByText('Resumo para WhatsApp')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Copiar resumo do pedido/i })).toBeInTheDocument();
   });
 
-  it('pula para o campo nome com Tab quando o nome está vazio', async () => {
+  it('segue ordem sequencial de Tab e Shift+Tab no checkout conforme o DOM', async () => {
     const user = userEvent.setup();
-    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    const zones: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Centro', feeCents: 500, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={null} onOrderCreated={vi.fn()} />);
     await openFirstTab(user, '');
 
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
-    const customerNameInput = screen.getByPlaceholderText(/Nome do cliente/i);
     await user.tab();
-    expect(customerNameInput).toHaveFocus();
+    expect(screen.getByRole('radio', { name: 'Loja' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('radio', { name: 'Pix' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('radio', { name: 'Delivery' })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByPlaceholderText(/Nome do cliente/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText('Telefone')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText('Rua ou Avenida')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText('Número')).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByPlaceholderText(/Complemento \/ Ponto de referência/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByPlaceholderText(/Observação geral do pedido/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText(/Desconto no valor total/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('checkbox', { name: /Imprimir comanda logo após salvar/i })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: /Registrar pedido/i })).toHaveFocus();
+
+    await user.click(screen.getByRole('radio', { name: 'Loja' }));
     await user.keyboard('{Shift>}{Tab}{/Shift}');
     expect(searchInput).toHaveFocus();
+  });
+
+  it('navega pelos radiogroups de Canal, Pagamento e Tipo de Entrega com setas cíclicas e único ponto de Tab', async () => {
+    const user = userEvent.setup();
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    await openFirstTab(user, 'Teclado');
+
+    const lojaRadio = screen.getByRole('radio', { name: 'Loja' });
+    const app99Radio = screen.getByRole('radio', { name: '99' });
+    const ifoodRadio = screen.getByRole('radio', { name: 'iFood' });
+    expect(lojaRadio).toHaveAttribute('tabindex', '0');
+    expect(app99Radio).toHaveAttribute('tabindex', '-1');
+    expect(ifoodRadio).toHaveAttribute('tabindex', '-1');
+
+    lojaRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(app99Radio).toHaveAttribute('aria-checked', 'true');
+    expect(app99Radio).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    expect(ifoodRadio).toHaveAttribute('aria-checked', 'true');
+    expect(ifoodRadio).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(lojaRadio).toHaveAttribute('aria-checked', 'true');
+    expect(lojaRadio).toHaveFocus();
+    await user.keyboard('{ArrowLeft}');
+    expect(ifoodRadio).toHaveAttribute('aria-checked', 'true');
+    expect(ifoodRadio).toHaveFocus();
+
+    // Tab sai do grupo de Canal direto para o grupo de Pagamento do app e navega por setas
+    await user.tab();
+    const paidByAppRadio = screen.getByRole('radio', { name: 'Pago pelo app' });
+    const cashAppRadio = screen.getByRole('radio', { name: 'Dinheiro na entrega' });
+    expect(paidByAppRadio).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(cashAppRadio).toHaveAttribute('aria-checked', 'true');
+    expect(cashAppRadio).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText(/Valor presumido \/ repasse iFood/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText(/Valor a cobrar do cliente/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByLabelText(/Precisa de troco para\?/i)).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole('radio', { name: 'Delivery' })).toHaveFocus();
+
+    // Volta para Loja e testa setas de pagamento e tipo de entrega
+    await user.click(lojaRadio);
+    const pixRadio = screen.getByRole('radio', { name: 'Pix' });
+    const dinheiroRadio = screen.getByRole('radio', { name: 'Dinheiro' });
+    const aPrazoRadio = screen.getByRole('radio', { name: 'A prazo' });
+    pixRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(dinheiroRadio).toHaveAttribute('aria-checked', 'true');
+    expect(dinheiroRadio).toHaveFocus();
+    await user.keyboard('{ArrowUp}');
+    expect(pixRadio).toHaveAttribute('aria-checked', 'true');
+    await user.keyboard('{ArrowLeft}');
+    expect(aPrazoRadio).toHaveAttribute('aria-checked', 'true');
+
+    const deliveryRadio = screen.getByRole('radio', { name: 'Delivery' });
+    const pickupRadio = screen.getByRole('radio', { name: 'Retirada' });
+    deliveryRadio.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(pickupRadio).toHaveAttribute('aria-checked', 'true');
+    expect(pickupRadio).toHaveFocus();
+    await user.keyboard('{ArrowRight}');
+    expect(deliveryRadio).toHaveAttribute('aria-checked', 'true');
+    expect(deliveryRadio).toHaveFocus();
   });
 
   it('consome editOrderRequest e não reabre aba de edição excluída ao trocar de página e voltar', async () => {
@@ -434,25 +528,26 @@ describe('NewOrderPage', () => {
     );
 
     await openFirstTab(user, 'Cliente App');
-    const lojaBtn = screen.getByRole('button', { name: 'Loja' });
-    const app99Btn = screen.getByRole('button', { name: '99' });
-    const ifoodBtn = screen.getByRole('button', { name: 'iFood' });
+    const lojaBtn = screen.getByRole('radio', { name: 'Loja' });
+    const app99Btn = screen.getByRole('radio', { name: '99' });
+    const ifoodBtn = screen.getByRole('radio', { name: 'iFood' });
 
-    expect(lojaBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(lojaBtn).toHaveAttribute('aria-checked', 'true');
     expect(lojaBtn).toHaveAttribute('title', 'Esfiha do Rubão');
-    expect(app99Btn).toHaveAttribute('aria-pressed', 'false');
-    expect(ifoodBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(app99Btn).toHaveAttribute('aria-checked', 'false');
+    expect(ifoodBtn).toHaveAttribute('aria-checked', 'false');
     expect(lojaBtn.parentElement).toHaveClass('grid-cols-3');
 
     await user.click(ifoodBtn);
-    expect(ifoodBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(lojaBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(screen.queryByRole('button', { name: 'Pix' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Dinheiro' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'A prazo' })).not.toBeInTheDocument();
-    expect(screen.getByText(/definido automaticamente/i)).toBeInTheDocument();
+    expect(ifoodBtn).toHaveAttribute('aria-checked', 'true');
+    expect(lojaBtn).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByRole('radio', { name: 'Pix' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Dinheiro' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'A prazo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Pago pelo app' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Dinheiro na entrega' })).toHaveAttribute('aria-checked', 'false');
 
-    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    await user.click(screen.getByRole('radio', { name: /Retirada/i }));
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
@@ -496,8 +591,8 @@ describe('NewOrderPage', () => {
     );
 
     await openFirstTab(user, 'Carlos');
-    await user.click(screen.getByRole('button', { name: '99' }));
-    expect(screen.queryByRole('button', { name: 'Pix' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('radio', { name: '99' }));
+    expect(screen.queryByRole('radio', { name: 'Pix' })).not.toBeInTheDocument();
     const profitInput = screen.getByLabelText(/Valor presumido \/ repasse 99/i);
     await user.type(profitInput, '2100');
 
@@ -526,6 +621,44 @@ describe('NewOrderPage', () => {
     );
   });
 
+  it('permite dinheiro na entrega em pedido iFood exigindo valor a cobrar e calculando troco sobre ele', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />,
+    );
+
+    await openFirstTab(user, 'Fernanda');
+    await user.click(screen.getByRole('radio', { name: 'iFood' }));
+    await user.click(screen.getByRole('radio', { name: 'Dinheiro na entrega' }));
+    expect(screen.getByRole('radio', { name: 'Dinheiro na entrega' })).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(screen.getByRole('radio', { name: /Retirada/i }));
+    const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
+    await user.type(searchInput, 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.type(screen.getByLabelText(/Valor presumido \/ repasse iFood/i), '3000');
+
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Informe o valor a cobrar do cliente em dinheiro/i);
+    expect(createOrderMock).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/Valor a cobrar do cliente/i), '4500');
+    await user.type(screen.getByLabelText(/Precisa de troco para/i), '50,00');
+    expect(screen.getByText(/Troco a levar:/i).parentElement).toHaveTextContent(/R\$\s*5,00/);
+
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        channel: 'ifood',
+        paymentMethod: 'dinheiro',
+        appNetProfitCents: 3000,
+        appCustomerPaidCents: 4500,
+        changeForCents: 5000,
+      }),
+    );
+  });
+
   it('exige nome e telefone para pagamento A prazo no canal Loja', async () => {
     const user = userEvent.setup();
     render(
@@ -533,12 +666,12 @@ describe('NewOrderPage', () => {
     );
 
     await openFirstTab(user, '');
-    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    await user.click(screen.getByRole('radio', { name: /Retirada/i }));
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
 
-    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+    await user.click(screen.getByRole('radio', { name: 'A prazo' }));
     expect(screen.getByText(/informe o telefone do cliente/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
@@ -579,11 +712,11 @@ describe('NewOrderPage', () => {
     );
 
     await openFirstTab(user, '');
-    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    await user.click(screen.getByRole('radio', { name: /Retirada/i }));
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
-    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+    await user.click(screen.getByRole('radio', { name: 'A prazo' }));
     await user.type(screen.getByPlaceholderText(/Nome do cliente \*/i), 'Novo Cliente');
     await user.type(screen.getByLabelText('Telefone'), '12988887777');
 
@@ -633,13 +766,13 @@ describe('NewOrderPage', () => {
     );
 
     await openFirstTab(user, '');
-    await user.click(screen.getByRole('button', { name: /Retirada/i }));
+    await user.click(screen.getByRole('radio', { name: /Retirada/i }));
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
     await user.type(screen.getByPlaceholderText(/Nome do cliente/i), 'Outro Nome');
     await user.type(screen.getByLabelText('Telefone'), '12991234567');
-    await user.click(screen.getByRole('button', { name: 'A prazo' }));
+    await user.click(screen.getByRole('radio', { name: 'A prazo' }));
 
     const nameInput = screen.getByPlaceholderText(/Nome do cliente \*/i) as HTMLInputElement;
     await vi.waitFor(() => {
@@ -1076,24 +1209,24 @@ describe('NewOrderPage', () => {
     await user.type(searchInput, 'Carne');
     await user.keyboard('{ArrowRight}');
 
-    // 1 esfiha (peso 1) -> preparo 10 + ceil(1/2) = 11 min; sem bairro -> fallback 15 min -> 26 min
+    // 1 esfiha (peso 1) -> 1 forma -> bancada 17 + forno 7 + embalagem 3 = 27 min; sem bairro -> fallback 15 min -> 42 min
     expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
-      /Previsão total:\s*~26 min.*\(Cozinha: 11 min \+ Entrega: 15 min\).*tempo padrão do bairro/i,
+      /Previsão total:\s*~42 min.*\(Cozinha: 27 min \+ Entrega: 15 min\).*tempo padrão do bairro/i,
     );
 
-    // Seleciona bairro com tempo próprio (25 min) -> 11 + 25 = 36 min, sem aviso de padrão
+    // Seleciona bairro com tempo próprio (25 min) -> 27 + 25 = 52 min, sem aviso de padrão
     const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i });
     await user.click(combobox);
     await user.click(await screen.findByRole('button', { name: /^Parque Norte/i }));
     expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
-      /Previsão total:\s*~36 min.*\(Cozinha: 11 min \+ Entrega: 25 min\)/i,
+      /Previsão total:\s*~52 min.*\(Cozinha: 27 min \+ Entrega: 25 min\)/i,
     );
     expect(screen.queryByText(/tempo padrão do bairro/i)).not.toBeInTheDocument();
 
-    // Retirada usa apenas preparo (11 min) e persiste estimatedTotalMinutes ao registrar
-    await user.click(screen.getByRole('button', { name: 'Retirada' }));
+    // Retirada usa apenas cozinha (27 min) e persiste estimatedTotalMinutes ao registrar
+    await user.click(screen.getByRole('radio', { name: 'Retirada' }));
     expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
-      /Previsão total:\s*~11 min.*\(Cozinha: 11 min · Retirada\)/i,
+      /Previsão total:\s*~27 min.*\(Cozinha: 27 min · Retirada\)/i,
     );
     await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
 
@@ -1101,9 +1234,69 @@ describe('NewOrderPage', () => {
       expect(createOrderMock).toHaveBeenCalledWith(
         'u1',
         expect.objectContaining({
-          estimatedTotalMinutes: 11,
+          estimatedTotalMinutes: 27,
         }),
       );
     });
+  });
+
+  it('seleciona bairro pelo teclado (selecionar ao focar, filtro sem acento, Enter avança, Escape cancela e cadastro rápido foca taxa)', async () => {
+    const user = userEvent.setup();
+    const onSaveZone = vi.fn(async () => null);
+    const onCreateZoneInline = vi.fn(async () => ({ id: 'z-criado' }));
+    const zones: DeliveryZone[] = [
+      { id: 'z1', neighborhood: 'Centro', feeCents: 500, estimatedDeliveryMinutes: 10, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'z2', neighborhood: 'São José', feeCents: 900, estimatedDeliveryMinutes: 20, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'z3', neighborhood: 'São João', feeCents: 1100, estimatedDeliveryMinutes: 22, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={zones}
+        storeSettings={null}
+        onSaveZone={onSaveZone}
+        onCreateZoneInline={onCreateZoneInline}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+    await openFirstTab(user, 'Cliente Bairro Teclado');
+
+    const combobox = screen.getByRole('combobox', { name: /Buscar bairro ou taxa de entrega/i }) as HTMLInputElement;
+    const complementInput = screen.getByPlaceholderText(/Complemento \/ Ponto de referência/i);
+
+    await user.click(combobox);
+    await user.type(combobox, 'sao jo');
+    const listboxOptions = screen.getAllByRole('option');
+    expect(listboxOptions[0]).toHaveAttribute('aria-selected', 'true');
+    expect(listboxOptions[0]).toHaveTextContent('São José');
+
+    await user.keyboard('{ArrowDown}');
+    expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('option')[1]).toHaveTextContent('São João');
+
+    await user.keyboard('{Enter}');
+    expect(createOrderMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(combobox).toHaveValue('São João — R$\u00A011,00');
+    expect(complementInput).toHaveFocus();
+
+    // Ao focar novamente, seleciona texto atual e Escape fecha sem alterar seleção
+    await user.click(combobox);
+    expect(combobox).toHaveValue('São João');
+    expect(combobox.selectionStart).toBe(0);
+    expect(combobox.selectionEnd).toBe('São João'.length);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(combobox).toHaveValue('São João — R$\u00A011,00');
+
+    // Sem correspondência: Enter na opção de cadastro rápido abre modal focado no valor da taxa
+    await user.click(combobox);
+    await user.keyboard('Parque Imperial');
+    await user.keyboard('{ArrowDown}');
+    await user.keyboard('{Enter}');
+    expect(screen.getByDisplayValue('Parque Imperial')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('7,00')).toHaveFocus();
   });
 });

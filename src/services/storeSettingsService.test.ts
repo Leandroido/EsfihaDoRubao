@@ -36,7 +36,7 @@ describe('storeSettingsService', () => {
     }), { merge: true });
   });
 
-  it('salva endereço da loja e parâmetros opcionais de preparo/entrega', async () => {
+  it('salva endereço da loja e parâmetros opcionais de cozinha/entrega', async () => {
     await saveStoreSettings('admin-1', {
       pixKey: '',
       pixMerchantName: '',
@@ -45,6 +45,12 @@ describe('storeSettingsService', () => {
       basePrepMinutes: 12,
       kitchenCapacityPerMin: 2.5,
       defaultDeliveryMinutes: 18,
+      esfihasPerTray: 16,
+      ovenTrayCapacity: 5,
+      trayPrepMinutes: 15,
+      prepStaffCount: 2,
+      ovenBakeMinutes: 8,
+      packagingMinutes: 4,
     });
 
     expect(setDocMock).toHaveBeenCalledWith('settings/store', expect.objectContaining({
@@ -52,6 +58,12 @@ describe('storeSettingsService', () => {
       basePrepMinutes: 12,
       kitchenCapacityPerMin: 2.5,
       defaultDeliveryMinutes: 18,
+      esfihasPerTray: 16,
+      ovenTrayCapacity: 5,
+      trayPrepMinutes: 15,
+      prepStaffCount: 2,
+      ovenBakeMinutes: 8,
+      packagingMinutes: 4,
       updatedBy: 'admin-1',
     }), { merge: true });
   });

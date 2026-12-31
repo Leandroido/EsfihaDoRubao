@@ -1,30 +1,40 @@
 import { useState } from 'react';
 import { Check, Link2 } from 'lucide-react';
-import type { OrderAddress, PaymentMethod } from '@/src/types/order';
+import type { OrderAddress, OrderChannel, PaymentMethod } from '@/src/types/order';
 import { buildRouteShareText } from '@/src/utils/addressUtils';
 import { copyTextToClipboard } from '@/src/utils/clipboard';
 
 interface CopyRouteLinkButtonProps {
   address: OrderAddress;
   customerName?: string;
+  channel?: OrderChannel;
   paymentMethod?: PaymentMethod;
+  totalCents?: number;
+  appCustomerPaidCents?: number;
+  changeForCents?: number | null;
+  changeDueCents?: number;
   notes?: string;
   compact?: boolean;
   className?: string;
 }
 
-/** Botão para copiar nome, pagamento, endereço, observações e link direto do Google Maps. */
+/** Botão para copiar nome, pagamento/cobrança, endereço completo, observações e link do Google Maps. */
 export function CopyRouteLinkButton({
   address,
   customerName,
+  channel,
   paymentMethod,
+  totalCents,
+  appCustomerPaidCents,
+  changeForCents,
+  changeDueCents,
   notes,
   compact = false,
   className = '',
 }: CopyRouteLinkButtonProps) {
   const [copied, setCopied] = useState(false);
   const [showFallback, setShowFallback] = useState(false);
-  const shareText = buildRouteShareText(address, { customerName, paymentMethod, notes });
+  const shareText = buildRouteShareText(address, { customerName, channel, paymentMethod, totalCents, appCustomerPaidCents, changeForCents, changeDueCents, notes });
 
   const handleCopy = async () => {
     const ok = await copyTextToClipboard(shareText);

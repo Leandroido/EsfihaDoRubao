@@ -52,8 +52,26 @@ describe('backupOrderSanitizer', () => {
     expect(pickup?.payload.changeDueCents).toBe(0);
   });
 
-  it('normaliza pedidos 99/iFood com total igual ao repasse e preserva valor pago pelo cliente', () => {
-    const appOrder = sanitizeOrderRecord({
+  it('normaliza pedidos 99/iFood com total igual ao repasse e suporta dinheiro na entrega', () => {
+    const appPrepaid = sanitizeOrderRecord({
+      channel: 'ifood',
+      fulfillmentType: 'delivery',
+      items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 1000, quantity: 2, notes: '' }],
+      deliveryFeeCents: 500,
+      appNetProfitCents: 3400,
+      appCustomerPaidCents: 3690,
+      paymentMethod: 'pix',
+      changeForCents: 5000,
+    }, 'u1');
+
+    expect(appPrepaid?.payload.paymentMethod).toBe('ifood');
+    expect(appPrepaid?.payload.changeForCents).toBeNull();
+    expect(appPrepaid?.payload.discountCents).toBe(-900);
+    expect(appPrepaid?.payload.totalCents).toBe(3400);
+    expect(appPrepaid?.payload.appNetProfitCents).toBe(3400);
+    expect(appPrepaid?.payload.appCustomerPaidCents).toBe(3690);
+
+    const appCash = sanitizeOrderRecord({
       channel: 'ifood',
       fulfillmentType: 'delivery',
       items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 1000, quantity: 2, notes: '' }],
@@ -64,12 +82,11 @@ describe('backupOrderSanitizer', () => {
       changeForCents: 5000,
     }, 'u1');
 
-    expect(appOrder?.payload.paymentMethod).toBe('ifood');
-    expect(appOrder?.payload.changeForCents).toBeNull();
-    expect(appOrder?.payload.discountCents).toBe(-900);
-    expect(appOrder?.payload.totalCents).toBe(3400);
-    expect(appOrder?.payload.appNetProfitCents).toBe(3400);
-    expect(appOrder?.payload.appCustomerPaidCents).toBe(3690);
+    expect(appCash?.payload.paymentMethod).toBe('dinheiro');
+    expect(appCash?.payload.totalCents).toBe(3400);
+    expect(appCash?.payload.appCustomerPaidCents).toBe(3690);
+    expect(appCash?.payload.changeForCents).toBe(5000);
+    expect(appCash?.payload.changeDueCents).toBe(1310);
   });
 
   it('preserva vínculo de motoboy apenas para delivery não cancelado', () => {

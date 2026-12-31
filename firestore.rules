@@ -198,6 +198,12 @@ service cloud.firestore {
         (!('kitchenCapacityPerMin' in data) || data.kitchenCapacityPerMin == null || ((data.kitchenCapacityPerMin is int || data.kitchenCapacityPerMin is float) && data.kitchenCapacityPerMin > 0 && data.kitchenCapacityPerMin <= 100)) &&
         (!('defaultDeliveryMinutes' in data) || data.defaultDeliveryMinutes == null || (data.defaultDeliveryMinutes is int && data.defaultDeliveryMinutes >= 1 && data.defaultDeliveryMinutes <= 240)) &&
         (!('queueResetGapMinutes' in data) || data.queueResetGapMinutes == null || (data.queueResetGapMinutes is int && data.queueResetGapMinutes >= 1 && data.queueResetGapMinutes <= 240)) &&
+        (!('esfihasPerTray' in data) || data.esfihasPerTray == null || (data.esfihasPerTray is int && data.esfihasPerTray >= 1 && data.esfihasPerTray <= 100)) &&
+        (!('ovenTrayCapacity' in data) || data.ovenTrayCapacity == null || (data.ovenTrayCapacity is int && data.ovenTrayCapacity >= 1 && data.ovenTrayCapacity <= 50)) &&
+        (!('trayPrepMinutes' in data) || data.trayPrepMinutes == null || (data.trayPrepMinutes is int && data.trayPrepMinutes >= 1 && data.trayPrepMinutes <= 180)) &&
+        (!('prepStaffCount' in data) || data.prepStaffCount == null || (data.prepStaffCount is int && data.prepStaffCount >= 1 && data.prepStaffCount <= 20)) &&
+        (!('ovenBakeMinutes' in data) || data.ovenBakeMinutes == null || (data.ovenBakeMinutes is int && data.ovenBakeMinutes >= 1 && data.ovenBakeMinutes <= 120)) &&
+        (!('packagingMinutes' in data) || data.packagingMinutes == null || (data.packagingMinutes is int && data.packagingMinutes >= 0 && data.packagingMinutes <= 60)) &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -265,32 +271,29 @@ service cloud.firestore {
     }
 
     function isValidOrderFinancials(data) {
-      let isApp = 'channel' in data && data.channel in ['99', 'ifood'];
-      let sub = data.subtotalCents;
-      let fee = data.deliveryFeeCents;
-      let total = data.totalCents;
-      let rawDiscount = data.get('discountCents', 0);
-      let discount = rawDiscount == null ? 0 : rawDiscount;
-      let rawProfit = data.get('appNetProfitCents', null);
-      let hasProfit = rawProfit != null;
-      let profit = hasProfit ? rawProfit : 0;
+      let isApp = data.get('channel', 'loja') in ['99', 'ifood'];
+      let isAppCash = isApp && data.paymentMethod == 'dinheiro';
+      let rawDisc = data.get('discountCents', 0);
+      let discount = rawDisc == null ? 0 : rawDisc;
+      let profit = data.get('appNetProfitCents', null);
       let custPaid = data.get('appCustomerPaidCents', null);
-      let changeFor = data.changeForCents;
-      return sub is int && sub >= 0 && sub <= 10000000 &&
-        fee is int && fee >= 0 && fee <= 1000000 &&
-        (data.fulfillmentType != 'retirada' || fee == 0) &&
-        total is int && total >= 0 && total <= 10000000 &&
-        discount is int && (discount >= 0 || (isApp && discount >= -10000000)) &&
-        total == sub + fee - discount &&
-        (custPaid == null || (custPaid is int && custPaid >= 0 && custPaid <= 10000000)) &&
-        (!hasProfit || (profit is int && profit >= 0 && profit <= 10000000)) &&
-        (!isApp || (hasProfit && total == profit)) &&
-        (isApp ? data.paymentMethod == data.channel : data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo', 'dinheiro']) &&
-        (changeFor == null
+      let changeBase = isAppCash ? custPaid : data.totalCents;
+      return data.subtotalCents is int && data.subtotalCents >= 0 && data.subtotalCents <= 10000000 &&
+        data.deliveryFeeCents is int && data.deliveryFeeCents >= 0 && data.deliveryFeeCents <= 1000000 &&
+        (data.fulfillmentType != 'retirada' || data.deliveryFeeCents == 0) &&
+        data.totalCents is int && data.totalCents >= 0 && data.totalCents <= 10000000 &&
+        discount is int && discount >= (isApp ? -10000000 : 0) &&
+        data.totalCents == data.subtotalCents + data.deliveryFeeCents - discount &&
+        (custPaid == null ? !isAppCash : (custPaid is int && custPaid >= (isAppCash ? 1 : 0) && custPaid <= 10000000)) &&
+        (profit == null ? !isApp : (profit is int && profit >= 0 && profit <= 10000000 && (!isApp || data.totalCents == profit))) &&
+        (isApp
+          ? data.paymentMethod in [data.channel, 'dinheiro']
+          : data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo', 'dinheiro']) &&
+        (data.changeForCents == null
           ? (data.changeDueCents is int && data.changeDueCents == 0)
-          : (data.paymentMethod == 'dinheiro' && changeFor is int &&
-            changeFor >= total && changeFor <= 10000000 &&
-            data.changeDueCents == changeFor - total));
+          : (data.paymentMethod == 'dinheiro' && data.changeForCents is int &&
+            data.changeForCents >= changeBase && data.changeForCents <= 10000000 &&
+            data.changeDueCents == data.changeForCents - changeBase));
     }
 
     function isValidMotoboyFields(data) {
@@ -585,7 +588,12 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if (
         settingId == 'store' && isAdmin() &&
-        request.resource.data.keys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes', 'updatedBy', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly([
+          'pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress',
+          'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes',
+          'esfihasPerTray', 'ovenTrayCapacity', 'trayPrepMinutes', 'prepStaffCount', 'ovenBakeMinutes', 'packagingMinutes',
+          'updatedBy', 'updatedAt'
+        ]) &&
         request.resource.data.updatedBy == request.auth.uid &&
         request.resource.data.updatedAt == request.time &&
         isValidStoreSettings(request.resource.data)
@@ -596,7 +604,12 @@ service cloud.firestore {
       allow update: if settingId == 'store' && isAdmin() &&
         request.resource.data.updatedBy == request.auth.uid &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes', 'updatedBy', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress',
+          'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes',
+          'esfihasPerTray', 'ovenTrayCapacity', 'trayPrepMinutes', 'prepStaffCount', 'ovenBakeMinutes', 'packagingMinutes',
+          'updatedBy', 'updatedAt'
+        ]) &&
         isValidStoreSettings(request.resource.data);
       allow delete: if false;
     }

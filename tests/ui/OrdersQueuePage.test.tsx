@@ -170,7 +170,8 @@ describe('OrdersQueuePage', () => {
     expect(screen.queryByText(/Pedidos\/Concluídos:/i)).not.toBeInTheDocument();
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 33,00')).toBeInTheDocument();
-    expect(screen.getByLabelText('Tempo estimado de preparo da fila: 12 min')).toHaveTextContent('12 min');
+    expect(screen.getByLabelText('Tempo estimado de preparo da fila: 27 min')).toHaveTextContent('27 min');
+    expect(screen.getByRole('button', { name: '2 pessoas na bancada' })).toBeDisabled();
 
     const feesBtn = screen.getByRole('button', { name: /Taxas:.*7,00/i });
     expect(feesBtn.nextElementSibling).toHaveTextContent(/Total vendido:.*R\$\s*40,00/i);
@@ -645,7 +646,7 @@ describe('OrdersQueuePage', () => {
     expect(stops[0]).toHaveTextContent('1. #010');
     expect(stops[1]).toHaveTextContent('2. #011');
     expect(modal).not.toHaveTextContent('#009');
-    expect(modal).not.toHaveTextContent(/Pix|22,00/i);
+    expect(modal).toHaveTextContent(/Pagamento: Pix — Cobrar R\$\s*22,00/);
 
     await user.click(screen.getByRole('button', { name: 'Mover pedido #011 para cima' }));
     stops = modal.querySelectorAll('ol li');
@@ -669,11 +670,11 @@ describe('OrdersQueuePage', () => {
     expect(copied.indexOf('Av.%20Sul')).toBeLessThan(copied.indexOf('Rua%20A'));
     expect(copied.indexOf('1. #011')).toBeLessThan(copied.indexOf('2. #010'));
     expect(copied).toContain('------------------------------');
-    expect(copied).toContain('Rua A, 10, Bairro Norte (Bloco B)');
+    expect(copied).toContain('Endereço: Rua A, 10 - Bairro Norte, Caraguatatuba - SP (Bloco B)\nGoogle Maps: https://www.google.com/maps/search/?api=1&query=');
     expect(copied).toContain('Obs: Interfone 2');
-    expect(copied).toMatch(/Pagamento: Dinheiro — R\$\s*20,00 \(troco para R\$\s*50,00 · levar R\$\s*30,00\)/);
+    expect(copied).toMatch(/Pagamento: Dinheiro — Cobrar R\$\s*20,00 \(Troco p\/ R\$\s*50,00 -> levar R\$\s*30,00\)/);
+    expect(copied).toMatch(/Pagamento: Pix — Cobrar R\$\s*22,00/);
     expect(copied).not.toContain('#009');
-    expect(copied).not.toMatch(/Pix|22,00/i);
     expect(await screen.findByRole('button', { name: 'Copiado!' })).toBeInTheDocument();
   });
 
@@ -713,7 +714,7 @@ describe('OrdersQueuePage', () => {
       expect(readyCounter).toHaveAttribute('title', 'Pedidos prontos');
       expect(readyCounter).toHaveTextContent('1');
       expect(screen.queryByText('Prontos')).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Tempo estimado de preparo da fila: 11 min')).toHaveTextContent('11 min');
+      expect(screen.getByLabelText('Tempo estimado de preparo da fila: 27 min')).toHaveTextContent('27 min');
       expect(screen.getByRole('button', { name: 'Pronto (1)' })).toBeInTheDocument();
       expect(screen.getAllByText('12m / ~35m')).toHaveLength(2);
       expect(screen.getByText('Pronto')).toBeInTheDocument();

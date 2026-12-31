@@ -72,6 +72,7 @@ export function buildOrderTotals(
   changeForCents: number | null,
   discountCents: number = 0,
   allowNegativeDiscount: boolean = false,
+  changeBaseCents?: number,
 ): OrderTotals {
   const subtotalCents = calculateItemsSubtotalCents(items);
   const safeFee = Number.isFinite(deliveryFeeCents) ? Math.max(0, Math.trunc(deliveryFeeCents)) : 0;
@@ -79,6 +80,7 @@ export function buildOrderTotals(
   const minDiscount = allowNegativeDiscount ? MAX_NEGATIVE_DISCOUNT_CENTS : 0;
   const safeDiscount = Number.isFinite(discountCents) ? Math.min(gross, Math.max(minDiscount, Math.trunc(discountCents))) : 0;
   const totalCents = calculateOrderTotalCents(subtotalCents, safeFee, safeDiscount, allowNegativeDiscount);
-  const changeDueCents = calculateChangeCents(paymentMethod, totalCents, changeForCents);
+  const effectiveChangeBase = changeBaseCents !== undefined ? changeBaseCents : totalCents;
+  const changeDueCents = calculateChangeCents(paymentMethod, effectiveChangeBase, changeForCents);
   return { subtotalCents, deliveryFeeCents: safeFee, discountCents: safeDiscount, totalCents, changeDueCents };
 }

@@ -26,6 +26,7 @@ interface AddressZoneFieldProps {
   onOpenZoneModal: (editingZone: DeliveryZone | null, initialName: string) => void;
   onSaveZone?: (input: DeliveryZoneInput, editingId?: string) => Promise<string | null>;
   onClearZoneFeePending?: (zoneId: string) => void;
+  onAdvanceAfterSelect?: () => void;
 }
 
 /** Campo unificado de bairro/taxa, edição inline de novo bairro pré-cadastrado e modo taxa avulsa. */
@@ -65,6 +66,7 @@ export function AddressZoneField(props: AddressZoneFieldProps) {
             onUpdateNeighborhood={props.onUpdateNeighborhood}
             onEditZone={props.onSaveZone ? (zone) => props.onOpenZoneModal(zone, '') : undefined}
             onCreateZone={props.onSaveZone ? (initialName) => props.onOpenZoneModal(null, initialName) : undefined}
+            onAdvanceAfterSelect={props.onAdvanceAfterSelect}
           />
           {selectedZone && props.onSaveZone && (
             <button

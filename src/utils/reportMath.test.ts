@@ -116,4 +116,29 @@ describe('reportMath', () => {
     expect(empty.averagePrepMinutes).toBeNull();
     expect(empty.averageDeliveryMinutes).toBeNull();
   });
+
+  it('mantém faturamento líquido (totalCents/appNetProfitCents) sem duplicar dinheiro recebido na entrega em pedidos de app', () => {
+    const appCashOrder: Order = {
+      ...BASE_ORDER,
+      id: 'o-app-cash',
+      orderNumber: '2200-01',
+      operationDate: '2026-12-20',
+      status: 'concluido',
+      channel: 'ifood',
+      paymentMethod: 'dinheiro',
+      subtotalCents: 3000,
+      deliveryFeeCents: 500,
+      discountCents: 500,
+      appNetProfitCents: 3000,
+      appCustomerPaidCents: 4500,
+      totalCents: 3000,
+      changeForCents: 5000,
+      changeDueCents: 500,
+    };
+    const report = buildSalesPeriodReport([appCashOrder], PRODUCTS, '2026-12-20', '2026-12-20');
+    expect(report.totalRevenueCents).toBe(3000);
+    expect(report.paymentTotals.dinheiro).toBe(3000);
+    expect(report.paymentTotals.ifood).toBe(0);
+    expect(report.dailyRows[0].revenueCents).toBe(3000);
+  });
 });

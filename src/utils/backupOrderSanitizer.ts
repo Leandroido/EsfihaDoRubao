@@ -61,8 +61,10 @@ export function sanitizeOrderRecord(
     ? calculateAppSaleTotalCents(appNetProfitCents)
     : Math.max(0, gross - Math.min(gross, int(r.discountCents)));
   const discountCents = isApp && appNetProfitCents !== undefined ? gross - totalCents : Math.min(gross, int(r.discountCents));
-  const paymentMethod = isApp ? channel : (typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) && r.paymentMethod !== '99' && r.paymentMethod !== 'ifood' ? r.paymentMethod : 'pix');
-  const rawChange = paymentMethod === 'dinheiro' && typeof r.changeForCents === 'number' && r.changeForCents >= totalCents ? int(r.changeForCents, totalCents, 10_000_000) : null;
+  const isAppCash = isApp && r.paymentMethod === 'dinheiro' && appCustomerPaidCents !== undefined && appCustomerPaidCents > 0;
+  const paymentMethod = isApp ? (isAppCash ? 'dinheiro' : channel) : (typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) && r.paymentMethod !== '99' && r.paymentMethod !== 'ifood' ? r.paymentMethod : 'pix');
+  const changeBase = isAppCash ? appCustomerPaidCents! : totalCents;
+  const rawChange = paymentMethod === 'dinheiro' && typeof r.changeForCents === 'number' && r.changeForCents >= changeBase ? int(r.changeForCents, changeBase, 10_000_000) : null;
   const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
   const motoboyId = validId(r.motoboyExpenseTypeId) ? r.motoboyExpenseTypeId : null;
   const motoboyName = str(r.motoboyName, 80) || null;
@@ -84,7 +86,7 @@ export function sanitizeOrderRecord(
       ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
       totalCents, paymentMethod,
       ...(paymentMethod === 'a_prazo' ? { creditPaid: Boolean(r.creditPaid), creditPaidAt: null, creditSettledMethod: null } : {}),
-      changeForCents: rawChange, changeDueCents: rawChange === null ? 0 : rawChange - totalCents, notes: str(r.notes, 300), ownerId,
+      changeForCents: rawChange, changeDueCents: rawChange === null ? 0 : rawChange - changeBase, notes: str(r.notes, 300), ownerId,
     },
   };
 }

@@ -75,24 +75,22 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
   });
   const channel = normalizeChannel(input.channel);
   const isAppChannel = isAppOrderChannel(channel);
-  const paymentMethod = isAppChannel ? channel : input.paymentMethod;
+  const isAppCash = isAppChannel && input.paymentMethod === 'dinheiro';
+  const paymentMethod = isAppChannel ? (isAppCash ? 'dinheiro' : channel) : input.paymentMethod;
   const changeForCents = paymentMethod === 'dinheiro' && input.changeForCents !== null ? Math.trunc(input.changeForCents) : null;
   const feeCents = fulfillmentType === 'retirada' ? 0 : input.deliveryFeeCents;
   const hasAppProfit = isAppChannel && typeof input.appNetProfitCents === 'number' && Number.isFinite(input.appNetProfitCents) && input.appNetProfitCents >= 0;
   const appNetProfitCents = hasAppProfit ? Math.min(10_000_000, Math.trunc(input.appNetProfitCents!)) : undefined;
   const hasCustomerPaid = isAppChannel && typeof input.appCustomerPaidCents === 'number' && Number.isFinite(input.appCustomerPaidCents) && input.appCustomerPaidCents >= 0;
   const appCustomerPaidCents = hasCustomerPaid ? Math.min(10_000_000, Math.trunc(input.appCustomerPaidCents!)) : undefined;
-  const effectiveDiscountCents = appNetProfitCents !== undefined
-    ? calculateAppDiscountCents(calculateItemsSubtotalCents(cleanItems), feeCents, appNetProfitCents)
-    : (input.discountCents ?? 0);
-  const totals = buildOrderTotals(cleanItems, feeCents, paymentMethod, changeForCents, effectiveDiscountCents, isAppChannel);
+  const effectiveDiscountCents = appNetProfitCents !== undefined ? calculateAppDiscountCents(calculateItemsSubtotalCents(cleanItems), feeCents, appNetProfitCents) : (input.discountCents ?? 0);
+  const totals = buildOrderTotals(cleanItems, feeCents, paymentMethod, changeForCents, effectiveDiscountCents, isAppChannel, isAppCash ? (appCustomerPaidCents ?? 0) : undefined);
   const eta = typeof input.estimatedTotalMinutes === 'number' && Number.isFinite(input.estimatedTotalMinutes) && input.estimatedTotalMinutes >= 0 ? Math.min(600, Math.round(input.estimatedTotalMinutes)) : undefined;
   return {
     orderNumber: generateOrderNumber(now), operationDate: getLocalDateIso(now), status: 'em_preparo' as OrderStatus,
     channel, fulfillmentType, items: cleanItems,
     customerName: sanitizeText(input.customerName, VALIDATION_LIMITS.customerNameMax), customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
-    address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address),
-    ...totals,
+    address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address), ...totals,
     ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}), ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
     paymentMethod, ...(paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
     ...(eta !== undefined ? { estimatedTotalMinutes: eta } : {}), changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ownerId,

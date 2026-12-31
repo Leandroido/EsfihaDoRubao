@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import type { DeliveryZone } from '@/src/types/catalog';
 import type { ZoneSelectOption } from '@/src/utils/zoneSelectOptions';
@@ -16,12 +17,25 @@ export function ZoneSelectDropdown({
   onChoose,
   onEditZone,
 }: ZoneSelectDropdownProps) {
+  const itemRefs = useRef<Array<HTMLLIElement | null>>([]);
+
+  useEffect(() => {
+    itemRefs.current[activeIndex]?.scrollIntoView?.({ block: 'nearest' });
+  }, [activeIndex]);
+
   return (
     <ul role="listbox" className="absolute right-0 left-0 z-20 mt-1 max-h-60 overflow-y-auto rounded-xl border border-[#E6E2DC] bg-white py-1 shadow-lg">
       {options.map((opt, idx) => (
-        <li key={opt.id} role="option" aria-selected={idx === activeIndex} className="flex items-center">
+        <li
+          key={opt.id}
+          ref={(el) => { itemRefs.current[idx] = el; }}
+          role="option"
+          aria-selected={idx === activeIndex}
+          className="flex items-center"
+        >
           <button
             type="button"
+            tabIndex={-1}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onChoose(opt.id)}
             className={`flex min-w-0 flex-1 items-center justify-between gap-2 px-3 py-2.5 text-left text-xs ${
@@ -49,6 +63,7 @@ export function ZoneSelectDropdown({
           {opt.zone && onEditZone && (
             <button
               type="button"
+              tabIndex={-1}
               aria-label={`Editar taxa de ${opt.zone.neighborhood}`}
               title={`Editar taxa de ${opt.zone.neighborhood}`}
               onMouseDown={(e) => e.preventDefault()}

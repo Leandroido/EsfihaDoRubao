@@ -82,8 +82,8 @@ function AuthenticatedApp() {
         {activeTab === 'fila' && (
           <OrdersQueuePage
             ownerId={user.uid} isAdmin={isAdmin} products={catalog.products} zones={catalog.zones}
-            storeSettings={storeConfig.settings} onPrintOrder={printer.openPrintPreview}
-            onOpenFeesReport={printer.openFeesPreview} onEditOrder={handleEditOrder}
+            storeSettings={storeConfig.settings} onSaveSettings={storeConfig.updateSettings}
+            onPrintOrder={printer.openPrintPreview} onOpenFeesReport={printer.openFeesPreview} onEditOrder={handleEditOrder}
           />
         )}
         <Suspense fallback={<p className="py-16 text-center text-sm text-[#5C534E]">Carregando tela...</p>}>

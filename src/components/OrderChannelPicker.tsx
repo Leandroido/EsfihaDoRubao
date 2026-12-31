@@ -1,3 +1,5 @@
+import { useEffect, type MutableRefObject } from 'react';
+import { useRadioGroupNavigation } from '@/src/hooks/useRadioGroupNavigation';
 import type { OrderChannel } from '@/src/types/order';
 import { ORDER_CHANNEL_LABELS } from '@/src/utils/orderFormat';
 
@@ -65,13 +67,30 @@ export function OrderChannelLogo({ channel, sizeClassName = 'h-9 w-9' }: OrderCh
 interface OrderChannelPickerProps {
   value: OrderChannel;
   onChange: (channel: OrderChannel) => void;
+  onShiftTabToSearch?: () => void;
+  focusFirstRef?: MutableRefObject<(() => void) | null>;
 }
 
-/** Seletor horizontal com as 3 origens de pedido (Loja padrão, 99 e iFood) e logos redondos. */
-export function OrderChannelPicker({ value, onChange }: OrderChannelPickerProps) {
+/** Seletor horizontal com as 3 origens de pedido (Loja padrão, 99 e iFood) e navegação por setas. */
+export function OrderChannelPicker({ value, onChange, onShiftTabToSearch, focusFirstRef }: OrderChannelPickerProps) {
+  const { focusSelected, getItemProps } = useRadioGroupNavigation({
+    options: CHANNELS,
+    selectedValue: value,
+    onSelect: onChange,
+    onShiftTabOut: onShiftTabToSearch,
+  });
+
+  useEffect(() => {
+    if (!focusFirstRef) return;
+    focusFirstRef.current = focusSelected;
+    return () => {
+      if (focusFirstRef.current === focusSelected) focusFirstRef.current = null;
+    };
+  }, [focusFirstRef, focusSelected]);
+
   return (
-    <div className="grid grid-cols-3 gap-2" role="group" aria-label="Origem do pedido">
-      {CHANNELS.map((channel) => {
+    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Origem do pedido">
+      {CHANNELS.map((channel, index) => {
         const active = value === channel;
         const meta = CHANNEL_META[channel];
         return (
@@ -79,7 +98,7 @@ export function OrderChannelPicker({ value, onChange }: OrderChannelPickerProps)
             key={channel}
             type="button"
             title={meta.title}
-            aria-pressed={active}
+            {...getItemProps(channel, index)}
             onClick={() => onChange(channel)}
             className={`flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-semibold transition-colors ${
               active ? meta.activeClassName : meta.inactiveClassName

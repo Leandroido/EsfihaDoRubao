@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_BASE_PREP_MINUTES,
   DEFAULT_DELIVERY_MINUTES,
-  DEFAULT_KITCHEN_CAPACITY_PER_MIN,
+  DEFAULT_ESFIHAS_PER_TRAY,
+  DEFAULT_OVEN_BAKE_MINUTES,
+  DEFAULT_OVEN_TRAY_CAPACITY,
+  DEFAULT_PACKAGING_MINUTES,
+  DEFAULT_PREP_STAFF_COUNT,
   DEFAULT_QUEUE_RESET_GAP_MINUTES,
+  DEFAULT_TRAY_PREP_MINUTES,
   EXTRA_STOP_MINUTES,
   areOppositeRegions,
   calculateDeliveryEtaMinutes,
@@ -55,11 +59,25 @@ describe('prepTimeMath', () => {
   });
 
   describe('calculatePrepTimeMinutes', () => {
-    it('calcula fila vazia, fila cheia e aplica fallbacks seguros para configurações inválidas', () => {
-      expect(calculatePrepTimeMinutes(0, 0)).toBe(DEFAULT_BASE_PREP_MINUTES);
-      expect(calculatePrepTimeMinutes(0, 5)).toBe(10 + Math.ceil(5 / DEFAULT_KITCHEN_CAPACITY_PER_MIN));
-      expect(calculatePrepTimeMinutes(12, 3, { basePrepMinutes: 8, kitchenCapacityPerMin: 3 })).toBe(13);
-      expect(calculatePrepTimeMinutes(4, 2, { basePrepMinutes: -2, kitchenCapacityPerMin: 0 })).toBe(13);
+    it('calcula tempo de cozinha por formas, bancada (equipe), forno e embalagem com fallbacks seguros', () => {
+      expect(DEFAULT_ESFIHAS_PER_TRAY).toBe(15);
+      expect(DEFAULT_OVEN_TRAY_CAPACITY).toBe(4);
+      expect(DEFAULT_TRAY_PREP_MINUTES).toBe(17);
+      expect(DEFAULT_PREP_STAFF_COUNT).toBe(1);
+      expect(DEFAULT_OVEN_BAKE_MINUTES).toBe(7);
+      expect(DEFAULT_PACKAGING_MINUTES).toBe(3);
+
+      expect(calculatePrepTimeMinutes(0, 0)).toBe(0);
+      // 10 un -> 1 forma -> bancada 17 + forno 7 + embalagem 3 = 27
+      expect(calculatePrepTimeMinutes(0, 10)).toBe(27);
+      // 30 un -> 2 formas, 2 pessoas -> bancada 17 + forno 7 + embalagem 3 = 27
+      expect(calculatePrepTimeMinutes(20, 10, { prepStaffCount: 2 })).toBe(27);
+      // 61 un -> 5 formas (forno 2 fornadas) -> bancada 85 + forno 14 + embalagem 3 = 102
+      expect(calculatePrepTimeMinutes(61, 0)).toBe(102);
+      // Valores inválidos caem nos padrões seguros; packagingMinutes 0 é permitido
+      expect(calculatePrepTimeMinutes(15, 0, { esfihasPerTray: 0, ovenTrayCapacity: -1, trayPrepMinutes: 0, prepStaffCount: 0, ovenBakeMinutes: 0, packagingMinutes: 0 })).toBe(24);
+      // 2 formas com 3 pessoas -> ceil(34/3 + 7 + 3) = ceil(21.33) = 22
+      expect(calculatePrepTimeMinutes(16, 0, { prepStaffCount: 3 })).toBe(22);
     });
   });
 
@@ -128,65 +146,47 @@ describe('prepTimeMath', () => {
   });
 
   describe('calculateQueuePrepMinutes com controle de lote e quebra de intervalo', () => {
-    const products = [{ id: 'p1', prepWeight: 1, priceCents: 600, category: 'esfiha_salgada' as const }];
+    const products = [
+      { id: 'p1', prepWeight: 1, priceCents: 600, category: 'esfiha_salgada' as const },
+      { id: 'beb1', priceCents: 700, category: 'bebida' as const },
+    ];
 
-    it('acumula todos os pedidos no mesmo lote quando consecutivos dentro do limite', () => {
+    it('acumula unidades de forno no mesmo lote e ignora bebidas', () => {
       const orders = [
-        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 2 }] },
-        { status: 'em_preparo', createdAt: '2026-12-30T19:10:00Z', items: [{ productId: 'p1', quantity: 2 }] },
+        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 10 }, { productId: 'beb1', quantity: 5 }] },
+        { status: 'em_preparo', createdAt: '2026-12-30T19:10:00Z', items: [{ productId: 'p1', quantity: 10 }] },
       ];
-      const time = calculateQueuePrepMinutes(
-        orders,
-        products,
-        { basePrepMinutes: 10, kitchenCapacityPerMin: 2, queueResetGapMinutes: 15 },
-        2,
-        '2026-12-30T19:20:00Z',
-      );
-      expect(time).toBe(13);
+      // 20 esfihas + 0 bebidas + 2 = 22 -> 2 formas -> 34 + 7 + 3 = 44
+      const time = calculateQueuePrepMinutes(orders, products, { queueResetGapMinutes: 15 }, 2, '2026-12-30T19:20:00Z');
+      expect(time).toBe(44);
     });
 
     it('descarta pedidos anteriores ao detectar quebra de intervalo entre pedidos consecutivos', () => {
       const orders = [
-        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 2 }] },
-        { status: 'em_preparo', createdAt: '2026-12-30T19:20:00Z', items: [{ productId: 'p1', quantity: 2 }] },
+        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 20 }] },
+        { status: 'em_preparo', createdAt: '2026-12-30T19:20:00Z', items: [{ productId: 'p1', quantity: 5 }] },
       ];
-      const time = calculateQueuePrepMinutes(
-        orders,
-        products,
-        { basePrepMinutes: 10, kitchenCapacityPerMin: 2, queueResetGapMinutes: 15 },
-        2,
-        '2026-12-30T19:28:00Z',
-      );
-      expect(time).toBe(12);
+      // Só o último lote (5 + 2 = 7) -> 1 forma -> 27
+      const time = calculateQueuePrepMinutes(orders, products, { queueResetGapMinutes: 15 }, 2, '2026-12-30T19:28:00Z');
+      expect(time).toBe(27);
     });
 
-    it('calcula novo pedido como independente com tempo base cheio quando último pedido tem intervalo superior ao limite', () => {
+    it('calcula novo pedido como independente quando último pedido ultrapassa o limite', () => {
       const orders = [
-        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 4 }] },
+        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 30 }] },
       ];
-      const time = calculateQueuePrepMinutes(
-        orders,
-        products,
-        { basePrepMinutes: 10, kitchenCapacityPerMin: 2, queueResetGapMinutes: 15 },
-        2,
-        '2026-12-30T19:20:00Z',
-      );
-      expect(time).toBe(11);
+      // 0 + 2 -> 1 forma -> 27
+      const time = calculateQueuePrepMinutes(orders, products, { queueResetGapMinutes: 15 }, 2, '2026-12-30T19:20:00Z');
+      expect(time).toBe(27);
     });
 
-    it('aplica padrão DEFAULT_QUEUE_RESET_GAP_MINUTES (15 min) quando queueResetGapMinutes não for informado', () => {
+    it('aplica padrão DEFAULT_QUEUE_RESET_GAP_MINUTES (15 min) e permite ajustar prepStaffCount', () => {
       expect(DEFAULT_QUEUE_RESET_GAP_MINUTES).toBe(15);
       const orders = [
-        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 4 }] },
+        { status: 'em_preparo', createdAt: '2026-12-30T19:00:00Z', items: [{ productId: 'p1', quantity: 30 }] },
       ];
-      const time = calculateQueuePrepMinutes(
-        orders,
-        products,
-        { basePrepMinutes: 10, kitchenCapacityPerMin: 2 },
-        2,
-        '2026-12-30T19:20:00Z',
-      );
-      expect(time).toBe(11);
+      // 30 un -> 2 formas, 2 pessoas -> 17 + 7 + 3 = 27
+      expect(calculateQueuePrepMinutes(orders, products, { prepStaffCount: 2 }, 0, '2026-12-30T19:05:00Z')).toBe(27);
     });
   });
 });

@@ -39,17 +39,15 @@ export function useOrderTabs(
 
   const deliveryFeeCents = useMemo(() => resolveDraftDeliveryFeeCents(draft, zones), [draft, zones]);
   const changeForCents = useMemo(() => (draft.paymentMethod === 'dinheiro' ? parseReaisToCents(draft.changeForText) : null), [draft.paymentMethod, draft.changeForText]);
-  const isAppChannel = isAppOrderChannel(draft.channel);
+  const isAppChannel = isAppOrderChannel(draft.channel), isAppCash = isAppChannel && draft.paymentMethod === 'dinheiro';
   const parsedAppProfit = useMemo(() => (isAppChannel ? parseReaisToCents(draft.appNetProfitText ?? '') : null), [isAppChannel, draft.appNetProfitText]);
+  const parsedCustomerPaid = useMemo(() => (isAppCash ? parseReaisToCents(draft.appCustomerPaidText ?? '') : null), [isAppCash, draft.appCustomerPaidText]);
   const itemsSubtotalCents = useMemo(() => calculateItemsSubtotalCents(draft.items), [draft.items]);
   const autoAppDiscountCents = useMemo(() => (isAppChannel && parsedAppProfit !== null && (itemsSubtotalCents + deliveryFeeCents > 0 || parsedAppProfit === 0)
     ? calculateAppDiscountCents(itemsSubtotalCents, deliveryFeeCents, parsedAppProfit) : null), [isAppChannel, parsedAppProfit, itemsSubtotalCents, deliveryFeeCents]);
-  const discountCents = useMemo(
-    () => (isAppChannel ? (autoAppDiscountCents ?? 0) : (parseReaisToCents(draft.discountText) ?? 0)),
-    [isAppChannel, autoAppDiscountCents, draft.discountText],
-  );
+  const discountCents = useMemo(() => (isAppChannel ? (autoAppDiscountCents ?? 0) : (parseReaisToCents(draft.discountText) ?? 0)), [isAppChannel, autoAppDiscountCents, draft.discountText]);
   const effectiveDiscountText = useMemo(() => (autoAppDiscountCents !== null ? formatSignedCentsToInput(autoAppDiscountCents) : draft.discountText), [autoAppDiscountCents, draft.discountText]);
-  const totals = useMemo(() => buildOrderTotals(draft.items, deliveryFeeCents, draft.paymentMethod, changeForCents, discountCents, isAppChannel), [draft.items, deliveryFeeCents, draft.paymentMethod, changeForCents, discountCents, isAppChannel]);
+  const totals = useMemo(() => buildOrderTotals(draft.items, deliveryFeeCents, draft.paymentMethod, changeForCents, discountCents, isAppChannel, isAppCash ? (parsedCustomerPaid ?? 0) : undefined), [draft.items, deliveryFeeCents, draft.paymentMethod, changeForCents, discountCents, isAppChannel, isAppCash, parsedCustomerPaid]);
 
   const patchActive = (updater: (current: OrderDraft) => OrderDraft) => {
     setError(null);
@@ -84,10 +82,9 @@ export function useOrderTabs(
   };
   const applyCustomerOrder = (matched: CustomerLookupResult) => patchActive((p) => ({ ...p, ...buildCustomerDraftOverrides('', p.customerPhone, matched, zones) }));
   const setFulfillmentType = (fulfillmentType: FulfillmentType) => patchActive((p) => ({ ...p, fulfillmentType }));
-  const setPaymentMethod = (method: PaymentMethod) => patchActive((p) => (isAppOrderChannel(p.channel) ? p : { ...p, paymentMethod: method, changeForText: method === 'dinheiro' ? p.changeForText : '' }));
+  const setPaymentMethod = (method: PaymentMethod) => patchActive((p) => (isAppOrderChannel(p.channel) && method !== p.channel && method !== 'dinheiro' ? p : { ...p, paymentMethod: method, changeForText: method === 'dinheiro' ? p.changeForText : '' }));
   const resetDraft = () => patchActive((p) => ({ ...EMPTY_ORDER_DRAFT, customerName: p.customerName, address: { ...EMPTY_ORDER_DRAFT.address } }));
-  const validateCurrentDraft = (customerNameOverride?: string): string | null =>
-    buildValidatedOrderPayload({ draft, deliveryFeeCents, changeForCents, customerNameOverride }).error;
+  const validateCurrentDraft = (customerNameOverride?: string): string | null => buildValidatedOrderPayload({ draft, deliveryFeeCents, changeForCents, customerNameOverride }).error;
 
   const submitOrder = async (options?: { customerNameOverride?: string; estimatedTotalMinutes?: number }): Promise<Order | null> => {
     if (!ownerId) { setError('Você precisa estar autenticado para registrar pedidos.'); return null; }

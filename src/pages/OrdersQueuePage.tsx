@@ -15,19 +15,20 @@ import { useOrderMotoboyDispatch } from '@/src/hooks/useOrderMotoboyDispatch';
 import { useOrdersQueue, type OrderStatusFilter } from '@/src/hooks/useOrdersQueue';
 import type { DeliveryZone, Product } from '@/src/types/catalog';
 import type { DailyFeesReport, Order } from '@/src/types/order';
-import type { StoreSettings } from '@/src/types/settings';
+import type { StoreSettings, StoreSettingsInput } from '@/src/types/settings';
 import { calculateDailyProfitSummary } from '@/src/utils/expenseMath';
 import { ORDER_STATUS_LABELS } from '@/src/utils/orderFormat';
 import { calculateQueuePrepMinutes } from '@/src/utils/prepTimeMath';
 
 interface OrdersQueuePageProps {
   ownerId: string; isAdmin?: boolean; products?: Product[]; zones?: DeliveryZone[]; storeSettings: StoreSettings | null;
+  onSaveSettings?: (input: StoreSettingsInput) => Promise<string | null>;
   onPrintOrder: (order: Order) => void; onOpenFeesReport?: (report: DailyFeesReport) => void; onEditOrder?: (order: Order) => void;
 }
 const FILTERS: OrderStatusFilter[] = ['todos', 'em_preparo', 'pronto', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
 /** Fila operacional de pedidos do dia com filtros, rotas por motoboy, edição, reimpressão, taxas e gastos (admin). */
-export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones = [], storeSettings, onPrintOrder, onOpenFeesReport, onEditOrder }: OrdersQueuePageProps) {
+export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones = [], storeSettings, onSaveSettings, onPrintOrder, onOpenFeesReport, onEditOrder }: OrdersQueuePageProps) {
   const queue = useOrdersQueue(ownerId);
   const expenseTypes = useExpenseTypes(ownerId, isAdmin);
   const dailyExpenses = useDailyExpenses(ownerId, queue.selectedDate, isAdmin);
@@ -81,11 +82,12 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones
         <OrdersQueueHeaderStats
           selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
           feesTotalCents={queue.dailyFeesTotalCents} totalSoldCents={queue.dailyTotalCents} queuePrepMinutes={queuePrepMinutes}
+          prepStaffCount={storeSettings?.prepStaffCount} canEditStaff={isAdmin && Boolean(onSaveSettings)}
           totalOrdersCount={queue.totalOrdersCount}
           greenCount={queue.urgencyCounts.green} yellowCount={queue.urgencyCounts.yellow}
           redCount={queue.urgencyCounts.red} readyOrdersCount={queue.orders.filter((o) => o.status === 'pronto').length}
-          completedOrdersCount={queue.completedOrdersCount}
-          onDateChange={queue.setSelectedDate}
+          completedOrdersCount={queue.completedOrdersCount} onDateChange={queue.setSelectedDate}
+          onChangePrepStaffCount={(prepStaffCount) => void onSaveSettings?.({ pixKey: storeSettings?.pixKey ?? '', pixMerchantName: storeSettings?.pixMerchantName ?? '', pixMerchantCity: storeSettings?.pixMerchantCity ?? '', prepStaffCount })}
           onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents, motoboys: dailyMotoboys.motoboys.map(({ expenseTypeId, expenseName, amountCents }) => ({ expenseTypeId, expenseName, amountCents })) })}
         />
       </div>

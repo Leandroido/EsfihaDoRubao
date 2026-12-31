@@ -2,7 +2,7 @@ import type { CSSProperties } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import type { Product } from '@/src/types/catalog';
 import type { Order, ReceiptWidth } from '@/src/types/order';
-import { buildGoogleMapsDirectionUrl } from '@/src/utils/addressUtils';
+import { buildGoogleMapsDirectionUrl, DEFAULT_CITY, DEFAULT_STATE } from '@/src/utils/addressUtils';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr, formatTimeFromIso } from '@/src/utils/date';
 import { formatAddressLine, groupOrderItemsByCategory, ORDER_CHANNEL_LABELS, PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
@@ -40,9 +40,9 @@ export function ReceiptPrintView({ order, products = [], width, leftMarginMm = 2
   const isPickup = order.fulfillmentType === 'retirada';
   const hasAddress = !isPickup && Boolean(order.address.street.trim() || order.address.neighborhood.trim());
   const mapsUrl = hasAddress ? buildGoogleMapsDirectionUrl(order.address) : '';
-  const cityLabel = order.address.city
-    ? `${order.address.city}${order.address.state ? ` - ${order.address.state}` : ''}`
-    : '';
+  const resolvedCity = order.address.city?.trim() || DEFAULT_CITY;
+  const resolvedState = order.address.state?.trim() || DEFAULT_STATE;
+  const cityLabel = [resolvedCity, resolvedState].filter(Boolean).join(' - ');
   const itemGroups = groupOrderItemsByCategory(order.items, products);
 
   return (
@@ -50,7 +50,9 @@ export function ReceiptPrintView({ order, products = [], width, leftMarginMm = 2
       <div className="border-b border-dashed border-black pb-2 text-center">
         <h2 className="text-[1.25em] font-bold tracking-tight">ESFIHA DO RUBÃO</h2>
         <p className="text-[0.85em] tracking-wider">DESDE 1982</p>
-        <p className="mt-0.5 font-semibold">Pedido #{order.orderNumber}</p>
+        <div className="my-1.5 border-2 border-black bg-black px-2 py-1 text-center text-white [print-color-adjust:exact] [-webkit-print-color-adjust:exact]">
+          <p className="text-[1.8em] font-black tracking-wider leading-tight">PEDIDO #{order.orderNumber}</p>
+        </div>
         <p>{formatDateBr(order.operationDate)} · {formatTimeFromIso(order.createdAt)}</p>
       </div>
 
@@ -78,11 +80,28 @@ export function ReceiptPrintView({ order, products = [], width, leftMarginMm = 2
       <ReceiptItemsSection order={order} itemGroups={itemGroups} isPickup={isPickup} />
 
       <div className="space-y-0.5 py-1.5">
-        <p><span className="font-bold">Pagamento:</span> {isAppOrderChannel(order.channel) ? ORDER_CHANNEL_LABELS[order.channel!] : PAYMENT_METHOD_LABELS[order.paymentMethod]}</p>
-        {!isAppOrderChannel(order.channel) && !isAppOrderChannel(order.paymentMethod) && order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (
+        {isAppOrderChannel(order.channel) ? (
+          order.paymentMethod === 'dinheiro' ? (
+            <>
+              <p>
+                <span className="font-bold">Pagamento:</span> {ORDER_CHANNEL_LABELS[order.channel]} — Cobrar em <span className="font-bold">DINHEIRO</span>{typeof order.appCustomerPaidCents === 'number' ? `: ${formatCents(order.appCustomerPaidCents)}` : ''}
+              </p>
+              {order.changeForCents !== null && order.changeForCents > 0 && order.changeDueCents > 0 && (
+                <p className="font-bold">Troco p/ {formatCents(order.changeForCents)} -&gt; levar {formatCents(order.changeDueCents)}</p>
+              )}
+            </>
+          ) : (
+            <p><span className="font-bold">Pagamento:</span> {ORDER_CHANNEL_LABELS[order.channel]} — Pago pelo app (Não cobrar na entrega)</p>
+          )
+        ) : (
           <>
-            <p>Troco para: {formatCents(order.changeForCents)}</p>
-            <p className="font-bold">Levar troco: {formatCents(order.changeDueCents)}</p>
+            <p><span className="font-bold">Pagamento:</span> {PAYMENT_METHOD_LABELS[order.paymentMethod]}</p>
+            {order.paymentMethod === 'dinheiro' && order.changeForCents !== null && (
+              <>
+                <p>Troco para: {formatCents(order.changeForCents)}</p>
+                <p className="font-bold">Levar troco: {formatCents(order.changeDueCents)}</p>
+              </>
+            )}
           </>
         )}
         {order.notes && (

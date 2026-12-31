@@ -34,8 +34,10 @@ function checkLocalRuleFlags(payload: Record<string, unknown>, authUid?: string 
       (payload.discountCents == null ? tot === sub + fee : Number.isInteger(disc) && tot === sub + fee - disc),
     appOk: !isApp || (Number.isInteger(payload.appNetProfitCents) && Number.isInteger(fee) &&
       tot === payload.appNetProfitCents &&
-      payload.paymentMethod === payload.channel && payload.changeForCents === null &&
-      (payload.appCustomerPaidCents == null || (Number.isInteger(payload.appCustomerPaidCents) && (payload.appCustomerPaidCents as number) >= 0))),
+      (payload.paymentMethod === payload.channel || payload.paymentMethod === 'dinheiro') &&
+      (payload.paymentMethod === 'dinheiro'
+        ? (Number.isInteger(payload.appCustomerPaidCents) && (payload.appCustomerPaidCents as number) > 0)
+        : (payload.changeForCents === null && (payload.appCustomerPaidCents == null || (Number.isInteger(payload.appCustomerPaidCents) && (payload.appCustomerPaidCents as number) >= 0))))),
     ownerOk: typeof payload.ownerId === 'string' && VALID_ID_RX.test(payload.ownerId) && (!authUid || payload.ownerId === authUid),
   };
 }

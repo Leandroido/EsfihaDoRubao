@@ -1,35 +1,31 @@
 import type { DeliveryRegion, DeliveryZone, Product, ProductCategory } from '../types/catalog';
 import type { StoreSettings } from '../types/settings';
 
-export const DEFAULT_BASE_PREP_MINUTES = 10;
-export const DEFAULT_KITCHEN_CAPACITY_PER_MIN = 2;
-export const DEFAULT_DELIVERY_MINUTES = 15;
-export const DEFAULT_QUEUE_RESET_GAP_MINUTES = 15;
-export const EXTRA_STOP_MINUTES = 4;
+export const DEFAULT_BASE_PREP_MINUTES = 10, DEFAULT_KITCHEN_CAPACITY_PER_MIN = 2;
+export const DEFAULT_DELIVERY_MINUTES = 15, DEFAULT_QUEUE_RESET_GAP_MINUTES = 15, EXTRA_STOP_MINUTES = 4;
+export const DEFAULT_ESFIHAS_PER_TRAY = 15, DEFAULT_OVEN_TRAY_CAPACITY = 4, DEFAULT_TRAY_PREP_MINUTES = 17;
+export const DEFAULT_PREP_STAFF_COUNT = 1, DEFAULT_OVEN_BAKE_MINUTES = 7, DEFAULT_PACKAGING_MINUTES = 3;
 
 type TimestampLike = string | number | null | undefined;
 type PrepWeightInput = { prepWeight?: number; category?: ProductCategory; priceCents?: number; unitPriceCents?: number; isGift?: boolean };
-export type QueueOrderInput = {
-  status: string;
-  createdAt?: TimestampLike;
-  items: ReadonlyArray<{ productId: string; quantity: number; unitPriceCents?: number; isGift?: boolean }>;
-};
+export type KitchenPrepSettings = Pick<StoreSettings, 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'prepStaffCount' | 'ovenBakeMinutes' | 'packagingMinutes' | 'queueResetGapMinutes'>;
+export type QueueOrderInput = { status: string; createdAt?: TimestampLike; items: ReadonlyArray<{ productId: string; quantity: number; unitPriceCents?: number; isGift?: boolean }> };
 export interface DeliveryStopTiming { minutes: number; region?: DeliveryRegion; }
 
 const isPositive = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 const nonNeg = (v: number | undefined, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
+const posOr = (v: number | undefined, fallback: number): number => (isPositive(v) ? v : fallback);
 const toMs = (v: TimestampLike): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null));
 
 /** Retorna o peso de preparo do produto; usa 0 para bebida/brinde e 1 nos demais quando ausente. */
 export function resolveProductPrepWeight(item: PrepWeightInput): number {
   if (typeof item.prepWeight === 'number' && Number.isFinite(item.prepWeight) && item.prepWeight >= 0) return item.prepWeight;
-  const price = item.unitPriceCents ?? item.priceCents;
-  return item.isGift === true || item.category === 'bebida' || price === 0 ? 0 : 1;
+  return item.isGift === true || item.category === 'bebida' || (item.unitPriceCents ?? item.priceCents) === 0 ? 0 : 1;
 }
 
 /** Retorna o tempo de entrega do bairro usando o padrão da loja quando não configurado. */
 export function resolveZoneDeliveryMinutes(zone?: Pick<DeliveryZone, 'estimatedDeliveryMinutes'> | null, settings?: Pick<StoreSettings, 'defaultDeliveryMinutes'> | null): number {
-  return isPositive(zone?.estimatedDeliveryMinutes) ? zone.estimatedDeliveryMinutes : (isPositive(settings?.defaultDeliveryMinutes) ? settings.defaultDeliveryMinutes : DEFAULT_DELIVERY_MINUTES);
+  return posOr(zone?.estimatedDeliveryMinutes, posOr(settings?.defaultDeliveryMinutes, DEFAULT_DELIVERY_MINUTES));
 }
 
 /** Indica se duas regiões conhecidas são opostas (norte e sul); regiões vazias retornam false. */
@@ -37,18 +33,21 @@ export function areOppositeRegions(a?: DeliveryRegion, b?: DeliveryRegion): bool
   return Boolean(a && b && ((a === 'norte' && b === 'sul') || (a === 'sul' && b === 'norte')));
 }
 
-/** Calcula o tempo estimado de preparo considerando fila atual e capacidade por minuto. */
-export function calculatePrepTimeMinutes(queueLoad: number, newOrderLoad: number, settings?: Pick<StoreSettings, 'basePrepMinutes' | 'kitchenCapacityPerMin' | 'queueResetGapMinutes'> | null): number {
-  const base = nonNeg(settings?.basePrepMinutes, DEFAULT_BASE_PREP_MINUTES);
-  const capacity = isPositive(settings?.kitchenCapacityPerMin) ? settings.kitchenCapacityPerMin : DEFAULT_KITCHEN_CAPACITY_PER_MIN;
-  return base + Math.ceil((nonNeg(queueLoad) + nonNeg(newOrderLoad)) / capacity);
+/** Calcula o tempo estimado de cozinha por formas, bancada (equipe), forno e embalagem. */
+export function calculatePrepTimeMinutes(queueLoad: number, newOrderLoad: number, settings?: KitchenPrepSettings | null): number {
+  const totalUnits = nonNeg(queueLoad) + nonNeg(newOrderLoad);
+  if (totalUnits <= 0) return 0;
+  const trays = Math.ceil(totalUnits / posOr(settings?.esfihasPerTray, DEFAULT_ESFIHAS_PER_TRAY));
+  const bench = (trays * posOr(settings?.trayPrepMinutes, DEFAULT_TRAY_PREP_MINUTES)) / posOr(settings?.prepStaffCount, DEFAULT_PREP_STAFF_COUNT);
+  const oven = Math.ceil(trays / posOr(settings?.ovenTrayCapacity, DEFAULT_OVEN_TRAY_CAPACITY)) * posOr(settings?.ovenBakeMinutes, DEFAULT_OVEN_BAKE_MINUTES);
+  return Math.ceil(bench + oven + nonNeg(settings?.packagingMinutes, DEFAULT_PACKAGING_MINUTES));
 }
 
-/** Calcula o tempo estimado de preparo acumulando pedidos em lote e descartando cargas de lotes anteriores. */
+/** Soma unidades de forno dos pedidos ativos em preparo (descartando lotes antigos após o intervalo) e calcula o tempo de cozinha. */
 export function calculateQueuePrepMinutes(
   orders: readonly QueueOrderInput[],
   products: ReadonlyArray<Pick<Product, 'id' | 'prepWeight' | 'category' | 'priceCents'>>,
-  settings?: Pick<StoreSettings, 'basePrepMinutes' | 'kitchenCapacityPerMin' | 'queueResetGapMinutes'> | null,
+  settings?: KitchenPrepSettings | null,
   newOrderLoad = 0,
   now: TimestampLike = Date.now(),
 ): number {

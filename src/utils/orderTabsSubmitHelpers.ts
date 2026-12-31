@@ -60,6 +60,8 @@ export function buildValidatedOrderPayload({
   if (parsedAppProfit === null) return { payload: null, error: 'Informe um valor válido para o valor presumido do app.' };
 
   const rawPaidText = (draft.appCustomerPaidText ?? '').trim();
+  const isAppCash = isAppChannel && draft.paymentMethod === 'dinheiro';
+  if (isAppCash && !rawPaidText) return { payload: null, error: 'Informe o valor a cobrar do cliente em dinheiro.' };
   const parsedCustomerPaid = isAppChannel && rawPaidText ? parseReaisToCents(rawPaidText) : undefined;
   if (parsedCustomerPaid === null) return { payload: null, error: 'Informe um valor válido para o valor pago pelo cliente no app.' };
 
@@ -84,8 +86,8 @@ export function buildValidatedOrderPayload({
     discountCents,
     ...(parsedAppProfit !== undefined ? { appNetProfitCents: parsedAppProfit } : {}),
     ...(parsedCustomerPaid !== undefined ? { appCustomerPaidCents: parsedCustomerPaid } : {}),
-    paymentMethod: isAppChannel ? channel : draft.paymentMethod,
-    changeForCents: isAppChannel ? null : changeForCents,
+    paymentMethod: isAppChannel ? (isAppCash ? 'dinheiro' : channel) : draft.paymentMethod,
+    changeForCents: isAppChannel && !isAppCash ? null : changeForCents,
     notes: draft.notes,
   };
 

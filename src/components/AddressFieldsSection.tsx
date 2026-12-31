@@ -101,6 +101,7 @@ export function AddressFieldsSection(props: AddressFieldsSectionProps) {
         onUpdateCustomFee={props.onUpdateCustomFee}
         onOpenZoneModal={(editingZone, initialName) => setZoneModal({ open: true, editingZone, initialName })}
         onSaveZone={props.onSaveZone} onClearZoneFeePending={props.onClearZoneFeePending}
+        onAdvanceAfterSelect={() => { complementInputRef.current?.focus(); complementInputRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); }}
       />
 
       <input

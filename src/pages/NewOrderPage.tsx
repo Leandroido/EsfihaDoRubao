@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CatalogPicker } from '@/src/components/CatalogPicker';
 import { DraftCartPanel } from '@/src/components/DraftCartPanel';
 import { NewOrderHeader } from '@/src/components/NewOrderHeader';
@@ -37,10 +37,9 @@ export function NewOrderPage(props: NewOrderPageProps) {
   const [clearSearchSignal, setClearSearchSignal] = useState(0);
   const { pendingFeeZoneIds, togglePendingZoneFee } = usePendingZoneFees(zones);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const deliveryFirstFieldRef = useRef<HTMLInputElement>(null);
   const phoneInputRef = useRef<HTMLInputElement>(null);
-  const streetInputRef = useRef<HTMLInputElement>(null);
   const zoneFocusRef = useRef<(() => void) | null>(null);
+  const checkoutFirstFocusRef = useRef<(() => void) | null>(null);
   const lastEditSeqRef = useRef(0);
   const orderTabs = useOrderTabs(ownerId, zones, props.onUpsertCustomer);
   const hasActiveTab = orderTabs.activeTab !== null;
@@ -82,10 +81,9 @@ export function NewOrderPage(props: NewOrderPageProps) {
     return () => { window.cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, [focusSignal, hasActiveTab, orderTabs.activeTabId, newTabModalOpen, pendingCloseTab]);
 
-  const focusField = (ref: RefObject<HTMLInputElement | null>) => { ref.current?.focus(); ref.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }); };
+  const focusCheckoutStart = () => checkoutFirstFocusRef.current?.();
   const focusSearch = () => { searchInputRef.current?.focus(); searchInputRef.current?.select(); };
   const handleOpenTab = (customerName: string, customerPhone = '', matched?: CustomerLookupResult | null) => { setSuccessMsg(null); setNewTabModalOpen(false); orderTabs.openTab(customerName, customerPhone, matched); };
-  const handleSearchTab = () => focusField(orderTabs.draft.customerName.trim() && orderTabs.draft.fulfillmentType !== 'retirada' && streetInputRef.current ? streetInputRef : deliveryFirstFieldRef);
   const handleIncrementFromCart = (item: OrderItem) => orderTabs.addProduct(
     products.find((p) => p.id === item.productId) ?? { id: item.productId, name: item.productName, category: 'outros', priceCents: item.unitPriceCents, active: true, ownerId, createdAt: '', updatedAt: '' },
   );
@@ -106,21 +104,21 @@ export function NewOrderPage(props: NewOrderPageProps) {
             <CatalogPicker
               key={orderTabs.activeTabId} products={products} cartItems={orderTabs.draft.items} searchInputRef={searchInputRef} autoFocusSearch clearSearchSignal={clearSearchSignal}
               onAdd={(p) => { orderTabs.addProduct(p); setFocusQty((prev) => ({ productId: p.id, seq: (prev?.seq ?? 0) + 1 })); }}
-              onDecrement={orderTabs.decrementProduct} onTabToDelivery={handleSearchTab}
+              onDecrement={orderTabs.decrementProduct} onTabToDelivery={focusCheckoutStart}
             />
           </div>
           <div className="min-w-0 space-y-4 lg:col-span-5 lg:space-y-5">
             <DraftCartPanel
-              items={orderTabs.draft.items} subtotalCents={orderTabs.totals.subtotalCents} etaMinutes={etaInfo.etaMinutes} etaPrepMinutes={etaInfo.prepMinutes} etaDeliveryMinutes={etaInfo.deliveryMinutes} etaUsedDefaultZone={etaInfo.usedDefaultZone} focusRequest={focusQty}
+              items={orderTabs.draft.items} subtotalCents={orderTabs.totals.subtotalCents} focusRequest={focusQty}
               onIncrement={handleIncrementFromCart} onDecrement={orderTabs.decrementProduct} onSetQuantity={orderTabs.setProductQuantity}
               onUpdateUnitPrice={orderTabs.updateItemUnitPrice} onToggleGift={orderTabs.toggleItemGift} onUpdateNotes={orderTabs.updateItemNotes}
               onQtyEnter={() => { setClearSearchSignal((n) => n + 1); searchInputRef.current?.focus(); }}
-              onQtyZero={focusSearch} onTabToDelivery={() => focusField(deliveryFirstFieldRef)} onClear={orderTabs.resetDraft}
+              onQtyZero={focusSearch} onTabToDelivery={focusCheckoutStart} onClear={orderTabs.resetDraft}
             />
             <OrderCheckoutForm
               draft={orderTabs.draft} zones={zones} totals={orderTabs.totals} storeSettings={storeSettings}
-              discountTextOverride={orderTabs.effectiveDiscountText} isAutoDiscount={orderTabs.isAutoDiscount}
-              deliveryFirstFieldRef={deliveryFirstFieldRef} phoneInputRef={phoneInputRef} streetInputRef={streetInputRef}
+              discountTextOverride={orderTabs.effectiveDiscountText} isAutoDiscount={orderTabs.isAutoDiscount} etaInfo={etaInfo}
+              phoneInputRef={phoneInputRef} checkoutFirstFocusRef={checkoutFirstFocusRef}
               printOnSave={printOnSave} submitting={orderTabs.submitting} submitLabel={editingOrder ? 'Salvar alterações' : undefined}
               error={orderTabs.error} pendingFeeZoneIds={pendingFeeZoneIds} zoneFocusRef={zoneFocusRef}
               onUpdateField={orderTabs.updateField} onUpdateAddress={orderTabs.updateAddress} onSelectZone={orderTabs.selectZone}

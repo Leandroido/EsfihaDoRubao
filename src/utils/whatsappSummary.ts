@@ -36,8 +36,11 @@ function formatSummaryItem(item: OrderItem, hideValues: boolean): string[] {
 }
 
 function formatPaymentLines(input: WhatsappSummaryInput, isApp: boolean): string[] {
-  const methodLabel = isAppOrderChannel(input.channel) ? ORDER_CHANNEL_LABELS[input.channel!] : PAYMENT_METHOD_LABELS[input.paymentMethod];
-  if (!isApp && input.paymentMethod === 'dinheiro' && input.changeForCents !== null) {
+  const isAppCash = isAppOrderChannel(input.channel) && input.paymentMethod === 'dinheiro';
+  const methodLabel = isAppOrderChannel(input.channel)
+    ? (isAppCash ? `${ORDER_CHANNEL_LABELS[input.channel]} (Dinheiro na entrega)` : ORDER_CHANNEL_LABELS[input.channel])
+    : PAYMENT_METHOD_LABELS[input.paymentMethod];
+  if ((!isApp || isAppCash) && input.paymentMethod === 'dinheiro' && input.changeForCents !== null) {
     return [`Forma de pagamento: ${methodLabel} (troco para ${formatCents(input.changeForCents)} · levar ${formatCents(input.changeDueCents)})`];
   }
   const lines = [`Forma de pagamento: ${methodLabel}`];

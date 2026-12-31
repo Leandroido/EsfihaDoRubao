@@ -94,6 +94,14 @@ export interface Order {
   updatedAt: string;
 }
 
+/** Previsão consolidada de tempo da cozinha e da rota de entrega. */
+export interface OrderEtaInfo {
+  etaMinutes?: number;
+  prepMinutes?: number;
+  deliveryMinutes?: number;
+  usedDefaultZone?: boolean;
+}
+
 /** Payload validado enviado pelo formulário de lançamento de pedido. */
 export interface OrderInput {
   channel?: OrderChannel;
