@@ -1,5 +1,5 @@
 import {
-  addDoc, collection, deleteDoc, doc, orderBy, query, serverTimestamp, updateDoc, where,
+  collection, deleteDoc, doc, orderBy, query, serverTimestamp, setDoc, updateDoc, where,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { DailyStaffEntry, DailyStaffInput } from '@/src/types/staff';
@@ -45,18 +45,25 @@ export async function fetchDailyStaffByRange(startDate: string, endDate: string)
   }
 }
 
-/** Registra um membro da equipe escalado para o dia informado. */
+/** Gera o ID composto determinístico para impedir diária duplicada no mesmo turno. */
+export function buildDailyStaffDocId(operationDate: string, staffMemberId: string): string {
+  return `${operationDate.trim()}_${staffMemberId.trim()}`;
+}
+
+/** Registra um membro da equipe escalado para o dia informado com ID determinístico. */
 export async function createDailyStaff(ownerId: string, input: DailyStaffInput): Promise<string> {
+  const payload = buildDailyStaffPayload(input);
+  const entryId = buildDailyStaffDocId(payload.operationDate, payload.staffMemberId);
   try {
-    const ref = await addDoc(collection(db, COLLECTION_NAME), {
-      ...buildDailyStaffPayload(input),
+    await setDoc(doc(db, COLLECTION_NAME, entryId), {
+      ...payload,
       ownerId,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return ref.id;
+    return entryId;
   } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, COLLECTION_NAME);
+    handleFirestoreError(error, OperationType.CREATE, `${COLLECTION_NAME}/${entryId}`);
   }
 }
 

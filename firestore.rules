@@ -49,6 +49,13 @@ service cloud.firestore {
       return isGoogleVerified() && isAdminUser(request.auth.token.email.lower());
     }
 
+    function isShiftOpenForDate(operationDate) {
+      let storeDoc = get(/databases/$(database)/documents/settings/store);
+      return storeDoc != null &&
+        storeDoc.data.get('shiftStatus', 'closed') == 'open' &&
+        operationDate == storeDoc.data.get('activeOperationDate', null);
+    }
+
     function isValidInvitedUser(data, inviteEmail) {
       return data.email is string && data.email == inviteEmail && isValidEmailKey(data.email) &&
         data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
@@ -425,9 +432,18 @@ service cloud.firestore {
         data.creditPaidAt == request.time &&
         data.creditSettledMethod in ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito']) ||
       (data.status == 'em_preparo' &&
-        diff.hasOnly(['status', 'completedAt', 'updatedAt']) &&
-        data.get('completedAt', null) == null &&
-        isAdminUser(request.auth.token.email.lower()));
+        isAdminUser(request.auth.token.email.lower()) &&
+        data.get('completedAt', null) == null && (
+          (existing.status in ['saiu_para_entrega', 'concluido'] &&
+            diff.hasOnly(['status', 'completedAt', 'motoboyExpenseTypeId', 'motoboyName', 'readyAt', 'dispatchedAt', 'deliveredAt', 'updatedAt']) &&
+            data.get('motoboyExpenseTypeId', null) == null &&
+            data.get('motoboyName', null) == null &&
+            data.get('readyAt', null) == null &&
+            data.get('dispatchedAt', null) == null &&
+            data.get('deliveredAt', null) == null) ||
+          (!(existing.status in ['saiu_para_entrega', 'concluido']) &&
+            diff.hasOnly(['status', 'completedAt', 'updatedAt']))
+        ));
     }
 
     function isValidCustomer(data, phoneKey) {
@@ -671,7 +687,8 @@ service cloud.firestore {
         request.resource.data.status == 'em_preparo' &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
-        isValidOrder(request.resource.data);
+        isValidOrder(request.resource.data) &&
+        isShiftOpenForDate(request.resource.data.operationDate);
       allow update: if isAuthorized() && isValidId(orderId) &&
         request.resource.data.updatedAt == request.time &&
         request.resource.data.ownerId == resource.data.ownerId &&
@@ -735,6 +752,7 @@ service cloud.firestore {
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
         isValidDailyStaff(request.resource.data) &&
+        entryId == request.resource.data.operationDate + '_' + request.resource.data.staffMemberId &&
         exists(/databases/$(database)/documents/staffMembers/$(request.resource.data.staffMemberId));
       allow update: if isAdmin() && isValidId(entryId) &&
         request.resource.data.ownerId == resource.data.ownerId &&

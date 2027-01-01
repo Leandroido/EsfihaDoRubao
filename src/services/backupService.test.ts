@@ -143,10 +143,10 @@ describe('backupService', () => {
       { neighborhood: 'Centro', feeCents: 600, active: true, updatedAt: 'SERVER_TS' },
     );
     expect(batchSetMock).toHaveBeenCalledWith(
-      { col: 'dailyStaff', id: 'ds-ok' },
+      { col: 'dailyStaff', id: '2026-12-20_sm-ok' },
       expect.objectContaining({ staffMemberId: 'sm-ok' }),
     );
-    expect(batchSetMock).not.toHaveBeenCalledWith({ col: 'dailyStaff', id: 'ds-orphan' }, expect.anything());
+    expect(batchSetMock).not.toHaveBeenCalledWith({ col: 'dailyStaff', id: '2026-12-20_sm-missing' }, expect.anything());
     expect(updateDocMock).toHaveBeenCalledWith(
       { col: 'settings', id: 'store' },
       { pixKey: 'nova', pixMerchantName: 'Rubao', pixMerchantCity: 'Caragua', updatedBy: 'admin-1', updatedAt: 'SERVER_TS' },

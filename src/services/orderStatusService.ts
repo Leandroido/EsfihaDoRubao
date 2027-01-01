@@ -50,7 +50,7 @@ export async function updateOrderStatus(
   motoboyMeta?: OrderMotoboyMeta | null,
   existingOrder?: OrderTimingSnapshot,
 ): Promise<void> {
-  const isRollbackFromDispatch = status === 'em_preparo' && (motoboyMeta === null || existingOrder?.status === 'saiu_para_entrega');
+  const isRollbackFromDispatch = status === 'em_preparo' && (motoboyMeta === null || existingOrder?.status === 'saiu_para_entrega' || existingOrder?.status === 'concluido');
   const isRollbackFromReady = status === 'em_preparo' && existingOrder?.status === 'pronto';
   const motoboyFields = status === 'saiu_para_entrega' && motoboyMeta
     ? { motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128), motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80) }

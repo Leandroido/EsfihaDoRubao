@@ -224,4 +224,26 @@ describe('orderStatusService', () => {
       },
     );
   });
+
+  it('limpa motoboy, completedAt e timestamps via deleteField() ao reabrir pedido concluído para em_preparo', async () => {
+    await updateOrderStatus('ord-10', 'em_preparo', undefined, {
+      status: 'concluido',
+      readyAt: 1000,
+      dispatchedAt: 2000,
+      deliveredAt: 3000,
+    });
+    expect(updateDocMock).toHaveBeenCalledWith(
+      { name: 'orders', id: 'ord-10' },
+      {
+        status: 'em_preparo',
+        completedAt: null,
+        readyAt: 'DELETE_FIELD',
+        dispatchedAt: 'DELETE_FIELD',
+        deliveredAt: 'DELETE_FIELD',
+        motoboyExpenseTypeId: null,
+        motoboyName: null,
+        updatedAt: 'SERVER_TIME',
+      },
+    );
+  });
 });

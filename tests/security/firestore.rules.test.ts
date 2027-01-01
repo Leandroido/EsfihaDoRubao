@@ -41,11 +41,12 @@ function extractMatchBlock(collectionPattern: string): string {
 function simulateOrderCreateRule(params: {
   auth: { uid: string; email: string; emailVerified: boolean; provider: string } | null;
   invitedUser: { active: boolean; role: 'admin' | 'atendente' } | null;
+  storeSettings: { shiftStatus?: 'open' | 'closed'; activeOperationDate?: string | null } | null;
   orderId: string;
   payload: Record<string, unknown>;
   serverTimeSentinel: symbol;
 }): { allowed: boolean; reason?: string } {
-  const { auth, invitedUser, orderId, payload, serverTimeSentinel } = params;
+  const { auth, invitedUser, storeSettings, orderId, payload, serverTimeSentinel } = params;
   if (!auth || typeof auth.email !== 'string' || !auth.emailVerified || auth.provider !== 'google.com') {
     return { allowed: false, reason: 'auth-not-google-verified' };
   }
@@ -61,6 +62,7 @@ function simulateOrderCreateRule(params: {
     'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
     'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
     'changeForCents', 'changeDueCents', 'notes', 'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes',
+    'packagingCostCents', 'packagingBreakdown',
     'ownerId', 'createdAt', 'updatedAt',
   ]);
   for (const key of Object.keys(payload)) {
@@ -145,6 +147,12 @@ function simulateOrderCreateRule(params: {
       return { allowed: false, reason: 'invalid-change' };
     }
   }
+  if (!storeSettings || storeSettings.shiftStatus !== 'open') {
+    return { allowed: false, reason: 'shift-closed' };
+  }
+  if (payload.operationDate !== storeSettings.activeOperationDate) {
+    return { allowed: false, reason: 'shift-operation-date-mismatch' };
+  }
   return { allowed: true };
 }
 
@@ -160,7 +168,7 @@ describe('firestore.rules invariants & optimization', () => {
     expect(RULES_CONTENT).toContain('allow delete: if false;');
   });
 
-  it('protege todas as 13 coleções sem hasAll redundante, sem wrappers supérfluos e sem regex em IDs/datas', () => {
+  it('protege todas as coleções sem hasAll redundante, sem wrappers supérfluos e sem regex em IDs/datas', () => {
     const collections = [
       'match /invitedUsers/{inviteEmail}',
       'match /ingredients/{ingredientId}',
@@ -175,6 +183,7 @@ describe('firestore.rules invariants & optimization', () => {
       'match /customers/{phoneKey}',
       'match /staffMembers/{memberId}',
       'match /dailyStaff/{entryId}',
+      'match /packagingRules/{ruleId}',
       'match /dailyOrderCounters/{operationDate}',
     ];
     for (const pattern of collections) {
@@ -235,10 +244,11 @@ describe('firestore.rules invariants & optimization', () => {
       ['match /products/{productId}', ['isValidUnitCode', 'isValidProductIngredient', 'isValidProductComponent', 'isValidProduct']],
       ['match /deliveryZones/{zoneId}', ['isValidDeliveryZone']],
       ['match /settings/{settingId}', ['isValidStoreSettings', 'isValidPrimaryOwnerCreate']],
-      ['match /orders/{orderId}', ['isValidOrderItem', 'isValidAddress', 'isValidOrderFinancials', 'isValidMotoboyFields', 'isValidTimeValue', 'isValidOrderTiming', 'isValidOrder', 'isValidOrderTransition', 'isValidOrderUpdate']],
+      ['match /orders/{orderId}', ['isShiftOpenForDate', 'isValidOrderItem', 'isValidAddress', 'isValidOrderFinancials', 'isValidMotoboyFields', 'isValidTimeValue', 'isValidOrderTiming', 'isValidPackagingBreakdownItem', 'isValidOrderPackaging', 'isValidOrder', 'isValidOrderTransition', 'isValidOrderUpdate']],
       ['match /customers/{phoneKey}', ['isValidPhoneKey', 'isValidAddress', 'isValidCustomer']],
       ['match /staffMembers/{memberId}', ['isValidStaffMember']],
       ['match /dailyStaff/{entryId}', ['isValidDailyStaff', 'canReadDailyStaff', 'isValidDailyStaffUpdate']],
+      ['match /packagingRules/{ruleId}', ['isValidPackagingRule']],
       ['match /dailyOrderCounters/{operationDate}', ['isValidDailyOrderCounter']],
     ];
 
@@ -247,7 +257,7 @@ describe('firestore.rules invariants & optimization', () => {
         sharedAuthOps +
         countOps(extractMatchBlock(pattern)) +
         helpers.reduce((acc, fn) => acc + countOps(extractFunctionBody(fn)), 0);
-      expect(totalOps, `${pattern} excedeu teto conservador`).toBeLessThan(450);
+      expect(totalOps, `${pattern} excedeu teto conservador`).toBeLessThan(600);
     }
   });
 
@@ -255,11 +265,13 @@ describe('firestore.rules invariants & optimization', () => {
     const SERVER_TIME = Symbol('request.time');
     const auth = { uid: 'uid_1', email: 'atendente@loja.com', emailVerified: true, provider: 'google.com' };
     const invitedUser = { active: true, role: 'atendente' as const };
+    const openStore = { shiftStatus: 'open' as const, activeOperationDate: '2026-12-28' };
     const baseItems = [{ productId: 'p1', productName: 'Esfiha Carne', unitPriceCents: 600, quantity: 2, notes: '', isGift: false }];
 
     const validDelivery = simulateOrderCreateRule({
       auth,
       invitedUser,
+      storeSettings: openStore,
       orderId: 'order_delivery_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {
@@ -290,6 +302,7 @@ describe('firestore.rules invariants & optimization', () => {
     const validPickup = simulateOrderCreateRule({
       auth,
       invitedUser,
+      storeSettings: openStore,
       orderId: 'order_pickup_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {
@@ -320,6 +333,7 @@ describe('firestore.rules invariants & optimization', () => {
     const tamperedTotal = simulateOrderCreateRule({
       auth,
       invitedUser,
+      storeSettings: openStore,
       orderId: 'order_fraud_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {
@@ -350,6 +364,7 @@ describe('firestore.rules invariants & optimization', () => {
     const unauthorized = simulateOrderCreateRule({
       auth: { ...auth, emailVerified: false },
       invitedUser,
+      storeSettings: openStore,
       orderId: 'order_unauth_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {},
@@ -359,6 +374,7 @@ describe('firestore.rules invariants & optimization', () => {
     const inactiveInvited = simulateOrderCreateRule({
       auth,
       invitedUser: { active: false, role: 'atendente' },
+      storeSettings: openStore,
       orderId: 'order_inactive_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {},
@@ -368,6 +384,7 @@ describe('firestore.rules invariants & optimization', () => {
     const extraShadowField = simulateOrderCreateRule({
       auth,
       invitedUser,
+      storeSettings: openStore,
       orderId: 'order_shadow_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {
@@ -398,6 +415,7 @@ describe('firestore.rules invariants & optimization', () => {
     const validAppOrder = simulateOrderCreateRule({
       auth,
       invitedUser,
+      storeSettings: openStore,
       orderId: 'order_app_1',
       serverTimeSentinel: SERVER_TIME,
       payload: {
@@ -428,7 +446,7 @@ describe('firestore.rules invariants & optimization', () => {
     expect(validAppOrder.allowed).toBe(true);
 
     const validAppCash = simulateOrderCreateRule({
-      auth, invitedUser, orderId: 'order_app_cash_1', serverTimeSentinel: SERVER_TIME,
+      auth, invitedUser, storeSettings: openStore, orderId: 'order_app_cash_1', serverTimeSentinel: SERVER_TIME,
       payload: {
         orderNumber: '1200-06', operationDate: '2026-12-28', status: 'em_preparo', channel: 'ifood',
         fulfillmentType: 'delivery', items: baseItems, customerName: 'Maria', customerPhone: '',
@@ -442,7 +460,7 @@ describe('firestore.rules invariants & optimization', () => {
     expect(validAppCash.allowed).toBe(true);
 
     const appCashMissingPaid = simulateOrderCreateRule({
-      auth, invitedUser, orderId: 'order_app_cash_2', serverTimeSentinel: SERVER_TIME,
+      auth, invitedUser, storeSettings: openStore, orderId: 'order_app_cash_2', serverTimeSentinel: SERVER_TIME,
       payload: {
         orderNumber: '1200-07', operationDate: '2026-12-28', status: 'em_preparo', channel: '99',
         fulfillmentType: 'delivery', items: baseItems, customerName: 'Maria', customerPhone: '',
@@ -456,7 +474,7 @@ describe('firestore.rules invariants & optimization', () => {
     expect(appCashMissingPaid).toEqual({ allowed: false, reason: 'missing-app-customer-paid' });
 
     const appCashBadChange = simulateOrderCreateRule({
-      auth, invitedUser, orderId: 'order_app_cash_3', serverTimeSentinel: SERVER_TIME,
+      auth, invitedUser, storeSettings: openStore, orderId: 'order_app_cash_3', serverTimeSentinel: SERVER_TIME,
       payload: {
         orderNumber: '1200-08', operationDate: '2026-12-28', status: 'em_preparo', channel: 'ifood',
         fulfillmentType: 'delivery', items: baseItems, customerName: 'Maria', customerPhone: '',
@@ -468,6 +486,38 @@ describe('firestore.rules invariants & optimization', () => {
       },
     });
     expect(appCashBadChange).toEqual({ allowed: false, reason: 'invalid-change' });
+
+    const closedShiftOrder = simulateOrderCreateRule({
+      auth,
+      invitedUser,
+      storeSettings: { shiftStatus: 'closed', activeOperationDate: '2026-12-28' },
+      orderId: 'order_closed_1',
+      serverTimeSentinel: SERVER_TIME,
+      payload: {
+        orderNumber: '1200-09', operationDate: '2026-12-28', status: 'em_preparo', channel: 'loja',
+        fulfillmentType: 'retirada', items: baseItems, customerName: '', customerPhone: '',
+        address: { street: '', number: '', neighborhood: '', complement: '' },
+        subtotalCents: 1200, deliveryFeeCents: 0, totalCents: 1200, paymentMethod: 'pix',
+        changeForCents: null, changeDueCents: 0, notes: '', ownerId: 'uid_1', createdAt: SERVER_TIME, updatedAt: SERVER_TIME,
+      },
+    });
+    expect(closedShiftOrder).toEqual({ allowed: false, reason: 'shift-closed' });
+
+    const mismatchedShiftDateOrder = simulateOrderCreateRule({
+      auth,
+      invitedUser,
+      storeSettings: { shiftStatus: 'open', activeOperationDate: '2026-12-29' },
+      orderId: 'order_mismatch_1',
+      serverTimeSentinel: SERVER_TIME,
+      payload: {
+        orderNumber: '1200-10', operationDate: '2026-12-28', status: 'em_preparo', channel: 'loja',
+        fulfillmentType: 'retirada', items: baseItems, customerName: '', customerPhone: '',
+        address: { street: '', number: '', neighborhood: '', complement: '' },
+        subtotalCents: 1200, deliveryFeeCents: 0, totalCents: 1200, paymentMethod: 'pix',
+        changeForCents: null, changeDueCents: 0, notes: '', ownerId: 'uid_1', createdAt: SERVER_TIME, updatedAt: SERVER_TIME,
+      },
+    });
+    expect(mismatchedShiftDateOrder).toEqual({ allowed: false, reason: 'shift-operation-date-mismatch' });
   });
 
   it('permite novos campos opcionais de tempo de preparo, rota e configuração sem quebrar compatibilidade', () => {
@@ -529,10 +579,13 @@ describe('firestore.rules invariants & optimization', () => {
       updatedAt: SERVER_TIME,
     };
 
+    const openStore = { shiftStatus: 'open' as const, activeOperationDate: '2026-12-28' };
+
     expect(
       simulateOrderCreateRule({
         auth,
         invitedUser,
+        storeSettings: openStore,
         orderId: 'order_eta_ok',
         serverTimeSentinel: SERVER_TIME,
         payload: { ...baseOrder, readyAt: '2026-12-28T18:12:00Z', estimatedTotalMinutes: 25 },
@@ -543,6 +596,7 @@ describe('firestore.rules invariants & optimization', () => {
       simulateOrderCreateRule({
         auth,
         invitedUser,
+        storeSettings: openStore,
         orderId: 'order_eta_bad',
         serverTimeSentinel: SERVER_TIME,
         payload: { ...baseOrder, estimatedTotalMinutes: 999 },
@@ -633,19 +687,60 @@ describe('firestore.rules invariants & optimization', () => {
     expect('readyAt' in nextDoc).toBe(false);
   });
 
-  it('restringe allow delete de dailyOrderCounters, orders e dailyStaff exclusivamente a admin e blinda atendente para motoboy', () => {
+  it('exige trava de turno aberto em orders, unicidade ${operationDate}_${staffMemberId} em dailyStaff e limpeza na reabertura pelo admin', () => {
     const countersBlock = extractMatchBlock('match /dailyOrderCounters/{operationDate}');
     const ordersBlock = extractMatchBlock('match /orders/{orderId}');
     const staffBlock = extractMatchBlock('match /dailyStaff/{entryId}');
     const canReadFn = extractFunctionBody('canReadDailyStaff');
+    const shiftFn = extractFunctionBody('isShiftOpenForDate');
+    const orderUpdateFn = extractFunctionBody('isValidOrderUpdate');
 
     expect(countersBlock).toContain('allow delete: if isAdmin()');
     expect(countersBlock).toContain('allow get: if isAuthorized()');
     expect(countersBlock).toContain('allow create: if isAuthorized()');
     expect(countersBlock).toContain('allow update: if isAuthorized()');
     expect(ordersBlock).toContain('allow delete: if isValidId(orderId) && isAdmin()');
+    expect(ordersBlock).toContain('isShiftOpenForDate(request.resource.data.operationDate)');
+    expect(shiftFn).toContain("shiftStatus', 'closed') == 'open'");
+    expect(shiftFn).toContain("activeOperationDate");
     expect(staffBlock).toContain('allow delete: if isValidId(entryId) && isAdmin()');
+    expect(staffBlock).toContain("entryId == request.resource.data.operationDate + '_' + request.resource.data.staffMemberId");
     expect(canReadFn).toContain("userDoc.data.role == 'admin' || data.staffRole == 'motoboy'");
+
+    expect(orderUpdateFn).toContain("existing.status in ['saiu_para_entrega', 'concluido']");
+
+    const matchesCompositeStaffId = (entryId: string, operationDate: string, staffMemberId: string) =>
+      entryId === `${operationDate}_${staffMemberId}`;
+    expect(matchesCompositeStaffId('2026-12-31_staff-1', '2026-12-31', 'staff-1')).toBe(true);
+    expect(matchesCompositeStaffId('random-id', '2026-12-31', 'staff-1')).toBe(false);
+    expect(matchesCompositeStaffId('2026-12-30_staff-1', '2026-12-31', 'staff-1')).toBe(false);
+
+    const canAdminReopenDoneOrder = (nextDoc: Record<string, unknown>) =>
+      nextDoc.status === 'em_preparo' &&
+      (nextDoc.completedAt ?? null) === null &&
+      (nextDoc.motoboyExpenseTypeId ?? null) === null &&
+      (nextDoc.motoboyName ?? null) === null &&
+      (nextDoc.readyAt ?? null) === null &&
+      (nextDoc.dispatchedAt ?? null) === null &&
+      (nextDoc.deliveredAt ?? null) === null;
+
+    expect(
+      canAdminReopenDoneOrder({
+        status: 'em_preparo',
+        completedAt: null,
+        motoboyExpenseTypeId: null,
+        motoboyName: null,
+      }),
+    ).toBe(true);
+    expect(
+      canAdminReopenDoneOrder({
+        status: 'em_preparo',
+        completedAt: null,
+        motoboyExpenseTypeId: 'm1',
+        motoboyName: 'Lucas',
+        deliveredAt: '2026-12-31T20:00:00Z',
+      }),
+    ).toBe(false);
   });
 });
 

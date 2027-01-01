@@ -45,13 +45,25 @@ const SAMPLE_PAYLOAD: BackupPayload = {
   },
 };
 
-function renderSettingsPage(isAdmin = true, onSaveSettings = vi.fn(async () => null)) {
+function renderSettingsPage(
+  isAdmin = true,
+  onSaveSettings = vi.fn(async () => null),
+  storeOverrides: Partial<NonNullable<Parameters<typeof SettingsPage>[0]['storeSettings']>> = {},
+) {
   return render(
     <SettingsPage
       ownerId="admin-1"
       isAdmin={isAdmin}
       currentUserEmail="admin@esfiha.com"
-      storeSettings={{ pixKey: '11999999999', pixMerchantName: 'Esfiha do Rubão', pixMerchantCity: 'São Paulo', queueResetGapMinutes: 15, updatedAt: '2026-12-21T10:00:00.000Z', updatedBy: 'admin@esfiha.com' }}
+      storeSettings={{
+        pixKey: '11999999999',
+        pixMerchantName: 'Esfiha do Rubão',
+        pixMerchantCity: 'São Paulo',
+        queueResetGapMinutes: 15,
+        updatedAt: '2026-12-21T10:00:00.000Z',
+        updatedBy: 'admin@esfiha.com',
+        ...storeOverrides,
+      }}
       settingsLoading={false}
       settingsError={null}
       onSaveSettings={onSaveSettings}
@@ -216,6 +228,28 @@ describe('SettingsPage', () => {
       }),
     );
     expect(await screen.findByRole('status')).toHaveTextContent(/Parâmetros de tempo e endereço salvos/i);
+  });
+
+  it('usa activeOperationDate do turno aberto ao confirmar zerar dia operacional', async () => {
+    const user = userEvent.setup();
+    resetOperationalDayMock.mockResolvedValue({
+      operationDate: '2026-12-30',
+      deletedOrdersCount: 2,
+      deletedStaffCount: 1,
+    });
+
+    renderSettingsPage(true, vi.fn(async () => null), {
+      shiftStatus: 'open',
+      activeOperationDate: '2026-12-30',
+    });
+
+    await user.click(screen.getByRole('button', { name: /Zerar numeração e testes de hoje/i }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('2026-12-30');
+    await user.click(screen.getByRole('button', { name: /Confirmar e zerar hoje/i }));
+
+    await waitFor(() => {
+      expect(resetOperationalDayMock).toHaveBeenCalledWith('2026-12-30');
+    });
   });
 });
 

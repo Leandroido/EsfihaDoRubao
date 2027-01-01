@@ -66,7 +66,15 @@ export function SettingsPage(props: SettingsPageProps) {
 
       {props.isAdmin && props.ownerId && <DataBackupCard ownerId={props.ownerId} />}
 
-      {props.isAdmin && <ResetDayCard />}
+      {props.isAdmin && (
+        <ResetDayCard
+          operationDate={
+            props.storeSettings?.shiftStatus === 'open' && props.storeSettings.activeOperationDate
+              ? props.storeSettings.activeOperationDate
+              : undefined
+          }
+        />
+      )}
 
       {props.isAdmin && <ErrorLogCard />}
 

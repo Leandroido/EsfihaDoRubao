@@ -77,7 +77,7 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
           result.created += 1; continue;
         }
         const clean = sanitizeForCollection(col, record, uid);
-        const docId = !clean ? '' : col === 'invitedUsers' ? String(clean.email) : col === 'customers' ? String(clean.phoneKey) : record.id.trim();
+        const docId = !clean ? '' : col === 'invitedUsers' ? String(clean.email) : col === 'customers' ? String(clean.phoneKey) : col === 'dailyStaff' ? `${String(clean.operationDate)}_${String(clean.staffMemberId)}` : record.id.trim();
         const missingStaffRef = col === 'dailyStaff' && clean && validStaffMemberIds && !validStaffMemberIds.has(String(clean.staffMemberId));
         if (!clean || missingStaffRef || (col !== 'invitedUsers' && !validId(docId))) { result.skipped += 1; continue; }
         const ref = doc(db, col, docId);
