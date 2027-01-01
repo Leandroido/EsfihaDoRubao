@@ -30,6 +30,7 @@ export interface DailyStaffEntry {
   staffRole: StaffRole;
   dailyRateCents: number;
   notes: string;
+  active: boolean;
   ownerId: string;
   createdAt: string;
   updatedAt: string;
@@ -43,6 +44,7 @@ export interface DailyStaffInput {
   staffRole: StaffRole;
   dailyRateCents: number;
   notes: string;
+  active?: boolean;
 }
 
 /** Resumo financeiro diário consolidando lucro bruto, custo com equipe e lucro líquido em centavos. */

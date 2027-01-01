@@ -5,6 +5,7 @@ import { NewOrderHeader } from '@/src/components/NewOrderHeader';
 import { NewOrderModals } from '@/src/components/NewOrderModals';
 import { NewOrderTabPrompt } from '@/src/components/NewOrderTabPrompt';
 import { OrderCheckoutForm } from '@/src/components/OrderCheckoutForm';
+import { useDailyEsfiheiros } from '@/src/hooks/useDailyEsfiheiros';
 import { useNewOrderSubmit } from '@/src/hooks/useNewOrderSubmit';
 import { useOrderTabs } from '@/src/hooks/useOrderTabs';
 import { usePendingZoneFees } from '@/src/hooks/usePendingZoneFees';
@@ -31,33 +32,30 @@ interface NewOrderPageProps {
 /** Tela de lançamento rápido com múltiplas abas de pedidos salvas em localStorage e edição de pedidos reabertos. */
 export function NewOrderPage(props: NewOrderPageProps) {
   const { ownerId, products, zones, storeSettings, focusSignal = 0, editOrderRequest = null } = props;
-  const [printOnSave, setPrintOnSave] = useState(true);
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
-  const [newTabModalOpen, setNewTabModalOpen] = useState(false);
-  const [pendingCloseTab, setPendingCloseTab] = useState<OrderDraftTab | null>(null);
-  const [focusQty, setFocusQty] = useState<{ productId: string; seq: number } | null>(null);
-  const [clearSearchSignal, setClearSearchSignal] = useState(0);
+  const [printOnSave, setPrintOnSave] = useState(true), [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [newTabModalOpen, setNewTabModalOpen] = useState(false), [pendingCloseTab, setPendingCloseTab] = useState<OrderDraftTab | null>(null);
+  const [focusQty, setFocusQty] = useState<{ productId: string; seq: number } | null>(null), [clearSearchSignal, setClearSearchSignal] = useState(0);
   const { pendingFeeZoneIds, togglePendingZoneFee } = usePendingZoneFees(zones);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const phoneInputRef = useRef<HTMLInputElement>(null);
-  const zoneFocusRef = useRef<(() => void) | null>(null);
-  const checkoutFirstFocusRef = useRef<(() => void) | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null), phoneInputRef = useRef<HTMLInputElement>(null);
+  const zoneFocusRef = useRef<(() => void) | null>(null), checkoutFirstFocusRef = useRef<(() => void) | null>(null);
   const lastEditSeqRef = useRef(0);
   const orderTabs = useOrderTabs(ownerId, zones, props.onUpsertCustomer);
   const hasActiveTab = orderTabs.activeTab !== null, editingOrder = orderTabs.activeTab?.editingOrder;
   const activeOperationDate = storeSettings?.shiftStatus === 'open' && isValidOperationDateIso(storeSettings.activeOperationDate) ? storeSettings.activeOperationDate.trim() : undefined;
   const isShiftOpen = Boolean(activeOperationDate);
+  const dailyEsfiheiros = useDailyEsfiheiros(ownerId, activeOperationDate ?? '', isShiftOpen);
+  const kitchenSettings = useMemo(() => ({ ...(storeSettings ?? {}), activeEsfiheirosCount: dailyEsfiheiros.activeCount }), [storeSettings, dailyEsfiheiros.activeCount]);
   const isSelectedZonePending = Boolean(orderTabs.draft.selectedZoneId && orderTabs.draft.selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(orderTabs.draft.selectedZoneId));
 
   const etaInfo = useMemo(() => {
     const load = orderTabs.draft.items.reduce((sum, item) => sum + resolveProductPrepWeight(products.find((p) => p.id === item.productId) ?? item) * item.quantity, 0);
-    const prepMinutes = calculatePrepTimeMinutes(0, load, storeSettings);
+    const prepMinutes = calculatePrepTimeMinutes(0, load, kitchenSettings);
     if (orderTabs.draft.fulfillmentType === 'retirada') return { etaMinutes: prepMinutes, prepMinutes, deliveryMinutes: undefined, usedDefaultZone: false };
     const neigh = orderTabs.draft.address.neighborhood.trim().toLowerCase();
     const zone = zones.find((z) => z.id === orderTabs.draft.selectedZoneId) ?? (neigh ? zones.find((z) => z.neighborhood.trim().toLowerCase() === neigh) : undefined);
     const deliveryMinutes = resolveZoneDeliveryMinutes(zone, storeSettings);
     return { etaMinutes: calculateDeliveryEtaMinutes({ prepMinutes, stops: [{ minutes: deliveryMinutes, region: zone?.region }] }), prepMinutes, deliveryMinutes, usedDefaultZone: !(typeof zone?.estimatedDeliveryMinutes === 'number' && zone.estimatedDeliveryMinutes > 0) };
-  }, [orderTabs.draft.items, orderTabs.draft.fulfillmentType, orderTabs.draft.selectedZoneId, orderTabs.draft.address.neighborhood, products, zones, storeSettings]);
+  }, [orderTabs.draft.items, orderTabs.draft.fulfillmentType, orderTabs.draft.selectedZoneId, orderTabs.draft.address.neighborhood, products, zones, storeSettings, kitchenSettings]);
   const submit = useNewOrderSubmit({
     activeTab: orderTabs.activeTab, draft: orderTabs.draft, deliveryFeeCents: orderTabs.deliveryFeeCents, printOnSave,
     isModalOpen: newTabModalOpen || Boolean(pendingCloseTab), isShiftOpen, activeOperationDate, products, ingredients: props.ingredients, packagingRules: props.packagingRules, phoneInputRef, zoneFocusRef,

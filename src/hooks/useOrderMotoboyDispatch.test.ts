@@ -39,6 +39,7 @@ function makeMotoboy(id: string, name: string, staffMemberId = `et-${id}`): Dail
     staffRole: 'motoboy',
     dailyRateCents: 8000,
     notes: '',
+    active: true,
     ownerId: 'u1',
     createdAt: '2026-12-27T18:00:00.000Z',
     updatedAt: '2026-12-27T18:00:00.000Z',
@@ -147,25 +148,28 @@ describe('useOrderMotoboyDispatch', () => {
     expect(assignMotoboy).toHaveBeenCalledWith('ord-1', { expenseTypeId: 'm2', name: 'Pedro' });
   });
 
-  it('bloqueia saída para entrega quando não há motoboy registrado e orienta atendente e administrador', async () => {
+  it('abre despacho sem motoboy quando não há motoboy ativo e orienta ao tentar pré-vincular', async () => {
     const changeStatus = vi.fn(async () => true);
     const order = makeOrder();
 
     const attendant = renderHook(() =>
       useOrderMotoboyDispatch({ orders: [order], motoboys: [], changeStatus, isAdmin: false }),
     );
-    await act(async () => { attendant.result.current.handleChangeStatus('ord-1', 'saiu_para_entrega'); });
-    expect(changeStatus).not.toHaveBeenCalled();
-    expect(attendant.result.current.noticeTone).toBe('warning');
-    expect(attendant.result.current.notice).toMatch(/Peça ao administrador para inserir o motoboy/i);
+    act(() => { attendant.result.current.handleChangeStatus('ord-1', 'saiu_para_entrega'); });
+    expect(attendant.result.current.pendingPick).toEqual({ order, options: [], mode: 'dispatch' });
+
+    await act(async () => { attendant.result.current.confirmMotoboy(null); });
+    expect(changeStatus).toHaveBeenCalledWith('ord-1', 'saiu_para_entrega', null);
+    expect(attendant.result.current.notice).toMatch(/saiu para entrega sem motoboy/i);
 
     act(() => { attendant.result.current.requestSelectMotoboy(order); });
+    expect(attendant.result.current.noticeTone).toBe('warning');
     expect(attendant.result.current.notice).toMatch(/Peça ao administrador para inserir o motoboy/i);
 
     const admin = renderHook(() =>
       useOrderMotoboyDispatch({ orders: [order], motoboys: [], changeStatus, isAdmin: true }),
     );
-    await act(async () => { admin.result.current.handleChangeStatus('ord-1', 'saiu_para_entrega'); });
+    act(() => { admin.result.current.requestSelectMotoboy(order); });
     expect(admin.result.current.notice).toMatch(/Insira o motoboy em Abrir o Serviço/i);
   });
 

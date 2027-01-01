@@ -93,14 +93,14 @@ describe('DailyFeesModal', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('separa taxas por motoboy com subtotal e deixa pedidos sem vínculo por último', () => {
+  it('separa taxas por motoboy com subtotal e deixa pedidos sem motoboy por último', () => {
     const groupedReport: DailyFeesReport = {
       date: '2026-12-21',
       totalFeesCents: 2000,
       orders: [
         { ...REPORT.orders[0], id: 'o1', motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A', deliveryFeeCents: 600 },
         { ...REPORT.orders[1], id: 'o2', motoboyExpenseTypeId: 'm2', motoboyName: 'Motoboy B', deliveryFeeCents: 700 },
-        { ...REPORT.orders[0], id: 'o3', orderNumber: '2100-00', deliveryFeeCents: 700 },
+        { ...REPORT.orders[0], id: 'o3', orderNumber: '2100-00', motoboyExpenseTypeId: null, motoboyName: null, deliveryFeeCents: 700 },
       ],
     };
 
@@ -118,9 +118,9 @@ describe('DailyFeesModal', () => {
     const text = screen.getByRole('article', { name: /Relatório térmico das taxas do dia/i }).textContent ?? '';
     expect(text).toContain('Motoboy A');
     expect(text).toContain('Motoboy B');
-    expect(text).toContain('Sem motoboy vinculado');
+    expect(text).toContain('Sem motoboy');
     expect(text.indexOf('Motoboy A')).toBeLessThan(text.indexOf('Motoboy B'));
-    expect(text.indexOf('Motoboy B')).toBeLessThan(text.indexOf('Sem motoboy vinculado'));
+    expect(text.indexOf('Motoboy B')).toBeLessThan(text.indexOf('Sem motoboy'));
   });
 
   it('exibe resumo financeiro (Diária, Taxas e TOTAL GERAL) apenas uma vez no rodapé sem bloco duplicado', () => {

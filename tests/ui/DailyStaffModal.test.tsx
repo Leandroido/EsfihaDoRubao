@@ -46,6 +46,7 @@ const EXISTING_ENTRIES: DailyStaffEntry[] = [
     staffRole: 'motoboy',
     dailyRateCents: 8000,
     notes: 'Noite',
+    active: true,
     ownerId: 'u1',
     createdAt: '',
     updatedAt: '',
@@ -152,5 +153,69 @@ describe('DailyStaffModal', () => {
     expect(screen.getByText(/Cadastros > Equipe/i)).toBeInTheDocument();
     expect(screen.getByText('Nenhum membro escalado neste dia.')).toBeInTheDocument();
     expect(screen.getByText(/Cadastre os custos dos ingredientes/i)).toBeInTheDocument();
+  });
+
+  it('permite inativar membro com ajuste proporcional de diária/observação e reativar em um clique', async () => {
+    const user = userEvent.setup();
+    const onEdit = vi.fn(async () => null);
+    const onToggleActive = vi.fn(async () => null);
+
+    const { rerender } = render(
+      <DailyStaffModal
+        open
+        dateIso="2026-12-21"
+        staffMembers={STAFF_MEMBERS}
+        entries={EXISTING_ENTRIES}
+        loading={false}
+        error={null}
+        profitSummary={SUMMARY}
+        onAdd={vi.fn(async () => null)}
+        onEdit={onEdit}
+        onToggleActive={onToggleActive}
+        onRemove={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Ativo')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Inativar Carlos no turno' }));
+    expect(onToggleActive).toHaveBeenCalledWith('ds-1', false);
+
+    const rateInput = screen.getByLabelText('Nova diária para Carlos');
+    const notesInput = screen.getByLabelText('Observação para Carlos');
+    await user.clear(rateInput);
+    await user.type(rateInput, '40,00');
+    await user.clear(notesInput);
+    await user.type(notesInput, 'Saiu mais cedo');
+    await user.click(screen.getByRole('button', { name: 'OK' }));
+
+    expect(onEdit).toHaveBeenCalledWith('ds-1', {
+      staffName: 'Carlos',
+      staffRole: 'motoboy',
+      dailyRateCents: 4000,
+      notes: 'Saiu mais cedo',
+    });
+
+    rerender(
+      <DailyStaffModal
+        open
+        dateIso="2026-12-21"
+        staffMembers={STAFF_MEMBERS}
+        entries={[{ ...EXISTING_ENTRIES[0], active: false, dailyRateCents: 4000, notes: 'Saiu mais cedo' }]}
+        loading={false}
+        error={null}
+        profitSummary={{ ...SUMMARY, totalStaffCostCents: 4000, netProfitCents: 21000 }}
+        onAdd={vi.fn(async () => null)}
+        onEdit={onEdit}
+        onToggleActive={onToggleActive}
+        onRemove={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Inativo')).toBeInTheDocument();
+    expect(screen.getByText(/0 ativo\(s\) de 1/i)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reativar Carlos no turno' }));
+    expect(onToggleActive).toHaveBeenCalledWith('ds-1', true);
   });
 });

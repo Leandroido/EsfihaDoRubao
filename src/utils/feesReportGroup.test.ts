@@ -28,7 +28,7 @@ describe('groupFeesByMotoboy', () => {
   it('agrupa por motoboy ordenado alfabeticamente, soma subtotais e deixa sem vínculo por último', () => {
     const orders: Order[] = [
       { ...BASE_ORDER, id: 'o1', deliveryFeeCents: 700, motoboyExpenseTypeId: 'm2', motoboyName: 'Motoboy B' },
-      { ...BASE_ORDER, id: 'o2', deliveryFeeCents: 500 },
+      { ...BASE_ORDER, id: 'o2', deliveryFeeCents: 500, motoboyExpenseTypeId: null, motoboyName: null },
       { ...BASE_ORDER, id: 'o3', deliveryFeeCents: 600, motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A' },
       { ...BASE_ORDER, id: 'o4', deliveryFeeCents: 800, motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A' },
     ];
@@ -37,7 +37,7 @@ describe('groupFeesByMotoboy', () => {
     expect(groups.map((g) => ({ label: g.label, count: g.orders.length, total: g.totalFeesCents, isUnassigned: g.isUnassigned }))).toEqual([
       { label: 'Motoboy A', count: 2, total: 1400, isUnassigned: false },
       { label: 'Motoboy B', count: 1, total: 700, isUnassigned: false },
-      { label: 'Sem motoboy vinculado', count: 1, total: 500, isUnassigned: true },
+      { label: 'Sem motoboy', count: 1, total: 500, isUnassigned: true },
     ]);
   });
 
@@ -61,7 +61,7 @@ describe('groupFeesByMotoboy', () => {
     }))).toEqual([
       { label: 'João', hasDailyEntry: true, dailyAmountCents: 8000, totalFeesCents: 600, totalPayoutCents: 8600 },
       { label: 'pedro', hasDailyEntry: true, dailyAmountCents: 6000, totalFeesCents: 700, totalPayoutCents: 6700 },
-      { label: 'Sem motoboy vinculado', hasDailyEntry: false, dailyAmountCents: 0, totalFeesCents: 500, totalPayoutCents: 500 },
+      { label: 'Sem motoboy', hasDailyEntry: false, dailyAmountCents: 0, totalFeesCents: 500, totalPayoutCents: 500 },
     ]);
   });
 });

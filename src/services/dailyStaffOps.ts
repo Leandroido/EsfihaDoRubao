@@ -40,16 +40,16 @@ export async function fetchLatestDailyStaffBefore(
   }
 }
 
-/** Assina apenas os motoboys escalados no dia (permitido a qualquer usuário autorizado). */
-export function subscribeDailyMotoboysByDate(
+function subscribeDailyStaffRoleByDate(
   operationDate: string,
+  staffRole: 'motoboy' | 'esfiheiro',
   onData: (items: DailyStaffEntry[]) => void,
   onError: (error: Error) => void,
 ): Unsubscribe {
   const baseQuery = query(
     collection(db, COLLECTION_NAME),
     where('operationDate', '==', operationDate),
-    where('staffRole', '==', 'motoboy'),
+    where('staffRole', '==', staffRole),
   );
   return subscribeChunkedQuery(
     COLLECTION_NAME,
@@ -58,4 +58,22 @@ export function subscribeDailyMotoboysByDate(
     (items) => onData([...items].sort((a, b) => a.staffName.localeCompare(b.staffName, 'pt-BR') || a.id.localeCompare(b.id))),
     onError,
   );
+}
+
+/** Assina apenas os motoboys escalados no dia (permitido a qualquer usuário autorizado). */
+export function subscribeDailyMotoboysByDate(
+  operationDate: string,
+  onData: (items: DailyStaffEntry[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return subscribeDailyStaffRoleByDate(operationDate, 'motoboy', onData, onError);
+}
+
+/** Assina apenas os esfiheiros escalados no dia para cálculo automático da bancada (permitido a qualquer usuário autorizado). */
+export function subscribeDailyEsfiheirosByDate(
+  operationDate: string,
+  onData: (items: DailyStaffEntry[]) => void,
+  onError: (error: Error) => void,
+): Unsubscribe {
+  return subscribeDailyStaffRoleByDate(operationDate, 'esfiheiro', onData, onError);
 }

@@ -16,6 +16,7 @@ const ENTRY: DailyStaffEntry = {
   staffRole: 'motoboy',
   dailyRateCents: 8000,
   notes: '',
+  active: true,
   ownerId: 'u1',
   createdAt: '',
   updatedAt: '',
@@ -24,14 +25,16 @@ const ENTRY: DailyStaffEntry = {
 describe('useDailyMotoboys', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('assina motoboys do dia para vínculo nos pedidos', () => {
+  it('assina apenas motoboys ativos para despacho e mantém todos em allMotoboys', () => {
+    const inactive: DailyStaffEntry = { ...ENTRY, id: 'd2', staffMemberId: 'm2', staffName: 'Motoboy 2', active: false };
     vi.mocked(subscribeDailyMotoboysByDate).mockImplementation((_date, onData) => {
-      onData([ENTRY]);
+      onData([ENTRY, inactive]);
       return vi.fn();
     });
 
     const { result } = renderHook(() => useDailyMotoboys('u1', '2026-12-27'));
     expect(result.current.motoboys).toEqual([ENTRY]);
+    expect(result.current.allMotoboys).toEqual([ENTRY, inactive]);
     expect(result.current.error).toBeNull();
   });
 

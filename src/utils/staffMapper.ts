@@ -45,6 +45,7 @@ export function buildDailyStaffPayload(input: DailyStaffInput) {
     staffRole: normalizeStaffRole(input.staffRole),
     dailyRateCents: Math.max(0, Math.trunc(input.dailyRateCents)),
     notes: sanitizeText(input.notes, 200),
+    active: input.active !== false,
   };
 }
 
@@ -62,6 +63,7 @@ export function mapFirestoreDocToDailyStaff(
     staffRole: normalizeStaffRole(data.staffRole),
     dailyRateCents: typeof data.dailyRateCents === 'number' ? Math.trunc(data.dailyRateCents) : 0,
     notes: String(data.notes ?? ''),
+    active: data.active !== false,
     ownerId: String(data.ownerId ?? ''),
     createdAt: timestampToIso(data.createdAt),
     updatedAt: timestampToIso(data.updatedAt),

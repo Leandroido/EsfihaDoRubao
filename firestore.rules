@@ -295,7 +295,7 @@ service cloud.firestore {
         discount is int && discount >= (isApp ? -10000000 : 0) &&
         data.totalCents == data.subtotalCents + data.deliveryFeeCents - discount &&
         (custPaid == null ? !isAppCash : (custPaid is int && custPaid >= (isAppCash ? 1 : 0) && custPaid <= 10000000)) &&
-        (profit == null ? !isApp : (profit is int && profit >= 0 && profit <= 10000000 && (!isApp || data.totalCents == profit))) &&
+        (profit == null ? !isApp : (profit is int && profit >= 0 && profit <= 10000000 && data.totalCents == profit)) &&
         (isApp
           ? data.paymentMethod in [data.channel, 'dinheiro']
           : data.paymentMethod in ['pix', 'cartao_credito', 'cartao_debito', 'a_prazo', 'dinheiro']) &&
@@ -475,6 +475,7 @@ service cloud.firestore {
         data.staffRole in ['esfiheiro', 'ajudante', 'atendente', 'motoboy', 'gerente'] &&
         data.dailyRateCents is int && data.dailyRateCents >= 0 && data.dailyRateCents <= 1000000 &&
         data.notes is string && data.notes.size() <= 200 &&
+        (!('active' in data) || data.active is bool) &&
         isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -483,12 +484,12 @@ service cloud.firestore {
     function canReadDailyStaff(email, data) {
       let userDoc = get(/databases/$(database)/documents/invitedUsers/$(email));
       return userDoc != null && userDoc.data.active == true &&
-        (userDoc.data.role == 'admin' || data.staffRole == 'motoboy');
+        (userDoc.data.role == 'admin' || data.staffRole in ['motoboy', 'esfiheiro']);
     }
 
     function isValidDailyStaffUpdate(data, existing) {
       let diff = data.diff(existing).affectedKeys();
-      return diff.hasOnly(['staffName', 'staffRole', 'dailyRateCents', 'notes', 'updatedAt']) &&
+      return diff.hasOnly(['staffName', 'staffRole', 'dailyRateCents', 'notes', 'active', 'updatedAt']) &&
         isValidDailyStaff(data);
     }
 
@@ -747,7 +748,7 @@ service cloud.firestore {
       allow list: if isGoogleVerified() &&
         canReadDailyStaff(request.auth.token.email.lower(), resource.data);
       allow create: if isAdmin() && isValidId(entryId) &&
-        request.resource.data.keys().hasOnly(['operationDate', 'staffMemberId', 'staffName', 'staffRole', 'dailyRateCents', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['operationDate', 'staffMemberId', 'staffName', 'staffRole', 'dailyRateCents', 'notes', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&

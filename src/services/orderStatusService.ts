@@ -54,7 +54,7 @@ export async function updateOrderStatus(
   const isRollbackFromReady = status === 'em_preparo' && existingOrder?.status === 'pronto';
   const motoboyFields = status === 'saiu_para_entrega' && motoboyMeta
     ? { motoboyExpenseTypeId: String(motoboyMeta.expenseTypeId ?? '').trim().slice(0, 128), motoboyName: String(motoboyMeta.name ?? '').trim().slice(0, 80) }
-    : isRollbackFromDispatch || (motoboyMeta === null && status === 'cancelado')
+    : isRollbackFromDispatch || (motoboyMeta === null && (status === 'cancelado' || status === 'saiu_para_entrega'))
       ? { motoboyExpenseTypeId: null, motoboyName: null }
       : {};
   const clearTimings = isRollbackFromDispatch ? { readyAt: deleteField(), dispatchedAt: deleteField(), deliveredAt: deleteField() } : isRollbackFromReady ? { readyAt: deleteField() } : {};

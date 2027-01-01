@@ -5,6 +5,7 @@ import { NewOrderPage } from '@/src/pages/NewOrderPage';
 import type { AddressSuggestion } from '@/src/services/addressLookupService';
 import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
 import type { StoreSettings } from '@/src/types/settings';
+import type { DailyStaffEntry } from '@/src/types/staff';
 
 const createOrderMock = vi.fn(async (_ownerId: string, input: Record<string, unknown>) => ({
   ...input,
@@ -29,6 +30,14 @@ let mockStreetSuggestions: AddressSuggestion[] = [];
 vi.mock('@/src/services/addressLookupService', () => ({
   fetchAddressByCep: vi.fn(),
   searchAddressesByStreet: vi.fn(async () => mockStreetSuggestions),
+}));
+
+let mockDailyEsfiheiros: DailyStaffEntry[] = [];
+vi.mock('@/src/services/dailyStaffOps', () => ({
+  subscribeDailyEsfiheirosByDate: vi.fn((_date: string, onData: (items: DailyStaffEntry[]) => void) => {
+    onData(mockDailyEsfiheiros);
+    return vi.fn();
+  }),
 }));
 
 const PRODUCTS: Product[] = [
@@ -60,6 +69,7 @@ describe('NewOrderPage', () => {
     localStorage.clear();
     createOrderMock.mockClear();
     mockStreetSuggestions = [];
+    mockDailyEsfiheiros = [];
   });
 
   it('pede nome ao abrir sem abas, usa Pedido 1 se vazio e foca Buscar item', async () => {
@@ -1358,6 +1368,35 @@ describe('NewOrderPage', () => {
       expect.objectContaining({
         operationDate: '2026-12-31',
       }),
+    );
+  });
+
+  it('recalcula previsão da bancada considerando apenas esfiheiros ativos do turno', async () => {
+    const user = userEvent.setup();
+    mockDailyEsfiheiros = [
+      { id: '2026-12-22_e1', operationDate: '2026-12-22', staffMemberId: 'e1', staffName: 'Esf 1', staffRole: 'esfiheiro', dailyRateCents: 10000, notes: '', active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: '2026-12-22_e2', operationDate: '2026-12-22', staffMemberId: 'e2', staffName: 'Esf 2', staffRole: 'esfiheiro', dailyRateCents: 10000, notes: '', active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: '2026-12-22_e3', operationDate: '2026-12-22', staffMemberId: 'e3', staffName: 'Esf 3', staffRole: 'esfiheiro', dailyRateCents: 5000, notes: 'Saiu mais cedo', active: false, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={{ ...OPEN_SHIFT_SETTINGS, prepStaffCount: 1 }}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    await openFirstTab(user, 'Bancada Auto');
+    await user.click(screen.getByRole('radio', { name: 'Retirada' }));
+    await user.type(screen.getByRole('searchbox', { name: /Buscar item do cardápio/i }), 'Carne');
+    await user.keyboard('{ArrowRight}');
+
+    // 1 forma: bancada (17 / 2 ativos = 8.5) + forno 7 + embalagem 3 = 18.5 -> 19 min (ignora o inativo)
+    expect(screen.getByText(/Previsão total:/i).parentElement?.parentElement).toHaveTextContent(
+      /Previsão total:\s*~19 min.*\(Cozinha: 19 min · Retirada\)/i,
     );
   });
 });

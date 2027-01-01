@@ -22,6 +22,7 @@ const makeEntry = (overrides: Partial<DailyStaffEntry> = {}): DailyStaffEntry =>
   staffRole: 'motoboy',
   dailyRateCents: 8000,
   notes: '',
+  active: true,
   ownerId: 'u1',
   createdAt: '2026-12-21T18:00:00.000Z',
   updatedAt: '2026-12-21T18:00:00.000Z',

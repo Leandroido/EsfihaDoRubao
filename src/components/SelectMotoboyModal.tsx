@@ -17,7 +17,7 @@ export function SelectMotoboyModal({
   if (!order) return null;
 
   const isAssign = mode === 'assign';
-  const unlinkLabel = isAssign ? (order.motoboyName ? 'Remover vínculo' : 'Sem motoboy') : 'Sair sem vincular motoboy';
+  const unlinkLabel = isAssign ? (order.motoboyName ? 'Remover vínculo' : 'Sem motoboy') : 'Despachar sem motoboy';
 
   return (
     <div
@@ -49,9 +49,15 @@ export function SelectMotoboyModal({
         </div>
 
         <div className="space-y-3 overflow-y-auto px-5 py-4">
-          <p className="rounded-xl border border-[#E6E2DC] bg-white px-3.5 py-2.5 text-xs text-[#5C534E]">
-            Escolha o motoboy para vincular a este pedido. A escala da equipe do dia não é alterada automaticamente.
-          </p>
+          {options.length === 0 ? (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              Nenhum motoboy ativo na escala do turno. Você pode despachar sem motoboy ou cancelar para ajustar a equipe do dia.
+            </p>
+          ) : (
+            <p className="rounded-xl border border-[#E6E2DC] bg-white px-3.5 py-2.5 text-xs text-[#5C534E]">
+              Escolha o motoboy para vincular a este pedido. A escala da equipe do dia não é alterada automaticamente.
+            </p>
+          )}
 
           <ul className="space-y-2">
             {options.map((motoboy) => {

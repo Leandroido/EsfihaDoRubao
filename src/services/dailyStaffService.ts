@@ -67,19 +67,19 @@ export async function createDailyStaff(ownerId: string, input: DailyStaffInput):
   }
 }
 
-/** Atualiza nome snapshot, cargo, diária ou observação de um lançamento da equipe do dia. */
+/** Atualiza nome snapshot, cargo, diária, observação ou status ativo de um lançamento da equipe do dia. */
 export async function updateDailyStaff(
   id: string,
-  patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'>,
+  patch: Partial<Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes' | 'active'>>,
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, COLLECTION_NAME, id), {
-      staffName: patch.staffName.trim().slice(0, 80),
-      staffRole: patch.staffRole,
-      dailyRateCents: Math.max(0, Math.trunc(patch.dailyRateCents)),
-      notes: patch.notes.trim().slice(0, 200),
-      updatedAt: serverTimestamp(),
-    });
+    const payload: Record<string, unknown> = { updatedAt: serverTimestamp() };
+    if (patch.staffName !== undefined) payload.staffName = patch.staffName.trim().slice(0, 80);
+    if (patch.staffRole !== undefined) payload.staffRole = patch.staffRole;
+    if (patch.dailyRateCents !== undefined) payload.dailyRateCents = Math.max(0, Math.trunc(patch.dailyRateCents));
+    if (patch.notes !== undefined) payload.notes = patch.notes.trim().slice(0, 200);
+    if (typeof patch.active === 'boolean') payload.active = patch.active;
+    await updateDoc(doc(db, COLLECTION_NAME, id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${id}`);
   }

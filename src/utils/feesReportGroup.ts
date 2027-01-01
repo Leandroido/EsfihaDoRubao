@@ -13,7 +13,7 @@ export interface MotoboyFeesGroup {
 }
 
 const UNASSIGNED_KEY = '__sem_motoboy__';
-const UNASSIGNED_LABEL = 'Sem motoboy vinculado';
+const UNASSIGNED_LABEL = 'Sem motoboy';
 
 function findDailyAmount(
   entries: readonly DailyFeesMotoboyEntry[] | undefined,
@@ -41,11 +41,11 @@ export function groupFeesByMotoboy(
   const map = new Map<string, MotoboyFeesGroup>();
 
   for (const order of orders) {
-    const hasMotoboy = Boolean(order.motoboyName?.trim());
+    const hasMotoboy = order.motoboyExpenseTypeId !== null && Boolean(order.motoboyName?.trim() || order.motoboyExpenseTypeId?.trim());
     const key = hasMotoboy
       ? (order.motoboyExpenseTypeId?.trim() || order.motoboyName!.trim().toLowerCase())
       : UNASSIGNED_KEY;
-    const label = hasMotoboy ? order.motoboyName!.trim() : UNASSIGNED_LABEL;
+    const label = hasMotoboy ? (order.motoboyName?.trim() || order.motoboyExpenseTypeId!.trim()) : UNASSIGNED_LABEL;
 
     const existing = map.get(key);
     if (existing) {

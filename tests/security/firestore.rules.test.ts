@@ -705,7 +705,7 @@ describe('firestore.rules invariants & optimization', () => {
     expect(shiftFn).toContain("activeOperationDate");
     expect(staffBlock).toContain('allow delete: if isValidId(entryId) && isAdmin()');
     expect(staffBlock).toContain("entryId == request.resource.data.operationDate + '_' + request.resource.data.staffMemberId");
-    expect(canReadFn).toContain("userDoc.data.role == 'admin' || data.staffRole == 'motoboy'");
+    expect(canReadFn).toContain("userDoc.data.role == 'admin' || data.staffRole in ['motoboy', 'esfiheiro']");
 
     expect(orderUpdateFn).toContain("existing.status in ['saiu_para_entrega', 'concluido']");
 
@@ -741,6 +741,43 @@ describe('firestore.rules invariants & optimization', () => {
         deliveredAt: '2026-12-31T20:00:00Z',
       }),
     ).toBe(false);
+  });
+
+  it('permite leitura de esfiheiro por atendente e atualização bidirecional de active (true <-> false) pelo admin em dailyStaff', () => {
+    const validStaffFn = extractFunctionBody('isValidDailyStaff');
+    const validStaffUpdateFn = extractFunctionBody('isValidDailyStaffUpdate');
+    const staffBlock = extractMatchBlock('match /dailyStaff/{entryId}');
+
+    expect(validStaffFn).toContain("(!('active' in data) || data.active is bool)");
+    expect(validStaffUpdateFn).toContain("'active'");
+    expect(staffBlock).toContain("'active'");
+    expect(staffBlock).toContain('allow update: if isAdmin()');
+
+    const canReadDailyStaffSim = (user: { active: boolean; role: 'admin' | 'atendente' } | null, staffRole: string) =>
+      Boolean(user && user.active && (user.role === 'admin' || staffRole === 'motoboy' || staffRole === 'esfiheiro'));
+
+    expect(canReadDailyStaffSim({ active: true, role: 'atendente' }, 'esfiheiro')).toBe(true);
+    expect(canReadDailyStaffSim({ active: true, role: 'atendente' }, 'motoboy')).toBe(true);
+    expect(canReadDailyStaffSim({ active: true, role: 'atendente' }, 'gerente')).toBe(false);
+    expect(canReadDailyStaffSim({ active: true, role: 'atendente' }, 'ajudante')).toBe(false);
+    expect(canReadDailyStaffSim({ active: true, role: 'admin' }, 'gerente')).toBe(true);
+
+    const allowedUpdateKeys = new Set(['staffName', 'staffRole', 'dailyRateCents', 'notes', 'active', 'updatedAt']);
+    const simulateDailyStaffActiveUpdate = (
+      role: 'admin' | 'atendente',
+      existingActive: boolean,
+      nextActive: unknown,
+    ) => {
+      if (role !== 'admin') return false;
+      if (typeof nextActive !== 'boolean') return false;
+      const diff = ['active', 'updatedAt'];
+      return diff.every((k) => allowedUpdateKeys.has(k)) && existingActive !== nextActive;
+    };
+
+    expect(simulateDailyStaffActiveUpdate('admin', true, false)).toBe(true);
+    expect(simulateDailyStaffActiveUpdate('admin', false, true)).toBe(true);
+    expect(simulateDailyStaffActiveUpdate('atendente', true, false)).toBe(false);
+    expect(simulateDailyStaffActiveUpdate('admin', true, 'false')).toBe(false);
   });
 });
 

@@ -18,7 +18,8 @@ interface OrdersQueueModalsProps {
   pendingDeleteOrder: Order | null; deleting: boolean;
   pendingReopenCredit: Order | null; reopening: boolean;
   onAddStaff: (input: DailyStaffInput) => Promise<string | null>;
-  onEditStaff: (id: string, patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'>) => Promise<string | null>;
+  onEditStaff: (id: string, patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'> & { active?: boolean }) => Promise<string | null>;
+  onToggleStaffActive?: (id: string, active: boolean) => Promise<string | null>;
   onRemoveStaff: (id: string) => void;
   onCopyPreviousStaff: () => Promise<{ copiedCount: number; sourceDate?: string; error?: string }>;
   onOpenShiftConfirm: (dateStr: string) => Promise<string | null>;
@@ -39,7 +40,8 @@ export function OrdersQueueModals(p: OrdersQueueModalsProps) {
             open={p.staffModalOpen} dateIso={p.dateIso} staffMembers={p.staffMembers}
             entries={p.dailyStaffEntries} loading={p.dailyStaffLoading} error={p.dailyStaffError ?? p.staffMembersError}
             profitSummary={p.profitSummary} onAdd={p.onAddStaff} onEdit={p.onEditStaff}
-            onRemove={p.onRemoveStaff} onCopyPrevious={p.onCopyPreviousStaff} onClose={p.onCloseStaffModal}
+            onToggleActive={p.onToggleStaffActive} onRemove={p.onRemoveStaff}
+            onCopyPrevious={p.onCopyPreviousStaff} onClose={p.onCloseStaffModal}
           />
           <OpenShiftModal
             open={p.openShiftModalOpen} ownerId={p.ownerId} staffMembers={p.staffMembers}

@@ -53,6 +53,7 @@ describe('staffMapper', () => {
       staffRole: 'motoboy',
       dailyRateCents: 8000,
       notes: 'Turno noite',
+      active: true,
     });
 
     const mapped = mapFirestoreDocToDailyStaff('e1', {
@@ -66,5 +67,18 @@ describe('staffMapper', () => {
     }, ts);
     expect(mapped.id).toBe('e1');
     expect(mapped.staffRole).toBe('ajudante');
+    expect(mapped.active).toBe(true);
+
+    const inactive = mapFirestoreDocToDailyStaff('e2', {
+      operationDate: '2026-12-21',
+      staffMemberId: 'm2',
+      staffName: 'Pedro',
+      staffRole: 'esfiheiro',
+      dailyRateCents: 9000,
+      notes: 'Saiu cedo',
+      active: false,
+      ownerId: 'u1',
+    }, ts);
+    expect(inactive.active).toBe(false);
   });
 });

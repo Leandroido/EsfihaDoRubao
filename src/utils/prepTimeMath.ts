@@ -8,7 +8,7 @@ export const DEFAULT_PREP_STAFF_COUNT = 1, DEFAULT_OVEN_BAKE_MINUTES = 7, DEFAUL
 
 type TimestampLike = string | number | null | undefined;
 type PrepWeightInput = { prepWeight?: number; category?: ProductCategory; priceCents?: number; unitPriceCents?: number; isGift?: boolean };
-export type KitchenPrepSettings = Pick<StoreSettings, 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'prepStaffCount' | 'ovenBakeMinutes' | 'packagingMinutes' | 'queueResetGapMinutes'>;
+export type KitchenPrepSettings = Pick<StoreSettings, 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'prepStaffCount' | 'ovenBakeMinutes' | 'packagingMinutes' | 'queueResetGapMinutes'> & { activeEsfiheirosCount?: number };
 export type QueueOrderInput = { status: string; createdAt?: TimestampLike; items: ReadonlyArray<{ productId: string; quantity: number; unitPriceCents?: number; isGift?: boolean }> };
 export interface DeliveryStopTiming { minutes: number; region?: DeliveryRegion; }
 
@@ -16,6 +16,8 @@ const isPositive = (v: number | undefined): v is number => typeof v === 'number'
 const nonNeg = (v: number | undefined, fallback = 0): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : fallback);
 const posOr = (v: number | undefined, fallback: number): number => (isPositive(v) ? v : fallback);
 const toMs = (v: TimestampLike): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null));
+export const countActiveEsfiheiros = (entries: ReadonlyArray<{ staffRole: string; active?: boolean }>): number => entries.filter((e) => e.staffRole === 'esfiheiro' && e.active !== false).length;
+export const resolvePrepStaffCount = (settings?: KitchenPrepSettings | null): number => (isPositive(settings?.activeEsfiheirosCount) ? settings.activeEsfiheirosCount : posOr(settings?.prepStaffCount, DEFAULT_PREP_STAFF_COUNT));
 
 /** Retorna o peso de preparo do produto; usa 0 para bebida/brinde e 1 nos demais quando ausente. */
 export function resolveProductPrepWeight(item: PrepWeightInput): number {
@@ -38,7 +40,7 @@ export function calculatePrepTimeMinutes(queueLoad: number, newOrderLoad: number
   const totalUnits = nonNeg(queueLoad) + nonNeg(newOrderLoad);
   if (totalUnits <= 0) return 0;
   const trays = Math.ceil(totalUnits / posOr(settings?.esfihasPerTray, DEFAULT_ESFIHAS_PER_TRAY));
-  const bench = (trays * posOr(settings?.trayPrepMinutes, DEFAULT_TRAY_PREP_MINUTES)) / posOr(settings?.prepStaffCount, DEFAULT_PREP_STAFF_COUNT);
+  const bench = (trays * posOr(settings?.trayPrepMinutes, DEFAULT_TRAY_PREP_MINUTES)) / resolvePrepStaffCount(settings);
   const oven = Math.ceil(trays / posOr(settings?.ovenTrayCapacity, DEFAULT_OVEN_TRAY_CAPACITY)) * posOr(settings?.ovenBakeMinutes, DEFAULT_OVEN_BAKE_MINUTES);
   return Math.ceil(bench + oven + nonNeg(settings?.packagingMinutes, DEFAULT_PACKAGING_MINUTES));
 }

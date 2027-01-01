@@ -23,11 +23,17 @@ export function useOrderMotoboyDispatch({
   const [noticeTone, setNoticeTone] = useState<'info' | 'warning'>('info');
   const showNotice = (msg: string | null, tone: 'info' | 'warning' = 'info') => { setNotice(msg); setNoticeTone(tone); };
 
-  const dispatchWithMotoboy = async (order: Order, motoboy: DailyStaffEntry, prefix = '') => {
+  const dispatchWithMotoboy = async (order: Order, motoboy: DailyStaffEntry | null, prefix = '') => {
     setPendingPick(null);
-    const meta: OrderMotoboyMeta = { expenseTypeId: motoboy.staffMemberId, name: motoboy.staffName };
+    const meta: OrderMotoboyMeta | null = motoboy
+      ? { expenseTypeId: motoboy.staffMemberId, name: motoboy.staffName }
+      : null;
     if (!(await changeStatus(order.id, 'saiu_para_entrega', meta))) return;
-    showNotice(`${prefix}Pedido #${order.orderNumber} saiu com ${motoboy.staffName}.`);
+    showNotice(
+      motoboy
+        ? `${prefix}Pedido #${order.orderNumber} saiu com ${motoboy.staffName}.`
+        : `${prefix}Pedido #${order.orderNumber} saiu para entrega sem motoboy.`,
+    );
   };
 
   const applyAssignMotoboy = async (order: Order, motoboy: DailyStaffEntry | null) => {
@@ -69,12 +75,7 @@ export function useOrderMotoboyDispatch({
       return;
     }
     if (motoboys.length === 0) {
-      showNotice(
-        isAdmin
-          ? 'Insira o motoboy em Abrir o Serviço antes de marcar o pedido como saiu para entrega.'
-          : 'Nenhum motoboy cadastrado para hoje. Peça ao administrador para inserir o motoboy antes de sair para entrega.',
-        'warning',
-      );
+      setPendingPick({ order, options: [], mode: 'dispatch' });
       return;
     }
     const preselected = order.motoboyExpenseTypeId ? motoboys.find((m) => m.staffMemberId === order.motoboyExpenseTypeId) : undefined;
@@ -107,7 +108,7 @@ export function useOrderMotoboyDispatch({
     confirmMotoboy: (m: DailyStaffEntry | null) => {
       if (!pendingPick) return;
       if (pendingPick.mode === 'assign') void applyAssignMotoboy(pendingPick.order, m);
-      else if (m) void dispatchWithMotoboy(pendingPick.order, m);
+      else void dispatchWithMotoboy(pendingPick.order, m);
     },
     cancelMotoboy: () => setPendingPick(null),
   };

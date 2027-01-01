@@ -15,7 +15,8 @@ interface DailyStaffModalProps {
   error: string | null;
   profitSummary: DailyProfitSummary;
   onAdd: (input: DailyStaffInput) => Promise<string | null>;
-  onEdit: (id: string, patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'>) => Promise<string | null>;
+  onEdit: (id: string, patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'> & { active?: boolean }) => Promise<string | null>;
+  onToggleActive?: (id: string, active: boolean) => Promise<string | null>;
   onRemove: (id: string) => void;
   onCopyPrevious?: () => Promise<{ copiedCount: number; sourceDate?: string; error?: string }>;
   onClose: () => void;
@@ -23,7 +24,7 @@ interface DailyStaffModalProps {
 
 /** Modal administrativo para escalar a equipe do dia e acompanhar lucro bruto e líquido. */
 export function DailyStaffModal({
-  open, dateIso, staffMembers, entries, loading, error, profitSummary, onAdd, onEdit, onRemove, onCopyPrevious, onClose,
+  open, dateIso, staffMembers, entries, loading, error, profitSummary, onAdd, onEdit, onToggleActive, onRemove, onCopyPrevious, onClose,
 }: DailyStaffModalProps) {
   const activeMembers = staffMembers.filter((item) => item.active);
   const [formError, setFormError] = useState<string | null>(null);
@@ -103,11 +104,19 @@ export function DailyStaffModal({
           ) : entries.length === 0 ? (
             <p className="py-4 text-center text-xs text-[#5C534E]">Nenhum membro escalado neste dia.</p>
           ) : (
-            <ul className="divide-y divide-[#F0EEE8] rounded-xl border border-[#E6E2DC]">
-              {entries.map((entry) => (
-                <DailyStaffListRow key={entry.id} entry={entry} onEdit={onEdit} onRemove={onRemove} onError={setFormError} />
-              ))}
-            </ul>
+            <div className="space-y-1.5">
+              <p className="text-[11px] text-[#5C534E]">
+                {entries.filter((e) => e.active !== false).length} ativo(s) de {entries.length} · Inativos mantêm a diária no lucro líquido.
+              </p>
+              <ul className="divide-y divide-[#F0EEE8] rounded-xl border border-[#E6E2DC]">
+                {entries.map((entry) => (
+                  <DailyStaffListRow
+                    key={entry.id} entry={entry} onEdit={onEdit} onToggleActive={onToggleActive}
+                    onRemove={onRemove} onError={setFormError}
+                  />
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </div>
