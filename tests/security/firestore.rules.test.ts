@@ -779,5 +779,23 @@ describe('firestore.rules invariants & optimization', () => {
     expect(simulateDailyStaffActiveUpdate('atendente', true, false)).toBe(false);
     expect(simulateDailyStaffActiveUpdate('admin', true, 'false')).toBe(false);
   });
+
+  it('permite supplierAliases e lastBrand em ingredients e marca/embalagem/preço total em purchaseNotes e ingredientPriceHistory', () => {
+    const ingFn = extractFunctionBody('isValidIngredient');
+    const ingBlock = extractMatchBlock('match /ingredients/{ingredientId}');
+    expect(ingFn).toContain('supplierAliases');
+    expect(ingFn).toContain('lastBrand');
+    expect(ingBlock).toContain("'supplierAliases'");
+    expect(ingBlock).toContain("'lastBrand'");
+
+    const noteItemFn = extractFunctionBody('isValidPurchaseNoteItem');
+    const histFn = extractFunctionBody('isValidPriceHistoryEntry');
+    const histBlock = extractMatchBlock('match /ingredientPriceHistory/{entryId}');
+    for (const field of ['brand', 'packageQuantity', 'packageUnit', 'totalPriceCents']) {
+      expect(noteItemFn).toContain(`'${field}'`);
+      expect(histFn).toContain(`'${field}'`);
+      expect(histBlock).toContain(`'${field}'`);
+    }
+  });
 });
 

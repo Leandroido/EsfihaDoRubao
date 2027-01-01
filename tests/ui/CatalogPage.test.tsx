@@ -216,6 +216,10 @@ const HISTORY_ENTRIES: IngredientPriceHistoryEntry[] = [
     noteId: 'n1',
     supplier: 'Laticínio Sul',
     noteDate: '2026-12-21',
+    brand: 'Scala',
+    packageQuantity: 5,
+    packageUnit: 'kg',
+    totalPriceCents: 22500,
     ownerId: 'u1',
     createdAt: '',
   },
@@ -453,23 +457,34 @@ describe('CatalogPage', () => {
     expect(fetchPriceHistoryMock).toHaveBeenCalledWith('i1');
     expect(await screen.findByText(/21\/12\/2026 · Nota de compra/i)).toBeInTheDocument();
     expect(screen.getByText(/Laticínio Sul/i)).toBeInTheDocument();
+    expect(screen.getByText(/Marca: Scala/i)).toBeInTheDocument();
+    expect(screen.getByText(/5 kg por R\$\s*225,00/i)).toBeInTheDocument();
   });
 
-  it('lança nota de compra atualizando ingrediente existente e cadastrando novo ingrediente inline', async () => {
+  it('lança nota de compra com busca dinâmica, marca, embalagem, cálculo unitário e cadastro rápido', async () => {
     const user = userEvent.setup();
     render(<CatalogPage {...buildProps()} />);
 
     await user.click(screen.getByRole('button', { name: /^Notas/i }));
-
     await user.type(screen.getByPlaceholderText(/Atacadão/i), 'Laticínio Sul');
-    await user.selectOptions(screen.getByLabelText(/Selecionar ingrediente para nota/i), 'i1');
-    await user.clear(screen.getByLabelText(/Novo preço unitário na nota/i));
-    await user.type(screen.getByLabelText(/Novo preço unitário na nota/i), '45,00');
+
+    await user.type(screen.getByRole('combobox', { name: /Selecionar ingrediente para nota/i }), 'queijo');
+    await user.click(await screen.findByRole('button', { name: /Queijo/i }));
+
+    await user.type(screen.getByLabelText(/Marca do ingrediente na nota/i), 'Scala');
+    const qtyInput = screen.getByLabelText(/Quantidade da embalagem/i);
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '2');
+    await user.type(screen.getByLabelText(/Preço total pago na nota/i), '90,00');
+    expect(screen.getByText(/R\$\s*45,00\s*\/\s*kg/i)).toBeInTheDocument();
+    expect(screen.getByText(/\+12,5%/i)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /^Incluir$/i }));
 
-    await user.click(screen.getByRole('button', { name: /Novo ingrediente/i }));
-    await user.type(screen.getByLabelText(/Nome do novo ingrediente na nota/i), 'Requeijão');
-    await user.type(screen.getByLabelText(/Preço do novo ingrediente na nota/i), '28,50{Enter}');
+    await user.type(screen.getByRole('combobox', { name: /Selecionar ingrediente para nota/i }), 'Requeijão');
+    await user.click(await screen.findByRole('button', { name: /\+ Cadastrar 'Requeijão'/i }));
+    await user.selectOptions(screen.getByLabelText(/Unidade base do novo ingrediente/i), 'kg');
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }));
+    await user.type(screen.getByLabelText(/Preço total pago na nota/i), '28,50{Enter}');
 
     await user.click(screen.getByRole('button', { name: /Salvar nota e atualizar preços/i }));
 
@@ -479,11 +494,72 @@ describe('CatalogPage', () => {
         expect.objectContaining({
           supplier: 'Laticínio Sul',
           items: [
-            expect.objectContaining({ ingredientId: 'i1', previousCostCents: 4000, newCostCents: 4500, isNew: false }),
-            expect.objectContaining({ ingredientName: 'Requeijão', previousCostCents: null, newCostCents: 2850, isNew: true }),
+            expect.objectContaining({
+              ingredientId: 'i1',
+              brand: 'Scala',
+              packageQuantity: 2,
+              packageUnit: 'kg',
+              totalPriceCents: 9000,
+              previousCostCents: 4000,
+              newCostCents: 4500,
+              isNew: false,
+            }),
+            expect.objectContaining({
+              ingredientName: 'Requeijão',
+              unit: 'kg',
+              previousCostCents: null,
+              newCostCents: 2850,
+              isNew: true,
+            }),
           ],
         }),
         BASE_INGREDIENTS,
+      );
+    });
+  });
+
+  it('importa XML NF-e, sinaliza vínculos automático, sugerido e novo, e permite vincular antes de salvar', async () => {
+    const user = userEvent.setup();
+    const ingredientsWithAlias: Ingredient[] = [
+      { ...BASE_INGREDIENTS[0], supplierAliases: ['7891112223334'] },
+      BASE_INGREDIENTS[1],
+      BASE_INGREDIENTS[2],
+    ];
+    render(<CatalogPage {...buildProps({ ingredients: ingredientsWithAlias })} />);
+
+    await user.click(screen.getByRole('button', { name: /^Notas/i }));
+    const xml = `<nfeProc><NFe><infNFe>
+      <ide><dhEmi>2026-12-23T09:00:00-03:00</dhEmi></ide>
+      <emit><xNome>Atacadão XML</xNome></emit>
+      <det nItem="1"><prod><cEAN>7891112223334</cEAN><xProd>QUEIJO BARRA</xProd><uCom>KG</uCom><qCom>2</qCom><vProd>90.00</vProd></prod></det>
+      <det nItem="2"><prod><cEAN>SEM GTIN</cEAN><xProd>FARINHA PCT 5KG</xProd><uCom>KG</uCom><qCom>5</qCom><vProd>35.00</vProd></prod></det>
+      <det nItem="3"><prod><cEAN>7890000000001</cEAN><xProd>ITEM DESCONHECIDO</xProd><uCom>UN</uCom><qCom>4</qCom><vProd>40.00</vProd></prod></det>
+    </infNFe></NFe></nfeProc>`;
+    const file = new File([xml], 'nota.xml', { type: 'application/xml' });
+    await user.upload(screen.getByLabelText(/Importar XML NF-e/i), file);
+
+    expect(await screen.findByText(/XML importado: 3 itens/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Atacadão/i)).toHaveValue('Atacadão XML');
+    expect(screen.getByText('Vínculo automático')).toBeInTheDocument();
+    expect(screen.getByText('Sugerido')).toBeInTheDocument();
+    expect(screen.getByText('Novo / Sem vínculo')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/Vincular ingrediente de ITEM DESCONHECIDO/i), 'i3');
+    await user.click(screen.getByRole('button', { name: /Salvar nota e atualizar preços/i }));
+
+    await waitFor(() => {
+      expect(saveNoteBatchMock).toHaveBeenCalledWith(
+        'u1',
+        expect.objectContaining({
+          noteDate: '2026-12-23',
+          supplier: 'Atacadão XML',
+          items: [
+            expect.objectContaining({ ingredientId: 'i1', newCostCents: 4500, supplierAlias: '7891112223334' }),
+            expect.objectContaining({ ingredientId: 'i2', newCostCents: 700, supplierAlias: 'FARINHA PCT 5KG' }),
+            expect.objectContaining({ ingredientId: 'i3', newCostCents: 1000, isNew: false, supplierAlias: '7890000000001' }),
+          ],
+        }),
+        ingredientsWithAlias,
       );
     });
   });

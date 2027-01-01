@@ -26,7 +26,11 @@ export function CatalogIngredientsTab({
   const filteredIngredients = useMemo(() => {
     const term = normalizeZoneName(search);
     if (!term) return ingredients;
-    return ingredients.filter((ingredient) => normalizeZoneName(ingredient.name).includes(term));
+    return ingredients.filter(
+      (ingredient) =>
+        normalizeZoneName(ingredient.name).includes(term) ||
+        (ingredient.lastBrand ? normalizeZoneName(ingredient.lastBrand).includes(term) : false),
+    );
   }, [ingredients, search]);
   const pagination = useListPagination(filteredIngredients, search);
 
@@ -80,6 +84,12 @@ export function CatalogIngredientsTab({
                     <span className="font-mono font-semibold text-[#1E1916] tabular-nums">
                       {formatCents(ingredient.costCents)}/{ingredient.unit}
                     </span>
+                    {ingredient.lastBrand && (
+                      <>
+                        <span className="mx-1.5" aria-hidden="true">·</span>
+                        <span>Marca: {ingredient.lastBrand}</span>
+                      </>
+                    )}
                     {ingredient.isComposite && (
                       <>
                         <span className="mx-1.5" aria-hidden="true">·</span>

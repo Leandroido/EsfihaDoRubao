@@ -1,7 +1,8 @@
 import { collection, doc, documentId, orderBy, query, serverTimestamp, where, writeBatch, type Unsubscribe } from 'firebase/firestore';
 import type { Ingredient, IngredientPriceHistoryEntry, PurchaseNote, PurchaseNoteInput, PurchaseNoteItem } from '@/src/types/catalog';
+import { mergeSupplierAliases } from '@/src/utils/ingredientMapper';
 import { recalculateCompositeIngredients } from '@/src/utils/ingredientMath';
-import { mapFirestoreDocToPriceHistoryEntry, mapFirestoreDocToPurchaseNote, sanitizePurchaseNoteHeader } from '@/src/utils/purchaseNoteMapper';
+import { extractPurchasePackageMeta, mapFirestoreDocToPriceHistoryEntry, mapFirestoreDocToPurchaseNote, sanitizePurchaseNoteHeader } from '@/src/utils/purchaseNoteMapper';
 import { sanitizeText, VALIDATION_LIMITS } from '@/src/utils/validation';
 import { db, timestampToIso } from './firebaseConfig';
 import { handleFirestoreError, OperationType } from './firestoreError';
@@ -53,19 +54,26 @@ export async function savePurchaseNoteBatch(ownerId: string, input: PurchaseNote
       const newCostCents = Math.max(0, Math.trunc(raw.newCostCents));
       const isNew = raw.isNew || !raw.ingredientId;
       const targetId = isNew ? doc(collection(db, INGREDIENTS_COLLECTION)).id : raw.ingredientId;
+      const pkgMeta = extractPurchasePackageMeta(raw);
+      const existingIng = !isNew ? allIngredients.find((ing) => ing.id === targetId) : undefined;
+      const nextAliases = raw.supplierAlias ? mergeSupplierAliases(existingIng?.supplierAliases, raw.supplierAlias) : undefined;
       if (isNew) {
         batch.set(doc(db, INGREDIENTS_COLLECTION, targetId), {
-          name: cleanName, unit: raw.unit, costCents: newCostCents, isComposite: false, yieldQuantity: 1,
-          components: [], active: true, ownerId, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+          name: cleanName, unit: raw.unit, costCents: newCostCents, isComposite: false, yieldQuantity: 1, components: [],
+          ...(pkgMeta.brand ? { lastBrand: pkgMeta.brand } : {}), ...(nextAliases?.length ? { supplierAliases: nextAliases } : {}),
+          active: true, ownerId, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
         });
-      } else if (raw.previousCostCents !== newCostCents) {
-        batch.update(doc(db, INGREDIENTS_COLLECTION, targetId), { costCents: newCostCents, updatedAt: serverTimestamp() });
-        updatedCosts.set(targetId, newCostCents);
+      } else {
+        const patch: Record<string, unknown> = {};
+        if (raw.previousCostCents !== newCostCents) { patch.costCents = newCostCents; updatedCosts.set(targetId, newCostCents); }
+        if (pkgMeta.brand && pkgMeta.brand !== existingIng?.lastBrand) patch.lastBrand = pkgMeta.brand;
+        if (nextAliases && nextAliases.join('\0') !== (existingIng?.supplierAliases ?? []).join('\0')) patch.supplierAliases = nextAliases;
+        if (Object.keys(patch).length > 0) batch.update(doc(db, INGREDIENTS_COLLECTION, targetId), { ...patch, updatedAt: serverTimestamp() });
       }
-      finalItems.push({ ingredientId: targetId, ingredientName: cleanName, unit: raw.unit, previousCostCents: isNew ? null : raw.previousCostCents, newCostCents, isNew });
+      finalItems.push({ ingredientId: targetId, ingredientName: cleanName, unit: raw.unit, previousCostCents: isNew ? null : raw.previousCostCents, newCostCents, isNew, ...pkgMeta });
       batch.set(doc(collection(db, HISTORY_COLLECTION)), {
         ingredientId: targetId, ingredientName: cleanName, unit: raw.unit,
-        previousCostCents: isNew ? null : raw.previousCostCents, newCostCents,
+        previousCostCents: isNew ? null : raw.previousCostCents, newCostCents, ...pkgMeta,
         source: 'nota_compra', noteId: noteRef.id, supplier: header.supplier, noteDate: header.noteDate, ownerId, createdAt: serverTimestamp(),
       });
     }

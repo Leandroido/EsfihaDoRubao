@@ -113,8 +113,8 @@ export function CatalogTabContent(p: CatalogTabContentProps) {
   if (p.subTab === 'notas') {
     return (
       <CatalogPurchaseNotesTab
-        ingredients={p.ingredients} measurementUnits={p.units} notes={p.purchaseNotes}
-        loadingNotes={p.loadingNotes} notesError={p.notesError} onSaveNote={p.onSaveNote}
+        ingredients={p.ingredients} measurementUnits={p.units} conversions={p.conversions}
+        notes={p.purchaseNotes} loadingNotes={p.loadingNotes} notesError={p.notesError} onSaveNote={p.onSaveNote}
       />
     );
   }

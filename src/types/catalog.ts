@@ -56,6 +56,10 @@ export interface Ingredient {
   isComposite?: boolean;
   yieldQuantity?: number;
   components?: ProductIngredient[];
+  /** Descrições/códigos de fornecedores ou XML memorizados para sugestão automática. */
+  supplierAliases?: string[];
+  /** Última marca registrada para este ingrediente via nota de compra. */
+  lastBrand?: string;
   active: boolean;
   ownerId: string;
   createdAt: string;
@@ -70,6 +74,8 @@ export interface IngredientInput {
   isComposite?: boolean;
   yieldQuantity?: number;
   components?: ProductIngredient[];
+  supplierAliases?: string[];
+  lastBrand?: string;
   active: boolean;
 }
 
@@ -84,6 +90,12 @@ export interface PurchaseNoteItem {
   previousCostCents: number | null;
   newCostCents: number;
   isNew: boolean;
+  brand?: string;
+  packageQuantity?: number;
+  packageUnit?: IngredientUnit;
+  totalPriceCents?: number;
+  /** Alias transitório (ex.: descrição de XML/cupom) usado para memorização em Ingredient.supplierAliases. */
+  supplierAlias?: string;
 }
 
 /** Nota de compra registrada para atualização em lote de preços de ingredientes. */
@@ -118,6 +130,10 @@ export interface IngredientPriceHistoryEntry {
   noteId: string | null;
   supplier: string;
   noteDate: string;
+  brand?: string;
+  packageQuantity?: number;
+  packageUnit?: IngredientUnit;
+  totalPriceCents?: number;
   ownerId: string;
   createdAt: string;
 }

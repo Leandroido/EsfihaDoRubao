@@ -3,6 +3,7 @@ import { useListPagination } from '@/src/hooks/useListPagination';
 import type { Ingredient, IngredientPriceHistoryEntry } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
+import { formatConversionNumber } from '@/src/utils/unitConversion';
 import { ListPaginationFooter } from './ListPaginationFooter';
 
 interface IngredientPriceHistoryModalProps {
@@ -56,13 +57,24 @@ export function IngredientPriceHistoryModal({
                 {pagination.visibleItems.map((entry) => {
                   const diff = entry.previousCostCents === null ? 0 : entry.newCostCents - entry.previousCostCents;
                   const diffLabel = diff > 0 ? `+${formatCents(diff)}` : formatCents(diff);
+                  const hasPackage = entry.packageQuantity !== undefined && entry.packageUnit && entry.totalPriceCents !== undefined;
                   return (
                     <li key={entry.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="font-semibold text-[#1E1916]">
                           {formatDateBr(entry.noteDate)} · {entry.source === 'nota_compra' ? 'Nota de compra' : 'Edição manual'}
                         </p>
-                        {entry.supplier && <p className="truncate text-[#5C534E]">{entry.supplier}</p>}
+                        {(entry.supplier || entry.brand) && (
+                          <p className="truncate text-[#5C534E]">
+                            {entry.supplier || 'Sem fornecedor'}
+                            {entry.brand && <span className="font-medium text-[#1E1916]"> · Marca: {entry.brand}</span>}
+                          </p>
+                        )}
+                        {hasPackage && (
+                          <p className="truncate font-mono text-[11px] text-[#5C534E]">
+                            Embalagem: {formatConversionNumber(entry.packageQuantity!)} {entry.packageUnit} por {formatCents(entry.totalPriceCents!)}
+                          </p>
+                        )}
                       </div>
                       <div className="text-right font-mono tabular-nums">
                         <p className="font-semibold text-[#1E1916]">

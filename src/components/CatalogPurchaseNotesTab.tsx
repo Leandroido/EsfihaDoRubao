@@ -1,13 +1,15 @@
 import { useListPagination } from '@/src/hooks/useListPagination';
-import type { Ingredient, MeasurementUnit, PurchaseNote, PurchaseNoteInput } from '@/src/types/catalog';
+import type { Ingredient, MeasurementUnit, PurchaseNote, PurchaseNoteInput, UnitConversion } from '@/src/types/catalog';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
+import { formatConversionNumber } from '@/src/utils/unitConversion';
 import { ListPaginationFooter } from './ListPaginationFooter';
 import { PurchaseNoteForm } from './PurchaseNoteForm';
 
 interface CatalogPurchaseNotesTabProps {
   ingredients: Ingredient[];
   measurementUnits?: MeasurementUnit[];
+  conversions?: UnitConversion[];
   notes: PurchaseNote[];
   loadingNotes: boolean;
   notesError: string | null;
@@ -18,6 +20,7 @@ interface CatalogPurchaseNotesTabProps {
 export function CatalogPurchaseNotesTab({
   ingredients,
   measurementUnits = [],
+  conversions = [],
   notes,
   loadingNotes,
   notesError,
@@ -26,7 +29,10 @@ export function CatalogPurchaseNotesTab({
   const pagination = useListPagination(notes, notes.length, 30);
   return (
     <div className="space-y-4">
-      <PurchaseNoteForm ingredients={ingredients} measurementUnits={measurementUnits} onSave={onSaveNote} />
+      <PurchaseNoteForm
+        ingredients={ingredients} measurementUnits={measurementUnits}
+        conversions={conversions} existingNotes={notes} onSave={onSaveNote}
+      />
 
       <div className="w-full max-w-full min-w-0 overflow-hidden rounded-2xl border border-[#E6E2DC] bg-white p-3.5 sm:p-5">
         <h3 className="text-base font-bold text-[#1E1916]">Notas lançadas</h3>
@@ -50,7 +56,12 @@ export function CatalogPurchaseNotesTab({
                   <div className="mt-1.5 flex flex-wrap gap-1.5">
                     {note.items.map((item, idx) => (
                       <span key={`${note.id}-${item.ingredientId}-${idx}`} className="rounded-md border border-[#E6E2DC] bg-[#FAF9F6] px-2 py-0.5 font-mono text-[11px] text-[#44403C]">
-                        {item.ingredientName}: {formatCents(item.newCostCents)}/{item.unit}
+                        {item.ingredientName}
+                        {item.brand ? ` (${item.brand})` : ''}:{' '}
+                        {item.packageQuantity && item.packageUnit && item.totalPriceCents !== undefined
+                          ? `${formatConversionNumber(item.packageQuantity)} ${item.packageUnit} · `
+                          : ''}
+                        {formatCents(item.newCostCents)}/{item.unit}
                       </span>
                     ))}
                   </div>

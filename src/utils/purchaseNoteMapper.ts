@@ -7,6 +7,27 @@ import type {
 } from '@/src/types/catalog';
 import { sanitizeText, VALIDATION_LIMITS } from './validation';
 
+/** Extrai e sanitiza metadados opcionais de marca, embalagem e preço total sem campos indefinidos. */
+export function extractPurchasePackageMeta(raw: Record<string, unknown> | PurchaseNoteItem) {
+  const rec = raw as Record<string, unknown>;
+  const brand = typeof rec.brand === 'string' ? sanitizeText(rec.brand, 60) : '';
+  const packageQuantity =
+    typeof rec.packageQuantity === 'number' && Number.isFinite(rec.packageQuantity) && rec.packageQuantity > 0
+      ? Number(rec.packageQuantity)
+      : undefined;
+  const packageUnit = typeof rec.packageUnit === 'string' ? sanitizeText(rec.packageUnit, 12) : '';
+  const totalPriceCents =
+    typeof rec.totalPriceCents === 'number' && Number.isFinite(rec.totalPriceCents) && rec.totalPriceCents >= 0
+      ? Math.trunc(rec.totalPriceCents)
+      : undefined;
+  return {
+    ...(brand ? { brand } : {}),
+    ...(packageQuantity !== undefined ? { packageQuantity } : {}),
+    ...(packageUnit ? { packageUnit } : {}),
+    ...(totalPriceCents !== undefined ? { totalPriceCents } : {}),
+  };
+}
+
 /** Normaliza itens de nota de compra garantindo limites de texto e valores inteiros. */
 function normalizePurchaseNoteItems(items: PurchaseNoteItem[]): PurchaseNoteItem[] {
   return items.slice(0, 60).map((item) => ({
@@ -16,6 +37,7 @@ function normalizePurchaseNoteItems(items: PurchaseNoteItem[]): PurchaseNoteItem
     previousCostCents: item.previousCostCents === null ? null : Math.max(0, Math.trunc(item.previousCostCents)),
     newCostCents: Math.max(0, Math.trunc(item.newCostCents)),
     isNew: Boolean(item.isNew),
+    ...extractPurchasePackageMeta(item),
   }));
 }
 
@@ -65,6 +87,7 @@ export function mapFirestoreDocToPriceHistoryEntry(
     noteId: typeof data.noteId === 'string' && data.noteId ? data.noteId : null,
     supplier: String(data.supplier ?? ''),
     noteDate: String(data.noteDate ?? ''),
+    ...extractPurchasePackageMeta(data),
     ownerId: String(data.ownerId ?? ''),
     createdAt: toIso(data.createdAt),
   };

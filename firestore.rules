@@ -97,6 +97,7 @@ service cloud.firestore {
       let isComp = 'isComposite' in data && data.isComposite == true;
       let hasComponents = 'components' in data;
       let hasYield = 'yieldQuantity' in data;
+      let hasAliases = 'supplierAliases' in data && data.supplierAliases != null;
       return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
         isValidUnitCode(data.unit) &&
         data.costCents is int && data.costCents >= 0 && data.costCents <= 1000000 &&
@@ -107,6 +108,11 @@ service cloud.firestore {
           (data.components.size() == 0 || isValidProductIngredient(data.components[0]))
         )) &&
         (!isComp || (hasComponents && data.components.size() >= 1 && hasYield)) &&
+        (!hasAliases || (
+          data.supplierAliases is list && data.supplierAliases.size() <= 30 &&
+          (data.supplierAliases.size() == 0 || (data.supplierAliases[0] is string && data.supplierAliases[0].size() >= 1 && data.supplierAliases[0].size() <= 120))
+        )) &&
+        (!('lastBrand' in data) || data.lastBrand == null || (data.lastBrand is string && data.lastBrand.size() <= 60)) &&
         data.active is bool &&
         isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
@@ -115,13 +121,17 @@ service cloud.firestore {
 
     function isValidPurchaseNoteItem(item) {
       return item is map &&
-        item.keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'isNew']) &&
+        item.keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'isNew', 'brand', 'packageQuantity', 'packageUnit', 'totalPriceCents']) &&
         isValidId(item.ingredientId) &&
         item.ingredientName is string && item.ingredientName.size() >= 1 && item.ingredientName.size() <= 80 &&
         isValidUnitCode(item.unit) &&
         (item.previousCostCents == null || (item.previousCostCents is int && item.previousCostCents >= 0 && item.previousCostCents <= 1000000)) &&
         item.newCostCents is int && item.newCostCents >= 0 && item.newCostCents <= 1000000 &&
-        item.isNew is bool;
+        item.isNew is bool &&
+        (!('brand' in item) || item.brand == null || (item.brand is string && item.brand.size() <= 60)) &&
+        (!('packageQuantity' in item) || item.packageQuantity == null || ((item.packageQuantity is int || item.packageQuantity is float) && item.packageQuantity > 0 && item.packageQuantity <= 1000000)) &&
+        (!('packageUnit' in item) || item.packageUnit == null || isValidUnitCode(item.packageUnit)) &&
+        (!('totalPriceCents' in item) || item.totalPriceCents == null || (item.totalPriceCents is int && item.totalPriceCents >= 0 && item.totalPriceCents <= 100000000));
     }
 
     function isValidPurchaseNote(data) {
@@ -145,6 +155,10 @@ service cloud.firestore {
         (data.noteId == null || isValidId(data.noteId)) &&
         data.supplier is string && data.supplier.size() <= 80 &&
         data.noteDate is string && data.noteDate.size() == 10 &&
+        (!('brand' in data) || data.brand == null || (data.brand is string && data.brand.size() <= 60)) &&
+        (!('packageQuantity' in data) || data.packageQuantity == null || ((data.packageQuantity is int || data.packageQuantity is float) && data.packageQuantity > 0 && data.packageQuantity <= 1000000)) &&
+        (!('packageUnit' in data) || data.packageUnit == null || isValidUnitCode(data.packageUnit)) &&
+        (!('totalPriceCents' in data) || data.totalPriceCents == null || (data.totalPriceCents is int && data.totalPriceCents >= 0 && data.totalPriceCents <= 100000000)) &&
         isValidId(data.ownerId) &&
         data.createdAt is timestamp;
     }
@@ -529,7 +543,7 @@ service cloud.firestore {
       allow get: if isValidId(ingredientId) && isAuthorized();
       allow list: if isAuthorized();
       allow create: if isAuthorized() && isValidId(ingredientId) &&
-        request.resource.data.keys().hasOnly(['name', 'unit', 'costCents', 'isComposite', 'yieldQuantity', 'components', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['name', 'unit', 'costCents', 'isComposite', 'yieldQuantity', 'components', 'supplierAliases', 'lastBrand', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
@@ -538,7 +552,7 @@ service cloud.firestore {
         request.resource.data.ownerId == resource.data.ownerId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'unit', 'costCents', 'isComposite', 'yieldQuantity', 'components', 'active', 'updatedAt']) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'unit', 'costCents', 'isComposite', 'yieldQuantity', 'components', 'supplierAliases', 'lastBrand', 'active', 'updatedAt']) &&
         isValidIngredient(request.resource.data);
       allow delete: if isValidId(ingredientId) && isAdmin();
     }
@@ -595,7 +609,7 @@ service cloud.firestore {
       allow get: if isValidId(entryId) && isAuthorized();
       allow list: if isAuthorized();
       allow create: if isAuthorized() && isValidId(entryId) &&
-        request.resource.data.keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'source', 'noteId', 'supplier', 'noteDate', 'ownerId', 'createdAt']) &&
+        request.resource.data.keys().hasOnly(['ingredientId', 'ingredientName', 'unit', 'previousCostCents', 'newCostCents', 'source', 'noteId', 'supplier', 'noteDate', 'brand', 'packageQuantity', 'packageUnit', 'totalPriceCents', 'ownerId', 'createdAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         isValidPriceHistoryEntry(request.resource.data);
