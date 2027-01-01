@@ -100,4 +100,26 @@ describe('useNewOrderSubmit', () => {
     await act(async () => { await result.current.handleSubmit(); });
     expect(params.setError).toHaveBeenCalledWith(expect.stringContaining('Sem permissão'));
   });
+
+  it('bloqueia criação de novo pedido (clique e Ctrl+Enter) quando o turno está fechado', async () => {
+    const params = createParams({ isShiftOpen: false });
+    const { result } = renderHook(() => useNewOrderSubmit(params));
+
+    await act(async () => { await result.current.handleSubmit(); });
+    expect(params.setError).toHaveBeenCalledWith('Serviço fechado. Aguarde o administrador abrir o turno do dia.');
+    expect(params.submitOrder).not.toHaveBeenCalled();
+
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
+    });
+    expect(params.submitOrder).not.toHaveBeenCalled();
+  });
+
+  it('repassa activeOperationDate ao enviar novo pedido com turno aberto', async () => {
+    const params = createParams({ isShiftOpen: true, activeOperationDate: '2026-12-31' });
+    const { result } = renderHook(() => useNewOrderSubmit(params));
+
+    await act(async () => { await result.current.handleSubmit(); });
+    expect(params.submitOrder).toHaveBeenCalledWith({ operationDate: '2026-12-31' });
+  });
 });

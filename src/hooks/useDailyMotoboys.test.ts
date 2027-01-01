@@ -1,20 +1,20 @@
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { subscribeDailyMotoboysByDate } from '@/src/services/dailyExpenseOps';
-import type { DailyExpense } from '@/src/types/expense';
+import { subscribeDailyMotoboysByDate } from '@/src/services/dailyStaffOps';
+import type { DailyStaffEntry } from '@/src/types/staff';
 import { useDailyMotoboys } from './useDailyMotoboys';
 
-vi.mock('@/src/services/dailyExpenseOps', () => ({
+vi.mock('@/src/services/dailyStaffOps', () => ({
   subscribeDailyMotoboysByDate: vi.fn(),
 }));
 
-const ENTRY: DailyExpense = {
+const ENTRY: DailyStaffEntry = {
   id: 'd1',
   operationDate: '2026-12-27',
-  expenseTypeId: 'm1',
-  expenseName: 'Motoboy 1',
-  expenseRole: 'motoboy',
-  amountCents: 8000,
+  staffMemberId: 'm1',
+  staffName: 'Motoboy 1',
+  staffRole: 'motoboy',
+  dailyRateCents: 8000,
   notes: '',
   ownerId: 'u1',
   createdAt: '',

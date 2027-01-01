@@ -7,6 +7,7 @@ import { OfflineBanner } from '@/src/components/OfflineBanner';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
 import { useCatalog } from '@/src/hooks/useCatalog';
 import { useInvitedUsers } from '@/src/hooks/useInvitedUsers';
+import { usePackagingRules } from '@/src/hooks/usePackagingRules';
 import { usePrintOrder } from '@/src/hooks/usePrintOrder';
 import { useStoreSettings } from '@/src/hooks/useStoreSettings';
 import { LoginPage } from '@/src/pages/LoginPage';
@@ -28,6 +29,7 @@ function AuthenticatedApp() {
   const [searchFocusSignal, setSearchFocusSignal] = useState(0);
   const [editOrderRequest, setEditOrderRequest] = useState<{ order: Order; seq: number } | null>(null);
   const catalog = useCatalog(isAuthorized ? user?.uid : undefined);
+  const packaging = usePackagingRules(isAuthorized ? user?.uid : undefined);
   const invited = useInvitedUsers(user?.uid, isAdmin);
   const storeConfig = useStoreSettings(user?.uid, isAuthorized);
   const printer = usePrintOrder();
@@ -71,6 +73,7 @@ function AuthenticatedApp() {
         {activeTab === 'novo' && (
           <NewOrderPage
             ownerId={user.uid} products={catalog.products} zones={catalog.zones}
+            ingredients={catalog.ingredients} packagingRules={packaging.packagingRules}
             storeSettings={storeConfig.settings} focusSignal={searchFocusSignal}
             editOrderRequest={editOrderRequest} onConsumeEditRequest={() => setEditOrderRequest(null)}
             onLookupCustomerByPhone={lookupCustomerByPhone} onGetCustomerRecordByPhone={getCustomerRecordByPhone}
@@ -83,6 +86,7 @@ function AuthenticatedApp() {
           <OrdersQueuePage
             ownerId={user.uid} isAdmin={isAdmin} products={catalog.products} zones={catalog.zones}
             storeSettings={storeConfig.settings} onSaveSettings={storeConfig.updateSettings}
+            onOpenShift={storeConfig.openShift} onCloseShift={storeConfig.closeShift}
             onPrintOrder={printer.openPrintPreview} onOpenFeesReport={printer.openFeesPreview} onEditOrder={handleEditOrder}
           />
         )}

@@ -1,3 +1,4 @@
+import type { ProductCategory } from './catalog';
 import type { PaymentMethod } from './order';
 
 /** Resumo diário de vendas, custo de ingredientes e lucro estimado em centavos. */
@@ -8,9 +9,20 @@ export interface SalesDaySummary {
   itemsRevenueCents: number;
   deliveryFeeCents: number;
   costCents: number;
+  packagingCostCents: number;
   profitCents: number;
   itemsCount: number;
   itemsWithCostCount: number;
+}
+
+/** Consumo consolidado de uma regra de embalagem no período para controle de estoque. */
+export interface PackagingUsageSummary {
+  ruleId: string;
+  name: string;
+  category: ProductCategory;
+  maxUnits: number;
+  quantity: number;
+  totalCostCents: number;
 }
 
 /** Consolidado por produto vendido no período com quantidade, faturamento e lucro. */
@@ -38,12 +50,15 @@ export interface SalesPeriodReport {
   deliveryFeeCents: number;
   totalDiscountCents: number;
   totalCostCents: number;
+  totalPackagingCostCents: number;
+  totalCmvCents: number;
   totalProfitCents: number;
   averageTicketCents: number;
   totalItemsQty: number;
   itemsWithCostQty: number;
   dailyRows: SalesDaySummary[];
   soldItems: SoldItemSummary[];
+  packagingUsage: PackagingUsageSummary[];
   paymentTotals: Record<PaymentMethod, number>;
   /** Média real de preparo em minutos considerando pedidos com readyAt gravado. */
   averagePrepMinutes: number | null;

@@ -3,11 +3,12 @@ export type BackupCollectionKey =
   | 'measurementUnits'
   | 'unitConversions'
   | 'ingredients'
+  | 'packagingRules'
   | 'products'
   | 'deliveryZones'
   | 'customers'
-  | 'expenseTypes'
-  | 'dailyExpenses'
+  | 'staffMembers'
+  | 'dailyStaff'
   | 'purchaseNotes'
   | 'ingredientPriceHistory'
   | 'orders'
@@ -29,11 +30,12 @@ export interface BackupPayload {
     measurementUnits: BackupRecord[];
     unitConversions: BackupRecord[];
     ingredients: BackupRecord[];
+    packagingRules: BackupRecord[];
     products: BackupRecord[];
     deliveryZones: BackupRecord[];
     customers: BackupRecord[];
-    expenseTypes: BackupRecord[];
-    dailyExpenses: BackupRecord[];
+    staffMembers: BackupRecord[];
+    dailyStaff: BackupRecord[];
     purchaseNotes: BackupRecord[];
     ingredientPriceHistory: BackupRecord[];
     orders: BackupRecord[];
@@ -58,11 +60,12 @@ export const BACKUP_COLLECTION_LABELS: Record<BackupCollectionKey, string> = {
   measurementUnits: 'Unidades de medida',
   unitConversions: 'Conversões de unidades',
   ingredients: 'Ingredientes',
+  packagingRules: 'Regras de embalagem',
   products: 'Produtos',
   deliveryZones: 'Taxas de entrega',
   customers: 'Clientes',
-  expenseTypes: 'Cadastro de gastos',
-  dailyExpenses: 'Gastos diários',
+  staffMembers: 'Equipe (cadastro)',
+  dailyStaff: 'Escala diária da equipe',
   purchaseNotes: 'Notas de compra',
   ingredientPriceHistory: 'Histórico de preços',
   orders: 'Pedidos',
@@ -70,16 +73,17 @@ export const BACKUP_COLLECTION_LABELS: Record<BackupCollectionKey, string> = {
   invitedUsers: 'Usuários convidados',
 };
 
-/** Ordem canônica das coleções incluídas no backup JSON (expenseTypes antes de dailyExpenses). */
+/** Ordem canônica das coleções incluídas no backup JSON (staffMembers antes de dailyStaff). */
 export const ALL_BACKUP_KEYS: BackupCollectionKey[] = [
   'measurementUnits',
   'unitConversions',
   'ingredients',
+  'packagingRules',
   'products',
   'deliveryZones',
   'customers',
-  'expenseTypes',
-  'dailyExpenses',
+  'staffMembers',
+  'dailyStaff',
   'purchaseNotes',
   'ingredientPriceHistory',
   'orders',

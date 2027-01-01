@@ -16,8 +16,8 @@ export function countPayloadDocuments(payload: BackupPayload): number {
   const d = payload.data;
   const storeCount = d.storeSettings ? 1 : 0;
   const collections = [
-    d.measurementUnits, d.unitConversions, d.ingredients, d.products,
-    d.deliveryZones, d.customers, d.expenseTypes, d.dailyExpenses,
+    d.measurementUnits, d.unitConversions, d.ingredients, d.packagingRules, d.products,
+    d.deliveryZones, d.customers, d.staffMembers, d.dailyStaff,
     d.purchaseNotes, d.ingredientPriceHistory, d.orders, d.invitedUsers,
   ];
   return collections.reduce((acc, list) => acc + (Array.isArray(list) ? list.length : 0), storeCount);

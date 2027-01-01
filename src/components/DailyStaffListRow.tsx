@@ -1,31 +1,31 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import type { DailyExpense, DailyExpenseInput } from '@/src/types/expense';
+import type { DailyStaffEntry, DailyStaffInput } from '@/src/types/staff';
 import { formatCents, formatCentsToInput, parseReaisToCents } from '@/src/utils/currency';
-import { EXPENSE_ROLE_LABELS } from '@/src/utils/expenseMath';
+import { STAFF_ROLE_LABELS } from '@/src/utils/staffMath';
 
-interface DailyExpenseListRowProps {
-  entry: DailyExpense;
-  onEdit: (id: string, patch: Pick<DailyExpenseInput, 'expenseName' | 'expenseRole' | 'amountCents' | 'notes'>) => Promise<string | null>;
+interface DailyStaffListRowProps {
+  entry: DailyStaffEntry;
+  onEdit: (id: string, patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'>) => Promise<string | null>;
   onRemove: (id: string) => void;
   onError: (message: string | null) => void;
 }
 
-/** Linha de lançamento de gasto do dia com edição inline de valor e remoção. */
-export function DailyExpenseListRow({ entry, onEdit, onRemove, onError }: DailyExpenseListRowProps) {
+/** Linha de lançamento da equipe do dia com edição inline de diária e remoção. */
+export function DailyStaffListRow({ entry, onEdit, onRemove, onError }: DailyStaffListRowProps) {
   const [editing, setEditing] = useState(false);
-  const [editingAmount, setEditingAmount] = useState('');
+  const [editingRate, setEditingRate] = useState('');
 
   const handleSave = async () => {
-    const parsed = editingAmount.trim() === '' ? 0 : parseReaisToCents(editingAmount);
+    const parsed = editingRate.trim() === '' ? 0 : parseReaisToCents(editingRate);
     if (parsed === null || parsed < 0) {
-      onError('Informe um valor válido (zero ou maior).');
+      onError('Informe uma diária válida (zero ou maior).');
       return;
     }
     const err = await onEdit(entry.id, {
-      expenseName: entry.expenseName,
-      expenseRole: entry.expenseRole,
-      amountCents: parsed,
+      staffName: entry.staffName,
+      staffRole: entry.staffRole,
+      dailyRateCents: parsed,
       notes: entry.notes,
     });
     if (err) {
@@ -39,20 +39,20 @@ export function DailyExpenseListRow({ entry, onEdit, onRemove, onError }: DailyE
   return (
     <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
       <div className="min-w-0">
-        <p className="truncate text-xs font-semibold text-[#1E1916]">{entry.expenseName}</p>
+        <p className="truncate text-xs font-semibold text-[#1E1916]">{entry.staffName}</p>
         <p className="text-[11px] text-[#5C534E]">
-          {EXPENSE_ROLE_LABELS[entry.expenseRole]}{entry.notes ? ` · ${entry.notes}` : ''}
+          {STAFF_ROLE_LABELS[entry.staffRole]}{entry.notes ? ` · ${entry.notes}` : ''}
         </p>
       </div>
       <div className="flex items-center gap-1.5">
         {editing ? (
           <>
             <input
-              aria-label={`Novo valor para ${entry.expenseName}`}
+              aria-label={`Nova diária para ${entry.staffName}`}
               type="text"
               inputMode="decimal"
-              value={editingAmount}
-              onChange={(e) => setEditingAmount(e.target.value)}
+              value={editingRate}
+              onChange={(e) => setEditingRate(e.target.value)}
               className="min-h-[34px] w-20 rounded-lg border border-[#B73116] px-2 font-mono text-xs focus:outline-none"
             />
             <button
@@ -66,16 +66,16 @@ export function DailyExpenseListRow({ entry, onEdit, onRemove, onError }: DailyE
         ) : (
           <button
             type="button"
-            onClick={() => { setEditing(true); setEditingAmount(formatCentsToInput(entry.amountCents)); }}
+            onClick={() => { setEditing(true); setEditingRate(formatCentsToInput(entry.dailyRateCents)); }}
             className="min-h-[34px] rounded-lg border border-[#E6E2DC] px-2.5 font-mono text-xs font-bold text-[#1E1916] hover:bg-[#FAF9F6] tabular-nums"
-            title="Clique para editar o valor"
+            title="Clique para editar a diária"
           >
-            {formatCents(entry.amountCents)}
+            {formatCents(entry.dailyRateCents)}
           </button>
         )}
         <button
           type="button"
-          aria-label={`Remover lançamento ${entry.expenseName}`}
+          aria-label={`Remover ${entry.staffName} da escala`}
           onClick={() => onRemove(entry.id)}
           className="flex h-[34px] w-[34px] items-center justify-center rounded-lg border border-[#E6E2DC] text-[#962610] hover:bg-[#FDF2EE]"
         >

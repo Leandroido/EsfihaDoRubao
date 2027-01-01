@@ -1,12 +1,14 @@
 import { CustomerFormModal } from '@/src/components/CustomerFormModal';
 import { DeliveryZoneFormModal } from '@/src/components/DeliveryZoneFormModal';
-import { ExpenseTypeFormModal } from '@/src/components/ExpenseTypeFormModal';
 import { IngredientFormModal } from '@/src/components/IngredientFormModal';
 import { IngredientPriceHistoryModal } from '@/src/components/IngredientPriceHistoryModal';
+import { PackagingRuleFormModal } from '@/src/components/PackagingRuleFormModal';
 import { ProductFormModal } from '@/src/components/ProductFormModal';
+import { StaffMemberFormModal } from '@/src/components/StaffMemberFormModal';
 import type { DeliveryZone, DeliveryZoneInput, Ingredient, IngredientInput, IngredientPriceHistoryEntry, MeasurementUnit, Product, ProductInput } from '@/src/types/catalog';
 import type { CustomerFormInput, CustomerRecord } from '@/src/types/customer';
-import type { ExpenseType, ExpenseTypeInput } from '@/src/types/expense';
+import type { PackagingRule, PackagingRuleInput } from '@/src/types/packaging';
+import type { StaffMember, StaffMemberInput } from '@/src/types/staff';
 
 interface CatalogModalsContainerProps {
   productModalOpen: boolean;
@@ -34,10 +36,14 @@ interface CatalogModalsContainerProps {
   loadingHistory: boolean;
   historyError: string | null;
   onCloseHistory: () => void;
-  expenseModalOpen?: boolean;
-  editingExpense?: ExpenseType | null;
-  onSaveExpense?: (input: ExpenseTypeInput, editingId?: string) => Promise<string | null>;
-  onCloseExpense?: () => void;
+  staffModalOpen?: boolean;
+  editingStaff?: StaffMember | null;
+  onSaveStaff?: (input: StaffMemberInput, editingId?: string) => Promise<string | null>;
+  onCloseStaff?: () => void;
+  packagingModalOpen?: boolean;
+  editingPackaging?: PackagingRule | null;
+  onSavePackaging?: (input: PackagingRuleInput, editingId?: string) => Promise<string | null>;
+  onClosePackaging?: () => void;
 }
 
 /** Container agrupador dos modais de formulário e histórico de preços da área de Cadastros. */
@@ -70,11 +76,18 @@ export function CatalogModalsContainer(props: CatalogModalsContainerProps) {
         ingredient={props.historyIngredient} entries={props.historyEntries}
         loading={props.loadingHistory} error={props.historyError} onClose={props.onCloseHistory}
       />
-      {props.onSaveExpense && props.onCloseExpense && (
-        <ExpenseTypeFormModal
-          key={props.editingExpense?.id ?? (props.expenseModalOpen ? 'new-expense' : 'closed-expense')}
-          open={Boolean(props.expenseModalOpen)} editingExpense={props.editingExpense ?? null}
-          onSave={props.onSaveExpense} onClose={props.onCloseExpense}
+      {props.onSaveStaff && props.onCloseStaff && (
+        <StaffMemberFormModal
+          key={props.editingStaff?.id ?? (props.staffModalOpen ? 'new-staff' : 'closed-staff')}
+          open={Boolean(props.staffModalOpen)} editingMember={props.editingStaff ?? null}
+          onSave={props.onSaveStaff} onClose={props.onCloseStaff}
+        />
+      )}
+      {props.onSavePackaging && props.onClosePackaging && (
+        <PackagingRuleFormModal
+          key={props.editingPackaging?.id ?? (props.packagingModalOpen ? 'new-pkg' : 'closed-pkg')}
+          open={Boolean(props.packagingModalOpen)} editingRule={props.editingPackaging ?? null}
+          ingredients={props.ingredients} onSave={props.onSavePackaging} onClose={props.onClosePackaging}
         />
       )}
     </>

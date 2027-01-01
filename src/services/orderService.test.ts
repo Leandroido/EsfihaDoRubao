@@ -201,4 +201,26 @@ describe('orderService', () => {
     expect(pickupUpdated.motoboyExpenseTypeId).toBeNull();
     expect(pickupUpdated.motoboyName).toBeNull();
   });
+
+  it('usa operationDate do turno informado no pedido e no documento de dailyOrderCounters', async () => {
+    txGetMock.mockResolvedValueOnce({ exists: () => false });
+    const created = await createOrder('u1', {
+      fulfillmentType: 'retirada',
+      items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 650, quantity: 1, notes: '' }],
+      customerName: 'Ana',
+      customerPhone: '',
+      address: { street: '', number: '', neighborhood: '', complement: '' },
+      deliveryFeeCents: 0,
+      paymentMethod: 'pix',
+      changeForCents: null,
+      notes: '',
+      operationDate: '2026-12-31',
+    });
+
+    expect(created.operationDate).toBe('2026-12-31');
+    expect(txSetMock).toHaveBeenCalledWith(
+      { name: 'dailyOrderCounters', id: '2026-12-31' },
+      expect.objectContaining({ operationDate: '2026-12-31', lastNumber: 1 }),
+    );
+  });
 });

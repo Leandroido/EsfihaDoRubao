@@ -60,14 +60,15 @@ function makeEmptyPayload(): BackupPayload {
       measurementUnits: [],
       unitConversions: [],
       ingredients: [],
+      packagingRules: [],
       products: [],
       deliveryZones: [],
       customers: [],
       purchaseNotes: [],
       ingredientPriceHistory: [],
       orders: [],
-      expenseTypes: [],
-      dailyExpenses: [],
+      staffMembers: [],
+      dailyStaff: [],
       storeSettings: null,
       invitedUsers: [],
     },
@@ -109,16 +110,16 @@ describe('backupService', () => {
     getDocsMock.mockImplementation(async (q: { name?: string }) => {
       if (q.name === 'deliveryZones') return { docs: [{ id: 'z1', data: () => ({}) }] };
       if (q.name === 'orders') return { docs: [{ id: 'ord-existing', data: () => ({}) }] };
-      if (q.name === 'expenseTypes') return { docs: [{ id: 'et-ok', data: () => ({}) }] };
+      if (q.name === 'staffMembers') return { docs: [{ id: 'sm-ok', data: () => ({}) }] };
       return { docs: [] };
     });
     getDocMock.mockResolvedValue({ exists: () => true });
 
     const payload = makeEmptyPayload();
     payload.data.deliveryZones = [{ id: 'z1', neighborhood: 'Centro', feeCents: 600 }];
-    payload.data.dailyExpenses = [
-      { id: 'de-ok', operationDate: '2026-12-20', expenseTypeId: 'et-ok', expenseName: 'Moto', expenseRole: 'motoboy', amountCents: 500, notes: '' },
-      { id: 'de-orphan', operationDate: '2026-12-20', expenseTypeId: 'et-missing', expenseName: 'Fantasma', expenseRole: 'outros', amountCents: 500, notes: '' },
+    payload.data.dailyStaff = [
+      { id: 'ds-ok', operationDate: '2026-12-20', staffMemberId: 'sm-ok', staffName: 'Moto', staffRole: 'motoboy', dailyRateCents: 500, notes: '' },
+      { id: 'ds-orphan', operationDate: '2026-12-20', staffMemberId: 'sm-missing', staffName: 'Fantasma', staffRole: 'outros', dailyRateCents: 500, notes: '' },
     ];
     payload.data.orders = [
       { id: 'ord-existing', items: [{ productId: 'p1', productName: 'A', unitPriceCents: 500, quantity: 1, notes: '' }] },
@@ -134,7 +135,7 @@ describe('backupService', () => {
     ];
     payload.data.storeSettings = { pixKey: 'nova', pixMerchantName: 'Rubao', pixMerchantCity: 'Caragua' };
 
-    const res = await importStoreBackup('admin-1', payload, ['deliveryZones', 'dailyExpenses', 'orders', 'storeSettings']);
+    const res = await importStoreBackup('admin-1', payload, ['deliveryZones', 'dailyStaff', 'orders', 'storeSettings']);
 
     expect(res).toEqual({ created: 2, updated: 2, skipped: 2, errors: [] });
     expect(batchUpdateMock).toHaveBeenCalledWith(
@@ -142,10 +143,10 @@ describe('backupService', () => {
       { neighborhood: 'Centro', feeCents: 600, active: true, updatedAt: 'SERVER_TS' },
     );
     expect(batchSetMock).toHaveBeenCalledWith(
-      { col: 'dailyExpenses', id: 'de-ok' },
-      expect.objectContaining({ expenseTypeId: 'et-ok' }),
+      { col: 'dailyStaff', id: 'ds-ok' },
+      expect.objectContaining({ staffMemberId: 'sm-ok' }),
     );
-    expect(batchSetMock).not.toHaveBeenCalledWith({ col: 'dailyExpenses', id: 'de-orphan' }, expect.anything());
+    expect(batchSetMock).not.toHaveBeenCalledWith({ col: 'dailyStaff', id: 'ds-orphan' }, expect.anything());
     expect(updateDocMock).toHaveBeenCalledWith(
       { col: 'settings', id: 'store' },
       { pixKey: 'nova', pixMerchantName: 'Rubao', pixMerchantCity: 'Caragua', updatedBy: 'admin-1', updatedAt: 'SERVER_TS' },
@@ -185,6 +186,21 @@ describe('backupService', () => {
     expect(batchUpdateMock).toHaveBeenCalledWith(
       { col: 'orders', id: 'ord-prep' },
       { motoboyExpenseTypeId: 'm3', motoboyName: 'Lucas', updatedAt: 'SERVER_TS' },
+    );
+  });
+
+  it('importa packagingRules sanitizadas em lote', async () => {
+    getDocsMock.mockResolvedValue({ docs: [] });
+    const payload = makeEmptyPayload();
+    payload.data.packagingRules = [
+      { id: 'pkg-1', category: 'esfiha_salgada', name: 'Caixa M', maxUnits: 10, unitCostCents: 140, ingredientId: null, active: true },
+      { id: 'pkg-bad', category: 'invalida', name: 'X', maxUnits: 0, unitCostCents: 0 },
+    ];
+    const res = await importStoreBackup('admin-1', payload, ['packagingRules']);
+    expect(res).toEqual({ created: 1, updated: 0, skipped: 1, errors: [] });
+    expect(batchSetMock).toHaveBeenCalledWith(
+      { col: 'packagingRules', id: 'pkg-1' },
+      { category: 'esfiha_salgada', name: 'Caixa M', maxUnits: 10, unitCostCents: 140, ingredientId: null, active: true, ownerId: 'admin-1', createdAt: 'SERVER_TS', updatedAt: 'SERVER_TS' },
     );
   });
 });

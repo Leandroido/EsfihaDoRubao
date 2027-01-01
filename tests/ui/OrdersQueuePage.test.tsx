@@ -7,10 +7,18 @@ const {
   updateOrderStatusMock,
   assignOrderMotoboyMock,
   deleteOrderMock,
+  createDailyStaffMock,
+  fetchLatestDailyStaffBeforeMock,
+  openOperationalShiftMock,
+  closeOperationalShiftMock,
 } = vi.hoisted(() => ({
   updateOrderStatusMock: vi.fn(async () => undefined),
   assignOrderMotoboyMock: vi.fn(async () => undefined),
   deleteOrderMock: vi.fn(async () => undefined),
+  createDailyStaffMock: vi.fn(async () => 'ds-new'),
+  fetchLatestDailyStaffBeforeMock: vi.fn(async (): Promise<{ dateIso: string; entries: unknown[] } | null> => null),
+  openOperationalShiftMock: vi.fn(async () => undefined),
+  closeOperationalShiftMock: vi.fn(async () => undefined),
 }));
 
 const SAMPLE_ORDER: Order = {
@@ -72,37 +80,52 @@ vi.mock('@/src/services/orderService', () => ({
 }));
 
 import { OrdersQueuePage } from '@/src/pages/OrdersQueuePage';
-import type { DailyExpense } from '@/src/types/expense';
+import type { DailyStaffEntry, StaffMember } from '@/src/types/staff';
+import type { StoreSettings } from '@/src/types/settings';
 
-const dailyMotoboysState: { items: DailyExpense[] } = { items: [] };
+const dailyMotoboysState: { items: DailyStaffEntry[] } = { items: [] };
+const staffMembersState: { items: StaffMember[] } = { items: [] };
 
-vi.mock('@/src/services/expenseTypeService', () => ({
-  subscribeExpenseTypes: vi.fn((onData: (items: unknown[]) => void) => {
+vi.mock('@/src/services/staffMemberService', () => ({
+  subscribeStaffMembers: vi.fn((onData: (items: StaffMember[]) => void) => {
+    onData(staffMembersState.items);
+    return vi.fn();
+  }),
+  createStaffMember: vi.fn(),
+  updateStaffMember: vi.fn(),
+  deleteStaffMember: vi.fn(),
+}));
+
+vi.mock('@/src/services/dailyStaffService', () => ({
+  subscribeDailyStaffByDate: vi.fn((_d: string, onData: (items: unknown[]) => void) => {
     onData([]);
     return vi.fn();
   }),
-  createExpenseType: vi.fn(),
-  updateExpenseType: vi.fn(),
-  deleteExpenseType: vi.fn(),
+  createDailyStaff: createDailyStaffMock,
+  updateDailyStaff: vi.fn(),
+  deleteDailyStaff: vi.fn(),
 }));
 
-vi.mock('@/src/services/dailyExpenseService', () => ({
-  subscribeDailyExpensesByDate: vi.fn((_d: string, onData: (items: unknown[]) => void) => {
-    onData([]);
-    return vi.fn();
-  }),
-  createDailyExpense: vi.fn(),
-  updateDailyExpense: vi.fn(),
-  deleteDailyExpense: vi.fn(),
-}));
-
-vi.mock('@/src/services/dailyExpenseOps', () => ({
-  fetchLatestDailyExpensesBefore: vi.fn(async () => null),
-  subscribeDailyMotoboysByDate: vi.fn((_d: string, onData: (items: DailyExpense[]) => void) => {
+vi.mock('@/src/services/dailyStaffOps', () => ({
+  fetchLatestDailyStaffBefore: fetchLatestDailyStaffBeforeMock,
+  subscribeDailyMotoboysByDate: vi.fn((_d: string, onData: (items: DailyStaffEntry[]) => void) => {
     onData(dailyMotoboysState.items);
     return vi.fn();
   }),
 }));
+
+vi.mock('@/src/services/storeSettingsService', () => ({
+  subscribeStoreSettings: vi.fn(() => vi.fn()),
+  saveStoreSettings: vi.fn(async () => undefined),
+  openOperationalShift: openOperationalShiftMock,
+  closeOperationalShift: closeOperationalShiftMock,
+}));
+
+const OPEN_SHIFT_SETTINGS: StoreSettings = {
+  pixKey: '', pixMerchantName: '', pixMerchantCity: '',
+  activeOperationDate: '2026-12-31', shiftStatus: 'open',
+  shiftOpenedAt: '2026-12-31T17:00:00.000Z', updatedBy: 'u1', updatedAt: '2026-12-31T17:00:00.000Z',
+};
 
 describe('OrdersQueuePage', () => {
   it('permite que admin abra confirmação e exclua o pedido', async () => {
@@ -111,13 +134,13 @@ describe('OrdersQueuePage', () => {
     render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
 
     expect(screen.getByText('Lucro bruto')).toBeInTheDocument();
-    expect(screen.getByText('Gastos do dia')).toBeInTheDocument();
+    expect(screen.getByText('Equipe')).toBeInTheDocument();
     expect(screen.getByText('Lucro líquido')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Incluir gastos' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Abrir o Serviço' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Incluir equipe' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir Serviço' })).toBeInTheDocument();
     expect(screen.getByLabelText('Resumo financeiro do dia')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Editar gastos do dia' })).toBeInTheDocument();
-    expect(screen.queryByText('Gastos:')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Editar equipe do dia' })).toBeInTheDocument();
+    expect(screen.queryByText('Equipe:')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Excluir pedido #2015-00/i }));
     expect(screen.getByRole('dialog', { name: /Excluir pedido #2015-00/i })).toBeInTheDocument();
@@ -126,29 +149,30 @@ describe('OrdersQueuePage', () => {
     expect(deleteOrderMock).toHaveBeenCalledWith('o1');
   });
 
-  it('abre a tela de gastos ao clicar em Abrir o Serviço e no ícone de editar gastos', async () => {
+  it('abre o modal de abertura de serviço e a tela de equipe no ícone de editar equipe', async () => {
     dailyMotoboysState.items = [];
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Abrir o Serviço' }));
-    expect(screen.getByRole('dialog', { name: /Gastos do dia/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Abrir Serviço' }));
+    expect(screen.getByRole('dialog', { name: 'Abrir Serviço' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Fechar' }));
-    expect(screen.queryByRole('dialog', { name: /Gastos do dia/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Abrir Serviço' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Editar gastos do dia' }));
-    expect(screen.getByRole('dialog', { name: /Gastos do dia/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Editar equipe do dia' }));
+    expect(screen.getByRole('dialog', { name: /Equipe do dia/i })).toBeInTheDocument();
   });
 
-  it('oculta botão de exclusão, Abrir o Serviço e faixa de lucro para atendente comum', () => {
+  it('oculta botão de exclusão, Abrir Serviço e faixa de lucro para atendente e exibe aviso de serviço fechado', () => {
     dailyMotoboysState.items = [];
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Excluir pedido/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Abrir o Serviço' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Editar gastos do dia' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abrir Serviço' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Editar equipe do dia' })).not.toBeInTheDocument();
     expect(screen.queryByText('Lucro bruto')).not.toBeInTheDocument();
     expect(screen.queryByText('Lucro líquido')).not.toBeInTheDocument();
+    expect(screen.getByText('Serviço fechado. Aguarde o administrador abrir o turno do dia.')).toBeInTheDocument();
   });
 
   it('mostra total de itens vendidos e botão com total de taxas do dia ignorando cancelados', async () => {
@@ -188,7 +212,7 @@ describe('OrdersQueuePage', () => {
   it('atendente seleciona automaticamente único motoboy do dia ao sair para entrega', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-27', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
@@ -207,8 +231,8 @@ describe('OrdersQueuePage', () => {
   it('atendente abre modal para escolher motoboy quando há mais de um no dia', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
-      { id: 'd2', operationDate: '2026-12-27', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-27', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd2', operationDate: '2026-12-27', staffMemberId: 'm2', staffName: 'Motoboy 2', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
@@ -241,8 +265,8 @@ describe('OrdersQueuePage', () => {
   it('permite selecionar motoboy diretamente na fila de pedidos', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
-      { id: 'd2', operationDate: '2026-12-27', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-27', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 0, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd2', operationDate: '2026-12-27', staffMemberId: 'm2', staffName: 'Motoboy 2', staffRole: 'motoboy', dailyRateCents: 700, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
@@ -260,7 +284,7 @@ describe('OrdersQueuePage', () => {
   it('ao tentar concluir delivery em preparo aplica saiu para entrega sem opção de concluir direto', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-27', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-27', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
@@ -282,7 +306,7 @@ describe('OrdersQueuePage', () => {
   it('exibe pedidos/concluídos e limpa vínculo do motoboy ao cancelar ou excluir pedido', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-21', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
       onData([
@@ -494,10 +518,10 @@ describe('OrdersQueuePage', () => {
   // Fluxos Consolidados do Modal de Motoboy (SelectMotoboyModal)
   // =========================================================================
 
-  it('permite desvincular motoboy já atribuído sem alterar gastos do dia', async () => {
+  it('permite desvincular motoboy já atribuído sem alterar escala da equipe do dia', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-21', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
 
     vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
@@ -518,7 +542,7 @@ describe('OrdersQueuePage', () => {
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
 
     await user.click(screen.getByRole('button', { name: /Trocar motoboy/i }));
-    expect(screen.getByText(/não são alterados automaticamente/i)).toBeInTheDocument();
+    expect(screen.getByText(/não é alterada automaticamente/i)).toBeInTheDocument();
     expect(screen.getByText('Atual')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Remover vínculo/i }));
@@ -528,7 +552,7 @@ describe('OrdersQueuePage', () => {
   it('permite desfazer saiu para entrega após confirmação, limpando o motoboy vinculado', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-21', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
       onData([
@@ -570,7 +594,7 @@ describe('OrdersQueuePage', () => {
   it('abre modal da rota do motoboy com reordenação ↑/↓ persistida na sessão e cópia para WhatsApp', async () => {
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Lucas', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-21', staffMemberId: 'm1', staffName: 'Lucas', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     vi.mocked(await import('@/src/services/orderService')).subscribeOrdersByDate.mockImplementationOnce((_o, _d, onData) => {
       onData([
@@ -734,7 +758,7 @@ describe('OrdersQueuePage', () => {
     vi.clearAllMocks();
     const orderService = await import('@/src/services/orderService');
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-21', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     vi.mocked(orderService.subscribeOrdersByDate).mockImplementationOnce((_o, _d, onData) => {
       onData([
@@ -765,8 +789,8 @@ describe('OrdersQueuePage', () => {
 
     vi.clearAllMocks();
     dailyMotoboysState.items = [
-      { id: 'd1', operationDate: '2026-12-21', expenseTypeId: 'm1', expenseName: 'Motoboy 1', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
-      { id: 'd2', operationDate: '2026-12-21', expenseTypeId: 'm2', expenseName: 'Motoboy 2', expenseRole: 'motoboy', amountCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd1', operationDate: '2026-12-21', staffMemberId: 'm1', staffName: 'Motoboy 1', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'd2', operationDate: '2026-12-21', staffMemberId: 'm2', staffName: 'Motoboy 2', staffRole: 'motoboy', dailyRateCents: 8000, notes: '', ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
     vi.mocked(orderService.subscribeOrdersByDate).mockImplementationOnce((_o, _d, onData) => {
       onData([
@@ -793,5 +817,65 @@ describe('OrdersQueuePage', () => {
       { expenseTypeId: 'm2', name: 'Motoboy 2' },
       expect.objectContaining({ id: 'o-ready-2' }),
     );
+  });
+
+  it('abre serviço escolhendo data, copiando equipe do último turno e salvando dailyStaff', async () => {
+    vi.clearAllMocks();
+    staffMembersState.items = [
+      { id: 'sm1', name: 'Carlos', role: 'esfiheiro', defaultDailyRateCents: 12000, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    fetchLatestDailyStaffBeforeMock.mockResolvedValueOnce({
+      dateIso: '2026-12-30',
+      entries: [
+        { id: 'old1', operationDate: '2026-12-30', staffMemberId: 'sm1', staffName: 'Carlos', staffRole: 'esfiheiro', dailyRateCents: 13000, notes: 'Forno', ownerId: 'u1', createdAt: '', updatedAt: '' },
+      ],
+    });
+    const user = userEvent.setup();
+    render(<OrdersQueuePage ownerId="u1" isAdmin storeSettings={null} onPrintOrder={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Abrir Serviço' }));
+    const dateInput = screen.getByLabelText(/Data do Turno/i);
+    await user.clear(dateInput);
+    await user.type(dateInput, '2026-12-31');
+    await user.click(screen.getByRole('button', { name: /Copiar equipe do último turno/i }));
+    expect(await screen.findByText('Carlos')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar abertura' }));
+    expect(openOperationalShiftMock).toHaveBeenCalledWith('2026-12-31', 'u1');
+    expect(createDailyStaffMock).toHaveBeenCalledWith('u1', {
+      operationDate: '2026-12-31', staffMemberId: 'sm1', staffName: 'Carlos',
+      staffRole: 'esfiheiro', dailyRateCents: 13000, notes: 'Forno',
+    });
+    staffMembersState.items = [];
+  });
+
+  it('usa activeOperationDate na fila/taxas, mostra turno ativo e alerta pedidos abertos ao encerrar serviço', async () => {
+    vi.clearAllMocks();
+    const onOpenFeesReport = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <OrdersQueuePage
+        ownerId="u1" isAdmin storeSettings={OPEN_SHIFT_SETTINGS}
+        onPrintOrder={vi.fn()} onOpenFeesReport={onOpenFeesReport}
+      />,
+    );
+
+    expect(screen.getByText('Turno: 31/12/2026')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Abrir Serviço' })).not.toBeInTheDocument();
+    const orderService = await import('@/src/services/orderService');
+    const dailyStaffService = await import('@/src/services/dailyStaffService');
+    const dailyStaffOps = await import('@/src/services/dailyStaffOps');
+    expect(orderService.subscribeOrdersByDate).toHaveBeenCalledWith('u1', '2026-12-31', expect.any(Function), expect.any(Function));
+    expect(dailyStaffService.subscribeDailyStaffByDate).toHaveBeenCalledWith('2026-12-31', expect.any(Function), expect.any(Function), true);
+    expect(dailyStaffOps.subscribeDailyMotoboysByDate).toHaveBeenCalledWith('2026-12-31', expect.any(Function), expect.any(Function));
+
+    await user.click(screen.getByRole('button', { name: /Taxas:/i }));
+    expect(onOpenFeesReport).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-31' }));
+
+    await user.click(screen.getByRole('button', { name: 'Encerrar Serviço' }));
+    const dialog = screen.getByRole('dialog', { name: 'Confirmar encerramento de serviço' });
+    expect(dialog).toHaveTextContent(/2 pedidos em aberto/i);
+    await user.click(screen.getByRole('button', { name: 'Confirmar encerramento' }));
+    expect(closeOperationalShiftMock).toHaveBeenCalledWith('u1');
   });
 });

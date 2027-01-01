@@ -8,11 +8,9 @@ import { getOrderWaitTimeInfo } from '@/src/utils/orderTime';
 
 export type OrderStatusFilter = 'todos' | OrderStatus;
 
-/**
- * Gerencia a fila de pedidos do dia com filtro por status e atualização operacional.
- */
-export function useOrdersQueue(ownerId: string | undefined) {
-  const [selectedDate, setSelectedDate] = useState<string>(() => getLocalDateIso());
+/** Gerencia a fila de pedidos do dia com sincronização da data do turno, filtro por status e atualização operacional. */
+export function useOrdersQueue(ownerId: string | undefined, activeOperationDate?: string | null) {
+  const [selectedDate, setSelectedDate] = useState<string>(() => activeOperationDate || getLocalDateIso());
   const [statusFilter, setStatusFilter] = useState<OrderStatusFilter>('todos');
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
@@ -20,16 +18,14 @@ export function useOrdersQueue(ownerId: string | undefined) {
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!ownerId) {
-      setOrders([]);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    setError(null);
+    if (activeOperationDate) setSelectedDate(activeOperationDate);
+  }, [activeOperationDate]);
+
+  useEffect(() => {
+    if (!ownerId) { setOrders([]); setLoading(false); return; }
+    setLoading(true); setError(null);
     return subscribeOrdersByDate(
-      ownerId,
-      selectedDate,
+      ownerId, selectedDate,
       (data) => { setOrders(data); setLoading(false); },
       () => { setError('Erro ao carregar pedidos do dia.'); setLoading(false); },
     );
@@ -56,6 +52,10 @@ export function useOrdersQueue(ownerId: string | undefined) {
     return { green, yellow, red };
   }, [activeOrders, nowMs]);
   const completedOrdersCount = useMemo(() => orders.filter((o) => o.status === 'concluido').length, [orders]);
+  const openOrdersCount = useMemo(
+    () => orders.filter((o) => o.status === 'em_preparo' || o.status === 'pronto' || o.status === 'saiu_para_entrega').length,
+    [orders],
+  );
   const completedTotalCents = useMemo(
     () => activeOrders.filter((o) => o.status === 'concluido').reduce((acc, o) => acc + o.totalCents, 0),
     [activeOrders],
@@ -110,7 +110,8 @@ export function useOrdersQueue(ownerId: string | undefined) {
 
   return {
     selectedDate, setSelectedDate, statusFilter, setStatusFilter, orders, filteredOrders,
-    completedOrdersCount, completedTotalCents, totalOrdersCount, urgencyCounts, nowMs, dailyTotalCents, dailySalesWithoutFeesCents,
-    dailyFeesTotalCents, dailyDeliveryOrders, loading, error, changeStatus, assignMotoboy, removeOrder,
+    openOrdersCount, completedOrdersCount, completedTotalCents, totalOrdersCount, urgencyCounts, nowMs,
+    dailyTotalCents, dailySalesWithoutFeesCents, dailyFeesTotalCents, dailyDeliveryOrders,
+    loading, error, changeStatus, assignMotoboy, removeOrder,
   };
 }

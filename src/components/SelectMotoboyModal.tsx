@@ -1,12 +1,12 @@
 import { Bike, X } from 'lucide-react';
-import type { DailyExpense } from '@/src/types/expense';
 import type { Order } from '@/src/types/order';
+import type { DailyStaffEntry } from '@/src/types/staff';
 
 interface SelectMotoboyModalProps {
   order: Order | null;
-  options: DailyExpense[];
+  options: DailyStaffEntry[];
   mode?: 'dispatch' | 'assign';
-  onConfirm: (motoboy: DailyExpense | null) => void;
+  onConfirm: (motoboy: DailyStaffEntry | null) => void;
   onCancel: () => void;
 }
 
@@ -50,12 +50,12 @@ export function SelectMotoboyModal({
 
         <div className="space-y-3 overflow-y-auto px-5 py-4">
           <p className="rounded-xl border border-[#E6E2DC] bg-white px-3.5 py-2.5 text-xs text-[#5C534E]">
-            Escolha o motoboy para vincular a este pedido. Os gastos do dia não são alterados automaticamente.
+            Escolha o motoboy para vincular a este pedido. A escala da equipe do dia não é alterada automaticamente.
           </p>
 
           <ul className="space-y-2">
             {options.map((motoboy) => {
-              const isCurrent = Boolean(order.motoboyExpenseTypeId && order.motoboyExpenseTypeId === motoboy.expenseTypeId);
+              const isCurrent = Boolean(order.motoboyExpenseTypeId && order.motoboyExpenseTypeId === motoboy.staffMemberId);
               return (
                 <li key={motoboy.id}>
                   <button
@@ -68,7 +68,7 @@ export function SelectMotoboyModal({
                     }`}
                   >
                     <span className="min-w-0 truncate text-sm font-semibold text-[#1E1916]">
-                      {motoboy.expenseName}
+                      {motoboy.staffName}
                       {isCurrent && <span className="ml-2 rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800">Atual</span>}
                     </span>
                   </button>

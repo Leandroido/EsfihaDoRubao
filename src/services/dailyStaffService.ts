@@ -1,0 +1,88 @@
+import {
+  addDoc, collection, deleteDoc, doc, orderBy, query, serverTimestamp, updateDoc, where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import type { DailyStaffEntry, DailyStaffInput } from '@/src/types/staff';
+import { buildDailyStaffPayload, mapFirestoreDocToDailyStaff } from '@/src/utils/staffMapper';
+import { db, timestampToIso } from './firebaseConfig';
+import { handleFirestoreError, OperationType } from './firestoreError';
+import { subscribeChunkedQuery } from './firestoreLivePagination';
+import { fetchAllPaginated } from './firestorePagination';
+
+const COLLECTION_NAME = 'dailyStaff';
+const RANGE_PAGE_SIZE = 500;
+
+function sortEntries(items: DailyStaffEntry[]): DailyStaffEntry[] {
+  return items.sort((a, b) => a.staffName.localeCompare(b.staffName, 'pt-BR') || a.id.localeCompare(b.id));
+}
+
+/**
+ * Assina em tempo real os registros de equipe escalados para uma data específica.
+ * Blindagem: quando isAdmin é false, restringe obrigatoriamente a query a staffRole == 'motoboy'.
+ */
+export function subscribeDailyStaffByDate(
+  operationDate: string, onData: (items: DailyStaffEntry[]) => void, onError: (error: Error) => void, isAdmin = true,
+): Unsubscribe {
+  const baseQuery = isAdmin
+    ? query(collection(db, COLLECTION_NAME), where('operationDate', '==', operationDate))
+    : query(collection(db, COLLECTION_NAME), where('operationDate', '==', operationDate), where('staffRole', '==', 'motoboy'));
+  return subscribeChunkedQuery(
+    COLLECTION_NAME, baseQuery, (snap) => mapFirestoreDocToDailyStaff(snap.id, snap.data(), timestampToIso),
+    (items) => onData(sortEntries(items)), onError,
+  );
+}
+
+/** Busca todos os lançamentos da equipe em um intervalo de datas via paginação em lotes (exclusivo admin). */
+export async function fetchDailyStaffByRange(startDate: string, endDate: string): Promise<DailyStaffEntry[]> {
+  try {
+    const baseQuery = query(
+      collection(db, COLLECTION_NAME), where('operationDate', '>=', startDate),
+      where('operationDate', '<=', endDate), orderBy('operationDate', 'desc'),
+    );
+    return await fetchAllPaginated(baseQuery, (snap) => mapFirestoreDocToDailyStaff(snap.id, snap.data(), timestampToIso), RANGE_PAGE_SIZE);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
+  }
+}
+
+/** Registra um membro da equipe escalado para o dia informado. */
+export async function createDailyStaff(ownerId: string, input: DailyStaffInput): Promise<string> {
+  try {
+    const ref = await addDoc(collection(db, COLLECTION_NAME), {
+      ...buildDailyStaffPayload(input),
+      ownerId,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return ref.id;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, COLLECTION_NAME);
+  }
+}
+
+/** Atualiza nome snapshot, cargo, diária ou observação de um lançamento da equipe do dia. */
+export async function updateDailyStaff(
+  id: string,
+  patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'>,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, COLLECTION_NAME, id), {
+      staffName: patch.staffName.trim().slice(0, 80),
+      staffRole: patch.staffRole,
+      dailyRateCents: Math.max(0, Math.trunc(patch.dailyRateCents)),
+      notes: patch.notes.trim().slice(0, 200),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${COLLECTION_NAME}/${id}`);
+  }
+}
+
+/** Exclui um lançamento de equipe do dia (exclusivo admin). */
+export async function deleteDailyStaff(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, COLLECTION_NAME, id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${COLLECTION_NAME}/${id}`);
+  }
+}

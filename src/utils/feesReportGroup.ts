@@ -17,17 +17,17 @@ const UNASSIGNED_LABEL = 'Sem motoboy vinculado';
 
 function findDailyAmount(
   entries: readonly DailyFeesMotoboyEntry[] | undefined,
-  expenseTypeId: string | null | undefined,
+  staffMemberId: string | null | undefined,
   label: string,
 ): { found: boolean; amountCents: number } {
   if (!entries || entries.length === 0) return { found: false, amountCents: 0 };
-  const id = expenseTypeId?.trim();
+  const id = staffMemberId?.trim();
   const normLabel = label.trim().toLowerCase();
   const match = entries.find(
-    (m) => (id && m.expenseTypeId.trim() === id) || m.expenseName.trim().toLowerCase() === normLabel,
+    (m) => (id && m.staffMemberId.trim() === id) || m.staffName.trim().toLowerCase() === normLabel,
   );
   if (!match) return { found: false, amountCents: 0 };
-  return { found: true, amountCents: Math.max(0, Math.trunc(match.amountCents)) };
+  return { found: true, amountCents: Math.max(0, Math.trunc(match.dailyRateCents)) };
 }
 
 /**

@@ -1,6 +1,8 @@
 import type { FulfillmentType, Order, OrderChannel, OrderInput, OrderItem, OrderStatus, SettledPaymentMethod } from '@/src/types/order';
 import { generateOrderNumber, getLocalDateIso } from './date';
 import { buildOrderTotals, calculateAppDiscountCents, calculateItemsSubtotalCents, isAppOrderChannel } from './orderMath';
+import { extractOrderPackagingFields, sanitizeOrderPackagingInput } from './orderPackagingMapper';
+import { isValidOperationDateIso } from './storeSettingsMapper';
 import { sanitizeText, VALIDATION_LIMITS } from './validation';
 
 const SETTLED_METHODS: readonly SettledPaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito'];
@@ -55,7 +57,7 @@ export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>
     ...(typeof data.motoboyName === 'string' || data.motoboyName === null ? { motoboyName: data.motoboyName } : {}),
     ...(typeof data.estimatedTotalMinutes === 'number' && Number.isFinite(data.estimatedTotalMinutes) ? { estimatedTotalMinutes: data.estimatedTotalMinutes } : {}),
     ...(data.readyAt ? { readyAt: typeof data.readyAt === 'number' ? data.readyAt : toIso(data.readyAt) } : {}), ...(data.dispatchedAt ? { dispatchedAt: typeof data.dispatchedAt === 'number' ? data.dispatchedAt : toIso(data.dispatchedAt) } : {}),
-    ...(data.deliveredAt ? { deliveredAt: typeof data.deliveredAt === 'number' ? data.deliveredAt : toIso(data.deliveredAt) } : {}),
+    ...(data.deliveredAt ? { deliveredAt: typeof data.deliveredAt === 'number' ? data.deliveredAt : toIso(data.deliveredAt) } : {}), ...extractOrderPackagingFields(data),
     ownerId: String(data.ownerId ?? ''), completedAt: data.completedAt ? toIso(data.completedAt) : null, createdAt: toIso(data.createdAt), updatedAt: toIso(data.updatedAt),
   };
 }
@@ -87,12 +89,12 @@ export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date 
   const totals = buildOrderTotals(cleanItems, feeCents, paymentMethod, changeForCents, effectiveDiscountCents, isAppChannel, isAppCash ? (appCustomerPaidCents ?? 0) : undefined);
   const eta = typeof input.estimatedTotalMinutes === 'number' && Number.isFinite(input.estimatedTotalMinutes) && input.estimatedTotalMinutes >= 0 ? Math.min(600, Math.round(input.estimatedTotalMinutes)) : undefined;
   return {
-    orderNumber: generateOrderNumber(now), operationDate: getLocalDateIso(now), status: 'em_preparo' as OrderStatus,
+    orderNumber: generateOrderNumber(now), operationDate: isValidOperationDateIso(input.operationDate) ? input.operationDate.trim() : getLocalDateIso(now), status: 'em_preparo' as OrderStatus,
     channel, fulfillmentType, items: cleanItems,
     customerName: sanitizeText(input.customerName, VALIDATION_LIMITS.customerNameMax), customerPhone: sanitizeText(input.customerPhone, VALIDATION_LIMITS.customerPhoneMax),
     address: fulfillmentType === 'retirada' ? { street: '', number: '', neighborhood: '', complement: '' } : sanitizeAddress(input.address), ...totals,
     ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}), ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
     paymentMethod, ...(paymentMethod === 'a_prazo' ? { creditPaid: false, creditPaidAt: null, creditSettledMethod: null } : {}),
-    ...(eta !== undefined ? { estimatedTotalMinutes: eta } : {}), changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ownerId,
+    ...(eta !== undefined ? { estimatedTotalMinutes: eta } : {}), changeForCents, notes: sanitizeText(input.notes, VALIDATION_LIMITS.notesMax), ...sanitizeOrderPackagingInput(input), ownerId,
   };
 }

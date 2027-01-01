@@ -24,7 +24,7 @@ interface OrderCheckoutFormProps {
   draft: OrderDraft; zones: DeliveryZone[]; totals: OrderTotals; storeSettings: StoreSettings | null;
   discountTextOverride?: string; isAutoDiscount?: boolean; etaInfo?: OrderEtaInfo;
   deliveryFirstFieldRef?: RefObject<HTMLInputElement | null>; phoneInputRef?: RefObject<HTMLInputElement | null>; streetInputRef?: RefObject<HTMLInputElement | null>;
-  printOnSave: boolean; submitting: boolean; submitLabel?: string; error: string | null;
+  printOnSave: boolean; submitting: boolean; submitDisabled?: boolean; submitLabel?: string; error: string | null;
   pendingFeeZoneIds?: readonly string[]; zoneFocusRef?: RefObject<(() => void) | null>; checkoutFirstFocusRef?: MutableRefObject<(() => void) | null>;
   onUpdateField: <K extends keyof OrderDraft>(field: K, value: OrderDraft[K]) => void;
   onUpdateAddress: <K extends keyof OrderAddress>(field: K, value: string) => void;
@@ -138,7 +138,7 @@ export function OrderCheckoutForm(props: OrderCheckoutFormProps) {
             Cancelar edição
           </button>
         )}
-        <button type="button" disabled={submitting} onClick={props.onSubmit} className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60 ${props.onCancelEdit ? 'w-full flex-1 sm:w-auto' : 'w-full'}`}>
+        <button type="button" disabled={submitting || props.submitDisabled} onClick={props.onSubmit} className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#B73116] px-4 text-sm font-bold text-white transition-colors hover:bg-[#962610] disabled:opacity-60 ${props.onCancelEdit ? 'w-full flex-1 sm:w-auto' : 'w-full'}`}>
           <span>{submitting ? 'Salvando pedido...' : `${submitLabel ?? 'Registrar pedido'} · ${formatCents(displayedTotalCents)}`}</span>
           {!submitting && <kbd className="hidden rounded bg-white/20 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-white sm:inline">Ctrl+Enter</kbd>}
         </button>

@@ -1,15 +1,16 @@
-import { Pencil } from 'lucide-react';
-import type { DailyProfitSummary } from '@/src/types/expense';
+import { Pencil, Power } from 'lucide-react';
+import type { DailyProfitSummary } from '@/src/types/staff';
 import { formatCents } from '@/src/utils/currency';
 
 interface DailyProfitStripProps {
   profitSummary: DailyProfitSummary;
-  onOpenExpenses: () => void;
+  onOpenStaff: () => void;
+  onCloseShift?: () => void;
 }
 
-/** Faixa compacta de administrador com lucro bruto, gastos do dia (com edição rápida) e lucro líquido. */
-export function DailyProfitStrip({ profitSummary, onOpenExpenses }: DailyProfitStripProps) {
-  const { grossProfitCents, totalExpensesCents, netProfitCents, hasCostData } = profitSummary;
+/** Faixa compacta de administrador com lucro bruto, equipe, lucro líquido e ação de encerrar serviço. */
+export function DailyProfitStrip({ profitSummary, onOpenStaff, onCloseShift }: DailyProfitStripProps) {
+  const { grossProfitCents, totalStaffCostCents, netProfitCents, hasCostData } = profitSummary;
   const grossTone = hasCostData ? (grossProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]';
   const netTone = hasCostData ? (netProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]';
 
@@ -26,15 +27,15 @@ export function DailyProfitStrip({ profitSummary, onOpenExpenses }: DailyProfitS
       </div>
 
       <div className="inline-flex items-center gap-1">
-        <span className="font-medium">Gastos do dia</span>
+        <span className="font-medium">Equipe</span>
         <span className="font-mono font-bold text-[#1E1916] tabular-nums">
-          {formatCents(totalExpensesCents)}
+          {formatCents(totalStaffCostCents)}
         </span>
         <button
           type="button"
-          onClick={onOpenExpenses}
-          title="Editar gastos do dia"
-          aria-label="Editar gastos do dia"
+          onClick={onOpenStaff}
+          title="Editar equipe do dia"
+          aria-label="Editar equipe do dia"
           className="inline-flex h-4 w-4 items-center justify-center rounded text-[#78716C] transition-colors hover:text-[#B73116]"
         >
           <Pencil className="h-3 w-3" />
@@ -47,6 +48,17 @@ export function DailyProfitStrip({ profitSummary, onOpenExpenses }: DailyProfitS
           {hasCostData ? formatCents(netProfitCents) : '—'}
         </span>
       </div>
+
+      {onCloseShift && (
+        <button
+          type="button"
+          onClick={onCloseShift}
+          className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-[#B73116]/30 bg-white px-2.5 text-[11px] font-bold text-[#B73116] transition-colors hover:bg-[#FDF2EE]"
+        >
+          <Power className="h-3 w-3" aria-hidden="true" />
+          Encerrar Serviço
+        </button>
+      )}
     </div>
   );
 }

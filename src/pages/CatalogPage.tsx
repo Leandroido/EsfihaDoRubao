@@ -2,16 +2,18 @@ import { useState } from 'react';
 import { CatalogModalsContainer } from '@/src/components/CatalogModalsContainer';
 import { CatalogTabContent, type CatalogSubTab } from '@/src/components/CatalogTabContent';
 import { useCustomers } from '@/src/hooks/useCustomers';
-import { useExpenseTypes } from '@/src/hooks/useExpenseTypes';
 import { useMeasurementUnits } from '@/src/hooks/useMeasurementUnits';
+import { usePackagingRules } from '@/src/hooks/usePackagingRules';
 import { usePurchaseNotes } from '@/src/hooks/usePurchaseNotes';
+import { useStaffMembers } from '@/src/hooks/useStaffMembers';
 import type { CatalogPageProps, DeliveryZone, Ingredient, Product } from '@/src/types/catalog';
 import type { CustomerRecord } from '@/src/types/customer';
-import type { ExpenseType } from '@/src/types/expense';
+import type { PackagingRule } from '@/src/types/packaging';
+import type { StaffMember } from '@/src/types/staff';
 
 export type { CatalogPageProps };
 
-/** Página de gestão do cardápio, ingredientes, unidades, notas, taxas, clientes e gastos (admin). */
+/** Página de gestão do cardápio, ingredientes, unidades, notas, taxas, clientes e equipe (admin). */
 export function CatalogPage(props: CatalogPageProps) {
   const isAdmin = Boolean(props.isAdmin);
   const [subTab, setSubTab] = useState<CatalogSubTab>('produtos');
@@ -24,28 +26,34 @@ export function CatalogPage(props: CatalogPageProps) {
   const [historyIngredient, setHistoryIngredient] = useState<Ingredient | null>(null);
   const [customerModalOpen, setCustomerModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<CustomerRecord | null>(null);
-  const [expenseModalOpen, setExpenseModalOpen] = useState(false);
-  const [editingExpense, setEditingExpense] = useState<ExpenseType | null>(null);
+  const [staffModalOpen, setStaffModalOpen] = useState(false);
+  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [packagingModalOpen, setPackagingModalOpen] = useState(false);
+  const [editingPackaging, setEditingPackaging] = useState<PackagingRule | null>(null);
   const purchase = usePurchaseNotes(props.ownerId, props.ingredients);
   const unitStore = useMeasurementUnits(props.ownerId);
   const customerStore = useCustomers(props.ownerId);
-  const expenseStore = useExpenseTypes(props.ownerId, isAdmin);
+  const staffStore = useStaffMembers(props.ownerId, isAdmin);
+  const packagingStore = usePackagingRules(props.ownerId);
 
   const tabs: Array<{ id: CatalogSubTab; label: string }> = [
     { id: 'produtos', label: `Produtos (${props.products.length})` },
     { id: 'ingredientes', label: `Ingredientes (${props.ingredients.length})` },
+    { id: 'embalagens', label: `Embalagens (${packagingStore.packagingRules.length})` },
     { id: 'unidades', label: `Unidades (${unitStore.units.length})` },
     { id: 'notas', label: `Notas (${purchase.purchaseNotes.length})` },
     { id: 'taxas', label: `Taxas (${props.zones.length})` },
     { id: 'clientes', label: `Clientes (${customerStore.customers.length})` },
-    ...(isAdmin ? [{ id: 'gastos' as const, label: `Gastos (${expenseStore.expenseTypes.length})` }] : []),
+    ...(isAdmin ? [{ id: 'equipe' as const, label: `Equipe (${staffStore.staffMembers.length})` }] : []),
   ];
 
-  const activeError = subTab === 'clientes' && customerStore.error
-    ? customerStore.error
-    : subTab === 'gastos' && expenseStore.error
-      ? expenseStore.error
-      : props.error;
+  const activeError = subTab === 'embalagens' && packagingStore.error
+    ? packagingStore.error
+    : subTab === 'clientes' && customerStore.error
+      ? customerStore.error
+      : subTab === 'equipe' && staffStore.error
+        ? staffStore.error
+        : props.error;
 
   const handleOpenHistory = (ingredient: Ingredient) => {
     setHistoryIngredient(ingredient);
@@ -78,7 +86,7 @@ export function CatalogPage(props: CatalogPageProps) {
       <CatalogTabContent
         subTab={subTab} isAdmin={isAdmin} products={props.products} ingredients={props.ingredients}
         zones={props.zones} customers={customerStore.customers} customersLoading={customerStore.loading}
-        expenseTypes={expenseStore.expenseTypes} expensesLoading={expenseStore.loading}
+        staffMembers={staffStore.staffMembers} staffLoading={staffStore.loading}
         units={unitStore.units} conversions={unitStore.conversions} unitsSeeding={unitStore.seeding}
         unitsError={unitStore.error} purchaseNotes={purchase.purchaseNotes}
         loadingNotes={purchase.loadingNotes} notesError={purchase.notesError}
@@ -104,10 +112,17 @@ export function CatalogPage(props: CatalogPageProps) {
         onCreateCustomer={() => { setEditingCustomer(null); setCustomerModalOpen(true); }}
         onEditCustomer={(customer) => { setEditingCustomer(customer); setCustomerModalOpen(true); }}
         onDeleteCustomer={(phoneKey) => void customerStore.removeCustomer(phoneKey)}
-        onCreateExpense={() => { setEditingExpense(null); setExpenseModalOpen(true); }}
-        onEditExpense={(expense) => { setEditingExpense(expense); setExpenseModalOpen(true); }}
-        onToggleExpenseActive={(id, active) => void expenseStore.setExpenseTypeActive(id, active)}
-        onDeleteExpense={(id) => void expenseStore.removeExpenseType(id)}
+        onCreateStaff={() => { setEditingStaff(null); setStaffModalOpen(true); }}
+        onEditStaff={(member) => { setEditingStaff(member); setStaffModalOpen(true); }}
+        onToggleStaffActive={(id, active) => void staffStore.setStaffMemberActive(id, active)}
+        onDeleteStaff={(id) => void staffStore.removeStaffMember(id)}
+        packagingRules={packagingStore.packagingRules} packagingLoading={packagingStore.loading}
+        packagingSeeding={packagingStore.seeding}
+        onCreatePackaging={() => { setEditingPackaging(null); setPackagingModalOpen(true); }}
+        onEditPackaging={(rule) => { setEditingPackaging(rule); setPackagingModalOpen(true); }}
+        onTogglePackagingActive={(id, active) => void packagingStore.setPackagingRuleActive(id, active)}
+        onDeletePackaging={(id) => void packagingStore.removePackagingRule(id)}
+        onSeedPackaging={() => void packagingStore.seedDefaultRules()}
       />
 
       <CatalogModalsContainer
@@ -120,9 +135,11 @@ export function CatalogPage(props: CatalogPageProps) {
         editingCustomer={editingCustomer} onSaveCustomer={customerStore.saveCustomer} onCloseCustomer={() => setCustomerModalOpen(false)}
         historyIngredient={historyIngredient} historyEntries={purchase.historyEntries} loadingHistory={purchase.loadingHistory}
         historyError={purchase.historyError} onCloseHistory={() => setHistoryIngredient(null)}
-        expenseModalOpen={isAdmin ? expenseModalOpen : false} editingExpense={editingExpense}
-        onSaveExpense={isAdmin ? expenseStore.saveExpenseType : undefined}
-        onCloseExpense={isAdmin ? () => setExpenseModalOpen(false) : undefined}
+        staffModalOpen={isAdmin ? staffModalOpen : false} editingStaff={editingStaff}
+        onSaveStaff={isAdmin ? staffStore.saveStaffMember : undefined}
+        onCloseStaff={isAdmin ? () => setStaffModalOpen(false) : undefined}
+        packagingModalOpen={packagingModalOpen} editingPackaging={editingPackaging}
+        onSavePackaging={packagingStore.savePackagingRule} onClosePackaging={() => setPackagingModalOpen(false)}
       />
     </div>
   );

@@ -204,6 +204,9 @@ service cloud.firestore {
         (!('prepStaffCount' in data) || data.prepStaffCount == null || (data.prepStaffCount is int && data.prepStaffCount >= 1 && data.prepStaffCount <= 20)) &&
         (!('ovenBakeMinutes' in data) || data.ovenBakeMinutes == null || (data.ovenBakeMinutes is int && data.ovenBakeMinutes >= 1 && data.ovenBakeMinutes <= 120)) &&
         (!('packagingMinutes' in data) || data.packagingMinutes == null || (data.packagingMinutes is int && data.packagingMinutes >= 0 && data.packagingMinutes <= 60)) &&
+        (!('activeOperationDate' in data) || data.activeOperationDate == null || (data.activeOperationDate is string && data.activeOperationDate.size() == 10)) &&
+        (!('shiftStatus' in data) || data.shiftStatus in ['open', 'closed']) &&
+        (!('shiftOpenedAt' in data) || data.shiftOpenedAt == null || data.shiftOpenedAt is timestamp) &&
         isValidId(data.updatedBy) &&
         data.updatedAt is timestamp;
     }
@@ -313,6 +316,28 @@ service cloud.firestore {
         (eta == null || (eta is number && eta >= 0 && eta <= 600));
     }
 
+    function isValidPackagingBreakdownItem(item) {
+      return item is map &&
+        item.keys().hasOnly(['ruleId', 'category', 'name', 'maxUnits', 'quantity', 'unitCostCents', 'totalCostCents']) &&
+        isValidId(item.ruleId) &&
+        item.category in ['esfiha_salgada', 'esfiha_doce', 'bebida', 'combo', 'outros'] &&
+        item.name is string && item.name.size() >= 1 && item.name.size() <= 80 &&
+        item.maxUnits is int && item.maxUnits >= 1 && item.maxUnits <= 10000 &&
+        item.quantity is int && item.quantity >= 1 && item.quantity <= 10000 &&
+        item.unitCostCents is int && item.unitCostCents >= 0 && item.unitCostCents <= 1000000 &&
+        item.totalCostCents is int && item.totalCostCents >= 0 && item.totalCostCents <= 10000000;
+    }
+
+    function isValidOrderPackaging(data) {
+      let cost = data.get('packagingCostCents', null);
+      let list = data.get('packagingBreakdown', null);
+      return (cost == null || (cost is int && cost >= 0 && cost <= 10000000)) &&
+        (list == null || (
+          list is list && list.size() <= 40 &&
+          (list.size() == 0 || isValidPackagingBreakdownItem(list[0]))
+        ));
+    }
+
     function isValidOrder(data) {
       let isPickup = data.fulfillmentType == 'retirada';
       let addr = data.address;
@@ -328,6 +353,7 @@ service cloud.firestore {
         isValidAddress(addr) &&
         (isPickup || (addr.street.size() >= 1 && addr.get('number', '').size() >= 1 && addr.neighborhood.size() >= 1)) &&
         isValidOrderFinancials(data) &&
+        isValidOrderPackaging(data) &&
         (data.paymentMethod != 'a_prazo' || (data.customerName.size() >= 1 && data.customerPhone.size() >= 8)) &&
         data.notes is string && data.notes.size() <= 300 &&
         isValidId(data.ownerId) &&
@@ -355,6 +381,7 @@ service cloud.firestore {
           'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
           'changeForCents', 'changeDueCents', 'notes',
           'motoboyExpenseTypeId', 'motoboyName',
+          'packagingCostCents', 'packagingBreakdown',
           'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes', 'updatedAt'
         ]) && isValidOrder(data) && isValidMotoboyFields(data)) ||
       (existing.status == 'em_preparo' &&
@@ -415,38 +442,50 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
-    function isValidExpenseType(data) {
+    function isValidStaffMember(data) {
       return data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
-        data.role in ['motoboy', 'atendente', 'ajudante', 'outros'] &&
-        data.defaultAmountCents is int && data.defaultAmountCents >= 0 && data.defaultAmountCents <= 1000000 &&
+        data.role in ['esfiheiro', 'ajudante', 'atendente', 'motoboy', 'gerente'] &&
+        data.defaultDailyRateCents is int && data.defaultDailyRateCents >= 0 && data.defaultDailyRateCents <= 1000000 &&
         data.active is bool &&
         isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function isValidDailyExpense(data) {
+    function isValidDailyStaff(data) {
       return data.operationDate is string && data.operationDate.size() == 10 &&
-        isValidId(data.expenseTypeId) &&
-        data.expenseName is string && data.expenseName.size() >= 2 && data.expenseName.size() <= 80 &&
-        data.expenseRole in ['motoboy', 'atendente', 'ajudante', 'outros'] &&
-        data.amountCents is int && data.amountCents >= 0 && data.amountCents <= 1000000 &&
+        isValidId(data.staffMemberId) &&
+        data.staffName is string && data.staffName.size() >= 2 && data.staffName.size() <= 80 &&
+        data.staffRole in ['esfiheiro', 'ajudante', 'atendente', 'motoboy', 'gerente'] &&
+        data.dailyRateCents is int && data.dailyRateCents >= 0 && data.dailyRateCents <= 1000000 &&
         data.notes is string && data.notes.size() <= 200 &&
         isValidId(data.ownerId) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
 
-    function canReadDailyExpense(email, data) {
+    function canReadDailyStaff(email, data) {
       let userDoc = get(/databases/$(database)/documents/invitedUsers/$(email));
       return userDoc != null && userDoc.data.active == true &&
-        (userDoc.data.role == 'admin' || data.expenseRole == 'motoboy');
+        (userDoc.data.role == 'admin' || data.staffRole == 'motoboy');
     }
 
-    function isValidDailyExpenseUpdate(data, existing) {
+    function isValidDailyStaffUpdate(data, existing) {
       let diff = data.diff(existing).affectedKeys();
-      return diff.hasOnly(['expenseName', 'expenseRole', 'amountCents', 'notes', 'updatedAt']) &&
-        isValidDailyExpense(data);
+      return diff.hasOnly(['staffName', 'staffRole', 'dailyRateCents', 'notes', 'updatedAt']) &&
+        isValidDailyStaff(data);
+    }
+
+    function isValidPackagingRule(data) {
+      return data.category in ['esfiha_salgada', 'esfiha_doce', 'bebida', 'combo', 'outros'] &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+        data.maxUnits is int && data.maxUnits >= 1 && data.maxUnits <= 10000 &&
+        data.unitCostCents is int && data.unitCostCents >= 0 && data.unitCostCents <= 1000000 &&
+        (data.ingredientId == null || isValidId(data.ingredientId)) &&
+        data.active is bool &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     match /invitedUsers/{inviteEmail} {
@@ -592,6 +631,7 @@ service cloud.firestore {
           'pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress',
           'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes',
           'esfihasPerTray', 'ovenTrayCapacity', 'trayPrepMinutes', 'prepStaffCount', 'ovenBakeMinutes', 'packagingMinutes',
+          'activeOperationDate', 'shiftStatus', 'shiftOpenedAt',
           'updatedBy', 'updatedAt'
         ]) &&
         request.resource.data.updatedBy == request.auth.uid &&
@@ -608,6 +648,7 @@ service cloud.firestore {
           'pixKey', 'pixMerchantName', 'pixMerchantCity', 'storeAddress',
           'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes',
           'esfihasPerTray', 'ovenTrayCapacity', 'trayPrepMinutes', 'prepStaffCount', 'ovenBakeMinutes', 'packagingMinutes',
+          'activeOperationDate', 'shiftStatus', 'shiftOpenedAt',
           'updatedBy', 'updatedAt'
         ]) &&
         isValidStoreSettings(request.resource.data);
@@ -623,6 +664,7 @@ service cloud.firestore {
           'address', 'subtotalCents', 'deliveryFeeCents', 'discountCents', 'appNetProfitCents', 'appCustomerPaidCents',
           'totalCents', 'paymentMethod', 'creditPaid', 'creditPaidAt', 'creditSettledMethod',
           'changeForCents', 'changeDueCents', 'notes', 'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes',
+          'packagingCostCents', 'packagingBreakdown',
           'ownerId', 'createdAt', 'updatedAt'
         ]) &&
         request.resource.data.ownerId == request.auth.uid &&
@@ -664,44 +706,62 @@ service cloud.firestore {
       allow delete: if isValidPhoneKey(phoneKey) && isAdmin();
     }
 
-    match /expenseTypes/{expenseTypeId} {
-      allow get: if isValidId(expenseTypeId) && isAdmin();
+    match /staffMembers/{memberId} {
+      allow get: if isValidId(memberId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isAdmin() && isValidId(expenseTypeId) &&
-        request.resource.data.keys().hasOnly(['name', 'role', 'defaultAmountCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+      allow create: if isAdmin() && isValidId(memberId) &&
+        request.resource.data.keys().hasOnly(['name', 'role', 'defaultDailyRateCents', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
-        isValidExpenseType(request.resource.data);
-      allow update: if isAdmin() && isValidId(expenseTypeId) &&
+        isValidStaffMember(request.resource.data);
+      allow update: if isAdmin() && isValidId(memberId) &&
         request.resource.data.ownerId == resource.data.ownerId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'defaultAmountCents', 'active', 'updatedAt']) &&
-        isValidExpenseType(request.resource.data);
-      allow delete: if isValidId(expenseTypeId) && isAdmin();
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'role', 'defaultDailyRateCents', 'active', 'updatedAt']) &&
+        isValidStaffMember(request.resource.data);
+      allow delete: if isValidId(memberId) && isAdmin();
     }
 
-    match /dailyExpenses/{entryId} {
+    match /dailyStaff/{entryId} {
       allow get: if isValidId(entryId) && isGoogleVerified() &&
-        canReadDailyExpense(request.auth.token.email.lower(), resource.data);
+        canReadDailyStaff(request.auth.token.email.lower(), resource.data);
       allow list: if isGoogleVerified() &&
-        canReadDailyExpense(request.auth.token.email.lower(), resource.data);
+        canReadDailyStaff(request.auth.token.email.lower(), resource.data);
       allow create: if isAdmin() && isValidId(entryId) &&
-        request.resource.data.keys().hasOnly(['operationDate', 'expenseTypeId', 'expenseName', 'expenseRole', 'amountCents', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasOnly(['operationDate', 'staffMemberId', 'staffName', 'staffRole', 'dailyRateCents', 'notes', 'ownerId', 'createdAt', 'updatedAt']) &&
         request.resource.data.ownerId == request.auth.uid &&
         request.resource.data.createdAt == request.time &&
         request.resource.data.updatedAt == request.time &&
-        isValidDailyExpense(request.resource.data) &&
-        exists(/databases/$(database)/documents/expenseTypes/$(request.resource.data.expenseTypeId));
+        isValidDailyStaff(request.resource.data) &&
+        exists(/databases/$(database)/documents/staffMembers/$(request.resource.data.staffMemberId));
       allow update: if isAdmin() && isValidId(entryId) &&
         request.resource.data.ownerId == resource.data.ownerId &&
         request.resource.data.operationDate == resource.data.operationDate &&
-        request.resource.data.expenseTypeId == resource.data.expenseTypeId &&
+        request.resource.data.staffMemberId == resource.data.staffMemberId &&
         request.resource.data.createdAt == resource.data.createdAt &&
         request.resource.data.updatedAt == request.time &&
-        isValidDailyExpenseUpdate(request.resource.data, resource.data);
+        isValidDailyStaffUpdate(request.resource.data, resource.data);
       allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    match /packagingRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isAuthorized();
+      allow list: if isAuthorized();
+      allow create: if isAuthorized() && isValidId(ruleId) &&
+        request.resource.data.keys().hasOnly(['category', 'name', 'maxUnits', 'unitCostCents', 'ingredientId', 'active', 'ownerId', 'createdAt', 'updatedAt']) &&
+        request.resource.data.ownerId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isValidPackagingRule(request.resource.data);
+      allow update: if isAuthorized() && isValidId(ruleId) &&
+        request.resource.data.ownerId == resource.data.ownerId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'name', 'maxUnits', 'unitCostCents', 'ingredientId', 'active', 'updatedAt']) &&
+        isValidPackagingRule(request.resource.data);
+      allow delete: if isValidId(ruleId) && isAdmin();
     }
 
     function isValidDailyOrderCounter(data, operationDate) {

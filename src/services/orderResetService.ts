@@ -4,7 +4,7 @@ import { handleFirestoreError, OperationType } from './firestoreError';
 import { invalidateRecentOrdersCache } from './orderQueryService';
 
 const ORDERS_COLLECTION = 'orders';
-const EXPENSES_COLLECTION = 'dailyExpenses';
+const DAILY_STAFF_COLLECTION = 'dailyStaff';
 const COUNTERS_COLLECTION = 'dailyOrderCounters';
 const MAX_BATCH_OPS = 450;
 
@@ -12,11 +12,11 @@ const MAX_BATCH_OPS = 450;
 export interface ResetOperationalDayResult {
   operationDate: string;
   deletedOrdersCount: number;
-  deletedExpensesCount: number;
+  deletedStaffCount: number;
 }
 
 /**
- * Exclui em lote todos os pedidos, gastos diários e o contador sequencial de uma data operacional (uso exclusivo admin).
+ * Exclui em lote todos os pedidos, escalas diárias da equipe e o contador sequencial de uma data operacional (uso exclusivo admin).
  * Reinicia a numeração diária para que o próximo pedido criado nessa data volte ao número #1.
  */
 export async function resetOperationalDay(operationDate: string): Promise<ResetOperationalDayResult> {
@@ -26,14 +26,14 @@ export async function resetOperationalDay(operationDate: string): Promise<ResetO
   }
 
   try {
-    const [ordersSnap, expensesSnap] = await Promise.all([
+    const [ordersSnap, staffSnap] = await Promise.all([
       getDocs(query(collection(db, ORDERS_COLLECTION), where('operationDate', '==', cleanDate))),
-      getDocs(query(collection(db, EXPENSES_COLLECTION), where('operationDate', '==', cleanDate))),
+      getDocs(query(collection(db, DAILY_STAFF_COLLECTION), where('operationDate', '==', cleanDate))),
     ]);
 
     const refs: DocumentReference[] = [
       ...ordersSnap.docs.map((item) => item.ref),
-      ...expensesSnap.docs.map((item) => item.ref),
+      ...staffSnap.docs.map((item) => item.ref),
       doc(db, COUNTERS_COLLECTION, cleanDate),
     ];
 
@@ -47,7 +47,7 @@ export async function resetOperationalDay(operationDate: string): Promise<ResetO
     return {
       operationDate: cleanDate,
       deletedOrdersCount: ordersSnap.size,
-      deletedExpensesCount: expensesSnap.size,
+      deletedStaffCount: staffSnap.size,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `${COUNTERS_COLLECTION}/${cleanDate}`);

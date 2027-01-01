@@ -68,6 +68,17 @@ vi.mock('@/src/services/ingredientService', () => ({
   toggleIngredientActive: vi.fn(),
 }));
 
+vi.mock('@/src/services/packagingRuleService', () => ({
+  subscribePackagingRules: vi.fn((onData: (items: unknown[]) => void) => {
+    onData([]);
+    return vi.fn();
+  }),
+  createPackagingRule: vi.fn(),
+  updatePackagingRule: vi.fn(),
+  togglePackagingRuleActive: vi.fn(),
+  deletePackagingRule: vi.fn(),
+}));
+
 vi.mock('@/src/services/storeSettingsService', () => ({
   subscribeStoreSettings: vi.fn((onData: (data: null) => void) => {
     onData(null);

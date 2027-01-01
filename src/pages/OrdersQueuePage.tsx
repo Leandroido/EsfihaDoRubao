@@ -1,59 +1,53 @@
 import { useMemo, useState } from 'react';
+import { Calendar, Play } from 'lucide-react';
 import { CourierRoutesBar } from '@/src/components/CourierRoutesBar';
-import { DailyExpensesModal } from '@/src/components/DailyExpensesModal';
 import { DailyProfitStrip } from '@/src/components/DailyProfitStrip';
-import { DeleteOrderConfirmModal } from '@/src/components/DeleteOrderConfirmModal';
 import { OrderCard } from '@/src/components/OrderCard';
 import { OrdersQueueHeaderStats } from '@/src/components/OrdersQueueHeaderStats';
+import { OrdersQueueModals } from '@/src/components/OrdersQueueModals';
 import { OrdersQueueNotices } from '@/src/components/OrdersQueueNotices';
-import { ReopenCreditConfirmModal } from '@/src/components/ReopenCreditConfirmModal';
-import { SelectMotoboyModal } from '@/src/components/SelectMotoboyModal';
-import { useDailyExpenses } from '@/src/hooks/useDailyExpenses';
 import { useDailyMotoboys } from '@/src/hooks/useDailyMotoboys';
-import { useExpenseTypes } from '@/src/hooks/useExpenseTypes';
+import { useDailyStaff } from '@/src/hooks/useDailyStaff';
 import { useOrderMotoboyDispatch } from '@/src/hooks/useOrderMotoboyDispatch';
 import { useOrdersQueue, type OrderStatusFilter } from '@/src/hooks/useOrdersQueue';
+import { useShiftActions } from '@/src/hooks/useShiftActions';
+import { useStaffMembers } from '@/src/hooks/useStaffMembers';
 import type { DeliveryZone, Product } from '@/src/types/catalog';
 import type { DailyFeesReport, Order } from '@/src/types/order';
 import type { StoreSettings, StoreSettingsInput } from '@/src/types/settings';
-import { calculateDailyProfitSummary } from '@/src/utils/expenseMath';
+import { formatDateBr } from '@/src/utils/date';
 import { ORDER_STATUS_LABELS } from '@/src/utils/orderFormat';
 import { calculateQueuePrepMinutes } from '@/src/utils/prepTimeMath';
+import { calculateDailyProfitSummary } from '@/src/utils/staffMath';
+import { isValidOperationDateIso } from '@/src/utils/storeSettingsMapper';
 
 interface OrdersQueuePageProps {
   ownerId: string; isAdmin?: boolean; products?: Product[]; zones?: DeliveryZone[]; storeSettings: StoreSettings | null;
   onSaveSettings?: (input: StoreSettingsInput) => Promise<string | null>;
+  onOpenShift?: (dateStr: string) => Promise<string | null>;
+  onCloseShift?: () => Promise<string | null>;
   onPrintOrder: (order: Order) => void; onOpenFeesReport?: (report: DailyFeesReport) => void; onEditOrder?: (order: Order) => void;
 }
 const FILTERS: OrderStatusFilter[] = ['todos', 'em_preparo', 'pronto', 'saiu_para_entrega', 'concluido', 'cancelado'];
 
-/** Fila operacional de pedidos do dia com filtros, rotas por motoboy, edição, reimpressão, taxas e gastos (admin). */
-export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones = [], storeSettings, onSaveSettings, onPrintOrder, onOpenFeesReport, onEditOrder }: OrdersQueuePageProps) {
-  const queue = useOrdersQueue(ownerId);
-  const expenseTypes = useExpenseTypes(ownerId, isAdmin);
-  const dailyExpenses = useDailyExpenses(ownerId, queue.selectedDate, isAdmin);
-  const dailyMotoboys = useDailyMotoboys(ownerId, queue.selectedDate);
-  const [expensesModalOpen, setExpensesModalOpen] = useState(false);
+/** Fila operacional de pedidos do dia conectada ao turno ativo, rotas, equipe e fechamento de taxas. */
+export function OrdersQueuePage({
+  ownerId, isAdmin = false, products = [], zones = [], storeSettings,
+  onSaveSettings, onOpenShift, onCloseShift, onPrintOrder, onOpenFeesReport, onEditOrder,
+}: OrdersQueuePageProps) {
+  const activeOperationDate = storeSettings?.shiftStatus === 'open' && isValidOperationDateIso(storeSettings.activeOperationDate)
+    ? storeSettings.activeOperationDate.trim() : null;
+  const isShiftOpen = Boolean(activeOperationDate), queue = useOrdersQueue(ownerId, activeOperationDate);
+  const effectiveDate = activeOperationDate ?? queue.selectedDate;
+  const staffMembers = useStaffMembers(ownerId, isAdmin), dailyStaff = useDailyStaff(ownerId, effectiveDate, isAdmin, isAdmin);
+  const dailyMotoboys = useDailyMotoboys(ownerId, effectiveDate), shift = useShiftActions({ ownerId, onOpenShift, onCloseShift });
+  const [staffModalOpen, setStaffModalOpen] = useState(false);
   const [pendingDeleteOrder, setPendingDeleteOrder] = useState<Order | null>(null);
   const [pendingReopenCredit, setPendingReopenCredit] = useState<Order | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [reopening, setReopening] = useState(false);
-
-  const profitSummary = useMemo(
-    () => calculateDailyProfitSummary(queue.orders, products, dailyExpenses.expenses, queue.selectedDate),
-    [queue.orders, products, dailyExpenses.expenses, queue.selectedDate],
-  );
-  const queuePrepMinutes = useMemo(
-    () => calculateQueuePrepMinutes(queue.orders, products, storeSettings),
-    [queue.orders, products, storeSettings],
-  );
-  const dispatch = useOrderMotoboyDispatch({
-    orders: queue.orders,
-    motoboys: dailyMotoboys.motoboys,
-    isAdmin,
-    changeStatus: queue.changeStatus,
-    assignMotoboy: queue.assignMotoboy,
-  });
+  const [deleting, setDeleting] = useState(false), [reopening, setReopening] = useState(false);
+  const profitSummary = useMemo(() => calculateDailyProfitSummary(queue.orders, products, dailyStaff.entries, effectiveDate), [queue.orders, products, dailyStaff.entries, effectiveDate]);
+  const queuePrepMinutes = useMemo(() => calculateQueuePrepMinutes(queue.orders, products, storeSettings), [queue.orders, products, storeSettings]);
+  const dispatch = useOrderMotoboyDispatch({ orders: queue.orders, motoboys: dailyMotoboys.motoboys, isAdmin, changeStatus: queue.changeStatus, assignMotoboy: queue.assignMotoboy });
 
   const proceedEditOrder = async (order: Order) => {
     if (!onEditOrder) return;
@@ -70,17 +64,24 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Fila de Pedidos</h1>
+          {isShiftOpen && activeOperationDate && (
+            <span className="inline-flex min-h-[28px] items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-semibold text-emerald-800">
+              <Calendar className="h-3 w-3" aria-hidden="true" />
+              Turno: {formatDateBr(activeOperationDate)}
+            </span>
+          )}
+          {isAdmin && !isShiftOpen && (
+            <button type="button" onClick={() => shift.setOpenShiftModalOpen(true)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-xs transition-colors hover:bg-emerald-700">
+              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+              Abrir Serviço
+            </button>
+          )}
           {isAdmin && (
-            <div className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={() => setExpensesModalOpen(true)} className="inline-flex min-h-[38px] items-center rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white transition-colors hover:bg-emerald-700">
-                Abrir o Serviço
-              </button>
-              <DailyProfitStrip profitSummary={profitSummary} onOpenExpenses={() => setExpensesModalOpen(true)} />
-            </div>
+            <DailyProfitStrip profitSummary={profitSummary} onOpenStaff={() => setStaffModalOpen(true)} onCloseShift={isShiftOpen ? shift.requestCloseShift : undefined} />
           )}
         </div>
         <OrdersQueueHeaderStats
-          selectedDate={queue.selectedDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
+          selectedDate={effectiveDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
           feesTotalCents={queue.dailyFeesTotalCents} totalSoldCents={queue.dailyTotalCents} queuePrepMinutes={queuePrepMinutes}
           prepStaffCount={storeSettings?.prepStaffCount} canEditStaff={isAdmin && Boolean(onSaveSettings)}
           totalOrdersCount={queue.totalOrdersCount}
@@ -88,9 +89,14 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones
           redCount={queue.urgencyCounts.red} readyOrdersCount={queue.orders.filter((o) => o.status === 'pronto').length}
           completedOrdersCount={queue.completedOrdersCount} onDateChange={queue.setSelectedDate}
           onChangePrepStaffCount={(prepStaffCount) => void onSaveSettings?.({ pixKey: storeSettings?.pixKey ?? '', pixMerchantName: storeSettings?.pixMerchantName ?? '', pixMerchantCity: storeSettings?.pixMerchantCity ?? '', prepStaffCount })}
-          onOpenFeesReport={() => onOpenFeesReport?.({ date: queue.selectedDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents, motoboys: dailyMotoboys.motoboys.map(({ expenseTypeId, expenseName, amountCents }) => ({ expenseTypeId, expenseName, amountCents })) })}
+          onOpenFeesReport={() => onOpenFeesReport?.({ date: effectiveDate, orders: queue.dailyDeliveryOrders, totalFeesCents: queue.dailyFeesTotalCents, motoboys: dailyMotoboys.motoboys.map(({ staffMemberId, staffName, dailyRateCents }) => ({ staffMemberId, staffName, dailyRateCents })) })}
         />
       </div>
+      {!isShiftOpen && !isAdmin && (
+        <div role="alert" className="mt-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
+          Serviço fechado. Aguarde o administrador abrir o turno do dia.
+        </div>
+      )}
       <div className="mt-3 flex max-w-full gap-1.5 overflow-x-auto pb-1">
         {FILTERS.map((filter) => {
           const active = queue.statusFilter === filter;
@@ -99,8 +105,7 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones
         })}
       </div>
       <CourierRoutesBar orders={queue.orders} motoboys={dailyMotoboys.motoboys} zones={zones} storeSettings={storeSettings} />
-      <OrdersQueueNotices error={queue.error} notice={dispatch.notice} noticeTone={dispatch.noticeTone} showNoMotoboyWarning={!queue.loading && dailyMotoboys.motoboys.length === 0 && queue.dailyDeliveryOrders.length > 0} isAdmin={isAdmin} onOpenExpenses={() => setExpensesModalOpen(true)} />
-
+      <OrdersQueueNotices error={queue.error} notice={dispatch.notice} noticeTone={dispatch.noticeTone} showNoMotoboyWarning={!queue.loading && dailyMotoboys.motoboys.length === 0 && queue.dailyDeliveryOrders.length > 0} isAdmin={isAdmin} onOpenStaff={() => setStaffModalOpen(true)} />
       {queue.loading ? (
         <p className="py-16 text-center text-sm text-[#5C534E]">Carregando pedidos...</p>
       ) : queue.filteredOrders.length === 0 ? (
@@ -117,24 +122,21 @@ export function OrdersQueuePage({ ownerId, isAdmin = false, products = [], zones
           ))}
         </div>
       )}
-
-      {isAdmin && (
-        <DailyExpensesModal
-          open={expensesModalOpen} dateIso={queue.selectedDate} expenseTypes={expenseTypes.expenseTypes}
-          expenses={dailyExpenses.expenses} loading={dailyExpenses.loading} error={dailyExpenses.error ?? expenseTypes.error}
-          profitSummary={profitSummary} onAdd={dailyExpenses.addExpense} onEdit={dailyExpenses.editExpense}
-          onRemove={(id) => void dailyExpenses.removeExpense(id)} onCopyPrevious={() => dailyExpenses.copyFromPreviousDay(expenseTypes.expenseTypes)}
-          onClose={() => setExpensesModalOpen(false)}
-        />
-      )}
-      <SelectMotoboyModal order={dispatch.pendingPick?.order ?? null} options={dispatch.pendingPick?.options ?? []} mode={dispatch.pendingPick?.mode ?? 'dispatch'} onConfirm={dispatch.confirmMotoboy} onCancel={dispatch.cancelMotoboy} />
-      <DeleteOrderConfirmModal
-        order={pendingDeleteOrder} deleting={deleting} onCancel={() => setPendingDeleteOrder(null)}
-        onConfirm={async () => { if (!pendingDeleteOrder) return; setDeleting(true); await queue.removeOrder(pendingDeleteOrder.id); setDeleting(false); setPendingDeleteOrder(null); }}
-      />
-      <ReopenCreditConfirmModal
-        order={pendingReopenCredit} reopening={reopening} onCancel={() => setPendingReopenCredit(null)}
-        onConfirm={async () => { if (!pendingReopenCredit) return; setReopening(true); await proceedEditOrder(pendingReopenCredit); setReopening(false); setPendingReopenCredit(null); }}
+      <OrdersQueueModals
+        ownerId={ownerId} isAdmin={isAdmin} dateIso={effectiveDate} openOrdersCount={queue.openOrdersCount}
+        staffModalOpen={staffModalOpen} openShiftModalOpen={shift.openShiftModalOpen} closeShiftOpen={shift.closeShiftOpen}
+        closingShift={shift.closingShift} closeShiftError={shift.closeShiftError}
+        staffMembers={staffMembers.staffMembers} staffMembersError={staffMembers.error}
+        dailyStaffEntries={dailyStaff.entries} dailyStaffLoading={dailyStaff.loading} dailyStaffError={dailyStaff.error}
+        profitSummary={profitSummary} pendingPick={dispatch.pendingPick}
+        pendingDeleteOrder={pendingDeleteOrder} deleting={deleting} pendingReopenCredit={pendingReopenCredit} reopening={reopening}
+        onAddStaff={dailyStaff.addEntry} onEditStaff={dailyStaff.editEntry} onRemoveStaff={(id) => void dailyStaff.removeEntry(id)}
+        onCopyPreviousStaff={() => dailyStaff.copyFromPreviousDay(staffMembers.staffMembers)}
+        onOpenShiftConfirm={shift.handleOpenShift} onCloseShiftConfirm={() => void shift.confirmCloseShift()}
+        onCloseStaffModal={() => setStaffModalOpen(false)} onCloseOpenShiftModal={() => shift.setOpenShiftModalOpen(false)} onCloseCloseShiftModal={() => shift.setCloseShiftOpen(false)}
+        onConfirmMotoboy={dispatch.confirmMotoboy} onCancelMotoboy={dispatch.cancelMotoboy}
+        onCancelDelete={() => setPendingDeleteOrder(null)} onConfirmDelete={async () => { if (!pendingDeleteOrder) return; setDeleting(true); await queue.removeOrder(pendingDeleteOrder.id); setDeleting(false); setPendingDeleteOrder(null); }}
+        onCancelReopen={() => setPendingReopenCredit(null)} onConfirmReopen={async () => { if (!pendingReopenCredit) return; setReopening(true); await proceedEditOrder(pendingReopenCredit); setReopening(false); setPendingReopenCredit(null); }}
       />
     </div>
   );

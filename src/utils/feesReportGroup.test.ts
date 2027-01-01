@@ -48,8 +48,8 @@ describe('groupFeesByMotoboy', () => {
       { ...BASE_ORDER, id: 'o3', deliveryFeeCents: 500 },
     ];
     const groups = groupFeesByMotoboy(orders, [
-      { expenseTypeId: 'm1', expenseName: 'João', amountCents: 8000 },
-      { expenseTypeId: 'm2', expenseName: 'Pedro', amountCents: 6000 },
+      { staffMemberId: 'm1', staffName: 'João', dailyRateCents: 8000 },
+      { staffMemberId: 'm2', staffName: 'Pedro', dailyRateCents: 6000 },
     ]);
 
     expect(groups.map((g) => ({

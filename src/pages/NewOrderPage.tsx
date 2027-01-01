@@ -8,14 +8,16 @@ import { OrderCheckoutForm } from '@/src/components/OrderCheckoutForm';
 import { useNewOrderSubmit } from '@/src/hooks/useNewOrderSubmit';
 import { useOrderTabs } from '@/src/hooks/useOrderTabs';
 import { usePendingZoneFees } from '@/src/hooks/usePendingZoneFees';
-import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
+import type { DeliveryZone, DeliveryZoneInput, Ingredient, Product } from '@/src/types/catalog';
 import type { CustomerLookupResult, CustomerRecord } from '@/src/types/customer';
 import type { Order, OrderDraftTab, OrderInput, OrderItem } from '@/src/types/order';
+import type { PackagingRule } from '@/src/types/packaging';
 import type { StoreSettings } from '@/src/types/settings';
 import { calculateDeliveryEtaMinutes, calculatePrepTimeMinutes, resolveProductPrepWeight, resolveZoneDeliveryMinutes } from '@/src/utils/prepTimeMath';
+import { isValidOperationDateIso } from '@/src/utils/storeSettingsMapper';
 
 interface NewOrderPageProps {
-  ownerId: string; products: Product[]; zones: DeliveryZone[]; storeSettings: StoreSettings | null;
+  ownerId: string; products: Product[]; zones: DeliveryZone[]; storeSettings: StoreSettings | null; ingredients?: Ingredient[]; packagingRules?: PackagingRule[];
   focusSignal?: number; editOrderRequest?: { order: Order; seq: number } | null; onConsumeEditRequest?: () => void;
   onLookupCustomerByPhone?: (phone: string) => Promise<CustomerLookupResult | null>;
   onGetCustomerRecordByPhone?: (phone: string) => Promise<CustomerRecord | null>;
@@ -42,8 +44,9 @@ export function NewOrderPage(props: NewOrderPageProps) {
   const checkoutFirstFocusRef = useRef<(() => void) | null>(null);
   const lastEditSeqRef = useRef(0);
   const orderTabs = useOrderTabs(ownerId, zones, props.onUpsertCustomer);
-  const hasActiveTab = orderTabs.activeTab !== null;
-  const editingOrder = orderTabs.activeTab?.editingOrder;
+  const hasActiveTab = orderTabs.activeTab !== null, editingOrder = orderTabs.activeTab?.editingOrder;
+  const activeOperationDate = storeSettings?.shiftStatus === 'open' && isValidOperationDateIso(storeSettings.activeOperationDate) ? storeSettings.activeOperationDate.trim() : undefined;
+  const isShiftOpen = Boolean(activeOperationDate);
   const isSelectedZonePending = Boolean(orderTabs.draft.selectedZoneId && orderTabs.draft.selectedZoneId !== 'custom' && pendingFeeZoneIds.includes(orderTabs.draft.selectedZoneId));
 
   const etaInfo = useMemo(() => {
@@ -57,8 +60,9 @@ export function NewOrderPage(props: NewOrderPageProps) {
   }, [orderTabs.draft.items, orderTabs.draft.fulfillmentType, orderTabs.draft.selectedZoneId, orderTabs.draft.address.neighborhood, products, zones, storeSettings]);
   const submit = useNewOrderSubmit({
     activeTab: orderTabs.activeTab, draft: orderTabs.draft, deliveryFeeCents: orderTabs.deliveryFeeCents, printOnSave,
-    isModalOpen: newTabModalOpen || Boolean(pendingCloseTab), phoneInputRef, zoneFocusRef, validateCurrentDraft: orderTabs.validateCurrentDraft,
-    updateField: orderTabs.updateField, setError: orderTabs.setError, closeTab: orderTabs.closeTab, submitOrder: (opts) => orderTabs.submitOrder({ ...opts, estimatedTotalMinutes: etaInfo.etaMinutes }),
+    isModalOpen: newTabModalOpen || Boolean(pendingCloseTab), isShiftOpen, activeOperationDate, products, ingredients: props.ingredients, packagingRules: props.packagingRules, phoneInputRef, zoneFocusRef,
+    validateCurrentDraft: orderTabs.validateCurrentDraft, updateField: orderTabs.updateField, setError: orderTabs.setError, closeTab: orderTabs.closeTab,
+    submitOrder: (opts) => orderTabs.submitOrder({ ...opts, estimatedTotalMinutes: etaInfo.etaMinutes }),
     onGetCustomerRecordByPhone: props.onGetCustomerRecordByPhone, onOrderCreated: props.onOrderCreated, onSuccessMessage: setSuccessMsg,
   });
   useEffect(() => {
@@ -81,8 +85,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
     return () => { window.cancelAnimationFrame(raf); window.clearTimeout(timer); };
   }, [focusSignal, hasActiveTab, orderTabs.activeTabId, newTabModalOpen, pendingCloseTab]);
 
-  const focusCheckoutStart = () => checkoutFirstFocusRef.current?.();
-  const focusSearch = () => { searchInputRef.current?.focus(); searchInputRef.current?.select(); };
+  const focusCheckoutStart = () => checkoutFirstFocusRef.current?.(), focusSearch = () => { searchInputRef.current?.focus(); searchInputRef.current?.select(); };
   const handleOpenTab = (customerName: string, customerPhone = '', matched?: CustomerLookupResult | null) => { setSuccessMsg(null); setNewTabModalOpen(false); orderTabs.openTab(customerName, customerPhone, matched); };
   const handleIncrementFromCart = (item: OrderItem) => orderTabs.addProduct(
     products.find((p) => p.id === item.productId) ?? { id: item.productId, name: item.productName, category: 'outros', priceCents: item.unitPriceCents, active: true, ownerId, createdAt: '', updatedAt: '' },
@@ -91,7 +94,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
   return (
     <div className="mx-auto w-full max-w-7xl px-3 py-4 sm:px-6 sm:py-5">
       <NewOrderHeader
-        editingOrder={editingOrder} successMsg={successMsg} tabs={orderTabs.tabs} activeTabId={orderTabs.activeTabId}
+        editingOrder={editingOrder} shiftClosed={!isShiftOpen} successMsg={successMsg} tabs={orderTabs.tabs} activeTabId={orderTabs.activeTabId}
         onSelectTab={orderTabs.selectTab} onRequestCloseTab={(t) => (t.draft.items.length > 0 ? setPendingCloseTab(t) : orderTabs.closeTab(t.id))} onRequestNewTab={() => setNewTabModalOpen(true)}
         onCancelEditTab={editingOrder ? submit.handleCancelEdit : undefined}
         onTestPrint={props.onTestPrint}
@@ -119,7 +122,7 @@ export function NewOrderPage(props: NewOrderPageProps) {
               draft={orderTabs.draft} zones={zones} totals={orderTabs.totals} storeSettings={storeSettings}
               discountTextOverride={orderTabs.effectiveDiscountText} isAutoDiscount={orderTabs.isAutoDiscount} etaInfo={etaInfo}
               phoneInputRef={phoneInputRef} checkoutFirstFocusRef={checkoutFirstFocusRef}
-              printOnSave={printOnSave} submitting={orderTabs.submitting} submitLabel={editingOrder ? 'Salvar alterações' : undefined}
+              printOnSave={printOnSave} submitting={orderTabs.submitting} submitDisabled={!editingOrder && !isShiftOpen} submitLabel={editingOrder ? 'Salvar alterações' : undefined}
               error={orderTabs.error} pendingFeeZoneIds={pendingFeeZoneIds} zoneFocusRef={zoneFocusRef}
               onUpdateField={orderTabs.updateField} onUpdateAddress={orderTabs.updateAddress} onSelectZone={orderTabs.selectZone}
               onSetFulfillmentType={orderTabs.setFulfillmentType} onSetPaymentMethod={orderTabs.setPaymentMethod}

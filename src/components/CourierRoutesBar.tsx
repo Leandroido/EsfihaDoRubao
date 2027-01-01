@@ -1,15 +1,15 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, Route } from 'lucide-react';
 import type { DeliveryZone } from '@/src/types/catalog';
-import type { DailyExpense } from '@/src/types/expense';
 import type { Order } from '@/src/types/order';
 import type { StoreSettings } from '@/src/types/settings';
+import type { DailyStaffEntry } from '@/src/types/staff';
 import { buildDeliveryRoutePlan, type DeliveryRoutePlan } from '@/src/utils/deliveryRouteUrl';
 import { MotoboyRouteModal } from './MotoboyRouteModal';
 
 interface CourierRoutesBarProps {
   orders: readonly Order[];
-  motoboys: readonly DailyExpense[];
+  motoboys: readonly DailyStaffEntry[];
   zones?: DeliveryZone[];
   storeSettings: StoreSettings | null;
 }
@@ -52,7 +52,7 @@ export function CourierRoutesBar({ orders, motoboys, zones = [], storeSettings }
     const grouped = new Map<string, { name: string; orders: Order[] }>();
     for (const order of dispatched) {
       const key = order.motoboyExpenseTypeId ?? `name:${order.motoboyName}`;
-      const label = order.motoboyName?.trim() || motoboys.find((m) => m.expenseTypeId === order.motoboyExpenseTypeId)?.expenseName || 'Motoboy';
+      const label = order.motoboyName?.trim() || motoboys.find((m) => m.staffMemberId === order.motoboyExpenseTypeId)?.staffName || 'Motoboy';
       const entry = grouped.get(key) ?? { name: label, orders: [] };
       entry.orders.push(order);
       grouped.set(key, entry);

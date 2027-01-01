@@ -1,20 +1,20 @@
 import { useState } from 'react';
 import type { OrderMotoboyMeta } from '@/src/services/orderService';
-import type { DailyExpense } from '@/src/types/expense';
 import type { Order, OrderStatus } from '@/src/types/order';
-import { resolveMotoboySelection } from '@/src/utils/expenseMath';
+import type { DailyStaffEntry } from '@/src/types/staff';
+import { resolveMotoboySelection } from '@/src/utils/staffMath';
 
-export interface PendingMotoboyPick { order: Order; options: DailyExpense[]; mode: 'dispatch' | 'assign'; }
+export interface PendingMotoboyPick { order: Order; options: DailyStaffEntry[]; mode: 'dispatch' | 'assign'; }
 
 interface UseOrderMotoboyDispatchParams {
   orders: readonly Order[];
-  motoboys: readonly DailyExpense[];
+  motoboys: readonly DailyStaffEntry[];
   isAdmin?: boolean;
   changeStatus: (orderId: string, nextStatus: OrderStatus, motoboyMeta?: OrderMotoboyMeta | null) => Promise<boolean>;
   assignMotoboy?: (orderId: string, motoboyMeta: OrderMotoboyMeta | null) => Promise<boolean>;
 }
 
-/** Coordena seleção e vínculo de motoboy nos pedidos de entrega sem alterar os gastos do dia. */
+/** Coordena seleção e vínculo de motoboy nos pedidos de entrega sem alterar a escala da equipe. */
 export function useOrderMotoboyDispatch({
   orders, motoboys, isAdmin = false, changeStatus, assignMotoboy,
 }: UseOrderMotoboyDispatchParams) {
@@ -23,24 +23,24 @@ export function useOrderMotoboyDispatch({
   const [noticeTone, setNoticeTone] = useState<'info' | 'warning'>('info');
   const showNotice = (msg: string | null, tone: 'info' | 'warning' = 'info') => { setNotice(msg); setNoticeTone(tone); };
 
-  const dispatchWithMotoboy = async (order: Order, motoboy: DailyExpense, prefix = '') => {
+  const dispatchWithMotoboy = async (order: Order, motoboy: DailyStaffEntry, prefix = '') => {
     setPendingPick(null);
-    const meta: OrderMotoboyMeta = { expenseTypeId: motoboy.expenseTypeId, name: motoboy.expenseName };
+    const meta: OrderMotoboyMeta = { expenseTypeId: motoboy.staffMemberId, name: motoboy.staffName };
     if (!(await changeStatus(order.id, 'saiu_para_entrega', meta))) return;
-    showNotice(`${prefix}Pedido #${order.orderNumber} saiu com ${motoboy.expenseName}.`);
+    showNotice(`${prefix}Pedido #${order.orderNumber} saiu com ${motoboy.staffName}.`);
   };
 
-  const applyAssignMotoboy = async (order: Order, motoboy: DailyExpense | null) => {
+  const applyAssignMotoboy = async (order: Order, motoboy: DailyStaffEntry | null) => {
     setPendingPick(null);
     if (!assignMotoboy) return;
     const meta: OrderMotoboyMeta | null = motoboy
-      ? { expenseTypeId: motoboy.expenseTypeId, name: motoboy.expenseName }
+      ? { expenseTypeId: motoboy.staffMemberId, name: motoboy.staffName }
       : null;
     const ok = await assignMotoboy(order.id, meta);
     if (!ok) return;
     showNotice(
       motoboy
-        ? `${motoboy.expenseName} vinculado ao pedido #${order.orderNumber}.`
+        ? `${motoboy.staffName} vinculado ao pedido #${order.orderNumber}.`
         : `Vínculo de motoboy removido do pedido #${order.orderNumber}.`,
     );
   };
@@ -77,7 +77,7 @@ export function useOrderMotoboyDispatch({
       );
       return;
     }
-    const preselected = order.motoboyExpenseTypeId ? motoboys.find((m) => m.expenseTypeId === order.motoboyExpenseTypeId) : undefined;
+    const preselected = order.motoboyExpenseTypeId ? motoboys.find((m) => m.staffMemberId === order.motoboyExpenseTypeId) : undefined;
     if (preselected) {
       void dispatchWithMotoboy(order, preselected, redirected ? 'Antes de concluir: ' : '');
       return;
@@ -104,7 +104,7 @@ export function useOrderMotoboyDispatch({
 
   return {
     pendingPick, notice, noticeTone, handleChangeStatus, requestSelectMotoboy,
-    confirmMotoboy: (m: DailyExpense | null) => {
+    confirmMotoboy: (m: DailyStaffEntry | null) => {
       if (!pendingPick) return;
       if (pendingPick.mode === 'assign') void applyAssignMotoboy(pendingPick.order, m);
       else if (m) void dispatchWithMotoboy(pendingPick.order, m);

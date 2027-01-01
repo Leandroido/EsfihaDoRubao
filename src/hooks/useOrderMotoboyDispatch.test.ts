@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { DailyExpense } from '@/src/types/expense';
 import type { Order } from '@/src/types/order';
+import type { DailyStaffEntry } from '@/src/types/staff';
 import { useOrderMotoboyDispatch } from './useOrderMotoboyDispatch';
 
 function makeOrder(overrides: Partial<Order> = {}): Order {
@@ -30,14 +30,14 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
   };
 }
 
-function makeMotoboy(id: string, name: string, expenseTypeId = `et-${id}`): DailyExpense {
+function makeMotoboy(id: string, name: string, staffMemberId = `et-${id}`): DailyStaffEntry {
   return {
     id,
     operationDate: '2026-12-27',
-    expenseTypeId,
-    expenseName: name,
-    expenseRole: 'motoboy',
-    amountCents: 8000,
+    staffMemberId,
+    staffName: name,
+    staffRole: 'motoboy',
+    dailyRateCents: 8000,
     notes: '',
     ownerId: 'u1',
     createdAt: '2026-12-27T18:00:00.000Z',

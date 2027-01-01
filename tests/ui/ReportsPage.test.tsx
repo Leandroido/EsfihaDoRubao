@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '@/src/types/catalog';
 import type { Order } from '@/src/types/order';
 
-const { fetchMock, fetchCreditMock, settleCreditMock } = vi.hoisted(() => ({
+const { fetchMock, fetchCreditMock, settleCreditMock, fetchStaffMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
   fetchCreditMock: vi.fn(),
   settleCreditMock: vi.fn(),
+  fetchStaffMock: vi.fn(),
 }));
 
 vi.mock('@/src/services/orderReportService', () => ({
@@ -19,8 +20,8 @@ vi.mock('@/src/services/orderService', () => ({
   settleCreditOrder: settleCreditMock,
 }));
 
-vi.mock('@/src/services/dailyExpenseService', () => ({
-  fetchDailyExpensesByRange: vi.fn(async () => []),
+vi.mock('@/src/services/dailyStaffService', () => ({
+  fetchDailyStaffByRange: fetchStaffMock,
 }));
 
 import { ReportsPage } from '@/src/pages/ReportsPage';
@@ -106,9 +107,11 @@ describe('ReportsPage', () => {
     fetchMock.mockReset();
     fetchCreditMock.mockReset();
     settleCreditMock.mockReset();
+    fetchStaffMock.mockReset();
     fetchMock.mockResolvedValue({ orders: ORDERS, truncated: false });
     fetchCreditMock.mockResolvedValue({ orders: CREDIT_ORDERS, truncated: false });
     settleCreditMock.mockResolvedValue(undefined);
+    fetchStaffMock.mockResolvedValue([]);
   });
 
   it('gera relatório de vendas e lucro por período e alterna para itens vendidos', async () => {
@@ -198,5 +201,51 @@ describe('ReportsPage', () => {
     fetchMock.mockResolvedValueOnce({ orders: ORDERS, truncated: false });
     render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
     await waitFor(() => expect(screen.getAllByText('Sem registros no período')).toHaveLength(2));
+  });
+
+  it('exibe Custo com Equipe e Lucro líquido nos KPIs e tabela diária para admin', async () => {
+    fetchStaffMock.mockResolvedValueOnce([
+      {
+        id: 'ds-1',
+        operationDate: '2026-12-21',
+        staffMemberId: 'st-1',
+        staffName: 'Carlos',
+        staffRole: 'motoboy',
+        dailyRateCents: 500,
+        notes: '',
+        ownerId: 'u1',
+        createdAt: '',
+        updatedAt: '',
+      },
+    ]);
+
+    render(<ReportsPage ownerId="u1" isAdmin products={PRODUCTS} />);
+
+    await waitFor(() => expect(screen.getAllByText('Custo com Equipe').length).toBeGreaterThanOrEqual(2));
+    expect(screen.getAllByText('Lucro líquido').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/R\$\s*5,00/).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText(/R\$\s*7,00/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('exibe Custo Ingredientes, Custo Embalagens, CMV total e Consumo de Embalagens no Período', async () => {
+    fetchMock.mockResolvedValueOnce({
+      orders: [
+        {
+          ...ORDERS[0],
+          packagingCostCents: 200,
+          packagingBreakdown: [
+            { ruleId: 'pkg-m', category: 'esfiha_salgada', name: 'Caixa M', maxUnits: 8, quantity: 2, unitCostCents: 100, totalCostCents: 200 },
+          ],
+        },
+      ],
+      truncated: false,
+    });
+    render(<ReportsPage ownerId="u1" isAdmin products={PRODUCTS} />);
+    await waitFor(() => expect(screen.getByText('Custo Ingredientes')).toBeInTheDocument());
+    expect(screen.getByText('Custo Embalagens')).toBeInTheDocument();
+    expect(screen.getByText(/CMV total:\s*R\$\s*9,50/)).toBeInTheDocument();
+    expect(screen.getByText('Consumo de Embalagens no Período')).toBeInTheDocument();
+    expect(screen.getByText('Caixa M')).toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s*10,00/).length).toBeGreaterThanOrEqual(2);
   });
 });

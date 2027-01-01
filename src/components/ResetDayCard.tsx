@@ -7,7 +7,7 @@ interface ResetDayCardProps {
   operationDate?: string;
 }
 
-/** Painel exclusivo de administradores para zerar a numeração e limpar pedidos/gastos de teste do dia operacional. */
+/** Painel exclusivo de administradores para zerar a numeração e limpar pedidos/equipe de teste do dia operacional. */
 export function ResetDayCard({ operationDate }: ResetDayCardProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -37,7 +37,7 @@ export function ResetDayCard({ operationDate }: ResetDayCardProps) {
         <h2 className="text-base font-bold text-[#1E1916]">Zerar Dia Operacional (Testes)</h2>
       </div>
       <p className="mt-1 text-xs text-[#5C534E]">
-        Remove todos os pedidos e gastos lançados hoje (<span className="font-mono font-semibold">{targetDate}</span>) e reinicia a numeração para o pedido #1.
+        Remove todos os pedidos e registros de equipe lançados hoje (<span className="font-mono font-semibold">{targetDate}</span>) e reinicia a numeração para o pedido #1.
       </p>
 
       <div className="mt-4">
@@ -71,7 +71,7 @@ export function ResetDayCard({ operationDate }: ResetDayCardProps) {
               <h3 className="text-base font-bold text-[#1E1916]">Zerar dia operacional?</h3>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-[#5C534E]">
-              Esta ação excluirá permanentemente todos os <strong>pedidos</strong> e <strong>gastos do dia</strong> lançados em{' '}
+              Esta ação excluirá permanentemente todos os <strong>pedidos</strong> e <strong>escalas de equipe</strong> lançados em{' '}
               <span className="font-mono font-semibold">{targetDate}</span>, zerando a numeração para o próximo pedido ser <strong>#1</strong>.
             </p>
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">

@@ -33,8 +33,8 @@ describe('backupSerializer', () => {
         purchaseNotes: [],
         ingredientPriceHistory: [],
         orders: [],
-        expenseTypes: [{ id: 'et-1', name: 'Motoboy', role: 'motoboy', defaultAmountCents: 8000 }],
-        dailyExpenses: [{ id: 'de-1', operationDate: '2026-12-20', expenseTypeId: 'et-1', expenseName: 'Motoboy', expenseRole: 'motoboy', amountCents: 8000 }],
+        staffMembers: [{ id: 'sm-1', name: 'Motoboy', role: 'motoboy', defaultDailyRateCents: 8000 }],
+        dailyStaff: [{ id: 'ds-1', operationDate: '2026-12-20', staffMemberId: 'sm-1', staffName: 'Motoboy', staffRole: 'motoboy', dailyRateCents: 8000 }],
         storeSettings: { pixKey: '123' },
         invitedUsers: [],
       },
@@ -49,10 +49,30 @@ describe('backupSerializer', () => {
     expect(counts.ingredients).toBe(1);
     expect(counts.products).toBe(1);
     expect(counts.customers).toBe(1);
-    expect(counts.expenseTypes).toBe(1);
-    expect(counts.dailyExpenses).toBe(1);
+    expect(counts.staffMembers).toBe(1);
+    expect(counts.dailyStaff).toBe(1);
     expect(counts.storeSettings).toBe(1);
     expect(counts.orders).toBe(0);
+  });
+
+  it('converte automaticamente arquivos legados com expenseTypes e dailyExpenses mapeando outros para ajudante', () => {
+    const legacy = JSON.stringify({
+      format: 'esfiha-do-rubao-backup',
+      version: 1,
+      exportedAt: '2026-12-21T10:00:00.000Z',
+      data: {
+        expenseTypes: [{ id: 'et-1', name: 'Apoio', role: 'outros', defaultAmountCents: 6000, active: true }],
+        dailyExpenses: [{ id: 'de-1', operationDate: '2026-12-20', expenseTypeId: 'et-1', expenseName: 'Apoio', expenseRole: 'outros', amountCents: 6500, notes: 'Extra' }],
+      },
+    });
+    const { payload, error } = parseBackupJson(legacy);
+    expect(error).toBeNull();
+    expect(payload?.data.staffMembers).toEqual([
+      { id: 'et-1', name: 'Apoio', role: 'ajudante', defaultDailyRateCents: 6000, active: true },
+    ]);
+    expect(payload?.data.dailyStaff).toEqual([
+      { id: 'de-1', operationDate: '2026-12-20', staffMemberId: 'et-1', staffName: 'Apoio', staffRole: 'ajudante', dailyRateCents: 6500, notes: 'Extra' },
+    ]);
   });
 
   it('aceita JSON com BOM UTF-8 e lê arquivos com ou sem file.text()', async () => {

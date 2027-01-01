@@ -1,3 +1,5 @@
+import type { PackagingBreakdownItem } from './packaging';
+
 /** Formas de pagamento aceitas no balcão e delivery. */
 export type PaymentMethod =
   | 'pix'
@@ -80,6 +82,10 @@ export interface Order {
   notes: string;
   motoboyExpenseTypeId?: string | null;
   motoboyName?: string | null;
+  /** Custo total de embalagens calculado e congelado na criação do pedido (em centavos). */
+  packagingCostCents?: number;
+  /** Detalhamento das embalagens utilizadas por categoria no momento do pedido. */
+  packagingBreakdown?: PackagingBreakdownItem[];
   ownerId: string;
   /** Momento em que o pedido ficou pronto para saída/retirada (ISO ou epoch ms). */
   readyAt?: string | number;
@@ -118,6 +124,12 @@ export interface OrderInput {
   changeForCents: number | null;
   notes: string;
   estimatedTotalMinutes?: number;
+  /** Data operacional YYYY-MM-DD do turno ativo (quando aberta, sobrepõe o relógio local). */
+  operationDate?: string;
+  /** Custo total de embalagens calculado no momento da gravação do pedido (em centavos). */
+  packagingCostCents?: number;
+  /** Detalhamento das embalagens utilizadas por categoria no momento da gravação. */
+  packagingBreakdown?: PackagingBreakdownItem[];
 }
 
 /** Rascunho temporário de pedido salvo em localStorage. */
@@ -167,11 +179,11 @@ export interface OrderTabsState {
   nextSequence: number;
 }
 
-/** Dados mínimos do gasto diário de um motoboy usados para somar diária + taxas no fechamento. */
+/** Dados mínimos da diária de um motoboy em dailyStaff usados para somar diária + taxas no fechamento. */
 export interface DailyFeesMotoboyEntry {
-  expenseTypeId: string;
-  expenseName: string;
-  amountCents: number;
+  staffMemberId: string;
+  staffName: string;
+  dailyRateCents: number;
 }
 
 /** Resumo consolidado das taxas de entrega e diárias de motoboys do dia para conferência e impressão térmica. */

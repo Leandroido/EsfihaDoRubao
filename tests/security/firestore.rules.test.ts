@@ -173,13 +173,15 @@ describe('firestore.rules invariants & optimization', () => {
       'match /settings/{settingId}',
       'match /orders/{orderId}',
       'match /customers/{phoneKey}',
-      'match /expenseTypes/{expenseTypeId}',
-      'match /dailyExpenses/{entryId}',
+      'match /staffMembers/{memberId}',
+      'match /dailyStaff/{entryId}',
       'match /dailyOrderCounters/{operationDate}',
     ];
     for (const pattern of collections) {
       expect(RULES_CONTENT).toContain(pattern);
     }
+    expect(RULES_CONTENT).not.toContain('expenseTypes');
+    expect(RULES_CONTENT).not.toContain('dailyExpenses');
 
     expect(RULES_CONTENT).not.toContain('.hasAll(');
     expect(RULES_CONTENT).not.toContain('function incoming(');
@@ -235,8 +237,8 @@ describe('firestore.rules invariants & optimization', () => {
       ['match /settings/{settingId}', ['isValidStoreSettings', 'isValidPrimaryOwnerCreate']],
       ['match /orders/{orderId}', ['isValidOrderItem', 'isValidAddress', 'isValidOrderFinancials', 'isValidMotoboyFields', 'isValidTimeValue', 'isValidOrderTiming', 'isValidOrder', 'isValidOrderTransition', 'isValidOrderUpdate']],
       ['match /customers/{phoneKey}', ['isValidPhoneKey', 'isValidAddress', 'isValidCustomer']],
-      ['match /expenseTypes/{expenseTypeId}', ['isValidExpenseType']],
-      ['match /dailyExpenses/{entryId}', ['isValidDailyExpense', 'canReadDailyExpense', 'isValidDailyExpenseUpdate']],
+      ['match /staffMembers/{memberId}', ['isValidStaffMember']],
+      ['match /dailyStaff/{entryId}', ['isValidDailyStaff', 'canReadDailyStaff', 'isValidDailyStaffUpdate']],
       ['match /dailyOrderCounters/{operationDate}', ['isValidDailyOrderCounter']],
     ];
 
@@ -486,6 +488,7 @@ describe('firestore.rules invariants & optimization', () => {
     for (const field of [
       'storeAddress', 'basePrepMinutes', 'kitchenCapacityPerMin', 'defaultDeliveryMinutes', 'queueResetGapMinutes',
       'esfihasPerTray', 'ovenTrayCapacity', 'trayPrepMinutes', 'prepStaffCount', 'ovenBakeMinutes', 'packagingMinutes',
+      'activeOperationDate', 'shiftStatus', 'shiftOpenedAt',
     ]) {
       expect(settingsFn).toContain(`'${field}'`);
       expect(settingsBlock).toContain(`'${field}'`);
@@ -630,17 +633,19 @@ describe('firestore.rules invariants & optimization', () => {
     expect('readyAt' in nextDoc).toBe(false);
   });
 
-  it('restringe allow delete de dailyOrderCounters, orders e dailyExpenses exclusivamente a admin', () => {
+  it('restringe allow delete de dailyOrderCounters, orders e dailyStaff exclusivamente a admin e blinda atendente para motoboy', () => {
     const countersBlock = extractMatchBlock('match /dailyOrderCounters/{operationDate}');
     const ordersBlock = extractMatchBlock('match /orders/{orderId}');
-    const expensesBlock = extractMatchBlock('match /dailyExpenses/{entryId}');
+    const staffBlock = extractMatchBlock('match /dailyStaff/{entryId}');
+    const canReadFn = extractFunctionBody('canReadDailyStaff');
 
     expect(countersBlock).toContain('allow delete: if isAdmin()');
     expect(countersBlock).toContain('allow get: if isAuthorized()');
     expect(countersBlock).toContain('allow create: if isAuthorized()');
     expect(countersBlock).toContain('allow update: if isAuthorized()');
     expect(ordersBlock).toContain('allow delete: if isValidId(orderId) && isAdmin()');
-    expect(expensesBlock).toContain('allow delete: if isValidId(entryId) && isAdmin()');
+    expect(staffBlock).toContain('allow delete: if isValidId(entryId) && isAdmin()');
+    expect(canReadFn).toContain("userDoc.data.role == 'admin' || data.staffRole == 'motoboy'");
   });
 });
 

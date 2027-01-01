@@ -127,7 +127,7 @@ describe('DailyFeesModal', () => {
     const reportWithDaily: DailyFeesReport = {
       date: '2026-12-21',
       totalFeesCents: 1300,
-      motoboys: [{ expenseTypeId: 'm1', expenseName: 'Motoboy A', amountCents: 8000 }],
+      motoboys: [{ staffMemberId: 'm1', staffName: 'Motoboy A', dailyRateCents: 8000 }],
       orders: [
         { ...REPORT.orders[0], id: 'o1', motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A', deliveryFeeCents: 600 },
         { ...REPORT.orders[1], id: 'o2', deliveryFeeCents: 700 },
@@ -164,8 +164,8 @@ describe('DailyFeesModal', () => {
       date: '2026-12-21',
       totalFeesCents: 1300,
       motoboys: [
-        { expenseTypeId: 'm1', expenseName: 'Motoboy A', amountCents: 8000 },
-        { expenseTypeId: 'm2', expenseName: 'Motoboy B', amountCents: 6000 },
+        { staffMemberId: 'm1', staffName: 'Motoboy A', dailyRateCents: 8000 },
+        { staffMemberId: 'm2', staffName: 'Motoboy B', dailyRateCents: 6000 },
       ],
       orders: [
         { ...REPORT.orders[0], id: 'o1', motoboyExpenseTypeId: 'm1', motoboyName: 'Motoboy A', deliveryFeeCents: 600 },

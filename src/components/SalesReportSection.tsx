@@ -3,23 +3,24 @@ import type { SalesDaySummary, SalesPeriodReport } from '@/src/types/report';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
 import { PAYMENT_METHOD_LABELS } from '@/src/utils/orderFormat';
+import { SalesReportPackagingCard } from './SalesReportPackagingCard';
 
 interface SalesReportSectionProps {
   report: SalesPeriodReport;
-  totalExpensesCents?: number;
-  expensesByDate?: Record<string, number>;
+  totalStaffCostCents?: number;
+  staffCostByDate?: Record<string, number>;
 }
 
 const PAYMENT_KEYS: PaymentMethod[] = ['pix', 'dinheiro', 'cartao_credito', 'cartao_debito', 'a_prazo', '99', 'ifood'];
 
-function mergeDailyRows(rows: readonly SalesDaySummary[], expensesByDate?: Record<string, number>): SalesDaySummary[] {
-  if (!expensesByDate) return [...rows];
+function mergeDailyRows(rows: readonly SalesDaySummary[], staffCostByDate?: Record<string, number>): SalesDaySummary[] {
+  if (!staffCostByDate) return [...rows];
   const byDate = new Map(rows.map((day) => [day.dateIso, day]));
-  for (const dateIso of Object.keys(expensesByDate)) {
+  for (const dateIso of Object.keys(staffCostByDate)) {
     if (!byDate.has(dateIso)) {
       byDate.set(dateIso, {
         dateIso, ordersCount: 0, revenueCents: 0, itemsRevenueCents: 0,
-        deliveryFeeCents: 0, costCents: 0, profitCents: 0, itemsCount: 0, itemsWithCostCount: 0,
+        deliveryFeeCents: 0, costCents: 0, packagingCostCents: 0, profitCents: 0, itemsCount: 0, itemsWithCostCount: 0,
       });
     }
   }
@@ -36,12 +37,12 @@ function KpiCard({ label, value, hint, tone = 'text-[#1E1916]' }: { label: strin
   );
 }
 
-/** Exibe indicadores consolidados de vendas, custos, tempos médios, gastos (admin), lucro e detalhamento diário. */
-export function SalesReportSection({ report, totalExpensesCents, expensesByDate }: SalesReportSectionProps) {
-  const showExpenses = totalExpensesCents !== undefined;
-  const hasCostData = report.itemsWithCostQty > 0;
-  const netProfitCents = report.totalProfitCents - (totalExpensesCents ?? 0);
-  const dailyRows = mergeDailyRows(report.dailyRows, expensesByDate);
+/** Exibe indicadores consolidados de vendas, custos, tempos médios, custo com equipe (admin), lucro e detalhamento diário. */
+export function SalesReportSection({ report, totalStaffCostCents, staffCostByDate }: SalesReportSectionProps) {
+  const showStaffCost = totalStaffCostCents !== undefined;
+  const hasCostData = report.itemsWithCostQty > 0 || report.totalPackagingCostCents > 0;
+  const netProfitCents = report.totalProfitCents - (totalStaffCostCents ?? 0);
+  const dailyRows = mergeDailyRows(report.dailyRows, staffCostByDate);
 
   if (report.ordersCount === 0 && dailyRows.length === 0) {
     return (
@@ -59,22 +60,25 @@ export function SalesReportSection({ report, totalExpensesCents, expensesByDate 
 
   return (
     <div className="space-y-4">
-      <div className={`grid gap-3 sm:grid-cols-2 ${showExpenses ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
+      <div className={`grid gap-3 sm:grid-cols-2 ${showStaffCost ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
         <KpiCard
           label="Vendas no período"
           value={formatCents(report.totalRevenueCents)}
           hint={`Itens ${formatCents(report.itemsRevenueCents)} · Entregas ${formatCents(report.deliveryFeeCents)}${report.totalDiscountCents > 0 ? ` · Desc. -${formatCents(report.totalDiscountCents)}` : ''}`}
         />
-        <KpiCard label="Custo (ingredientes)" value={formatCents(report.totalCostCents)} hint={`${report.itemsWithCostQty} de ${report.totalItemsQty} un. com ingredientes`} />
-        <KpiCard label={showExpenses ? 'Lucro bruto' : 'Lucro estimado'} value={hasCostData ? formatCents(report.totalProfitCents) : '—'} hint="Sobre itens com ingredientes (sem taxa entrega)" tone={grossTone} />
-        {showExpenses && (
+        <KpiCard label="Custo Ingredientes" value={formatCents(report.totalCostCents)} hint={`${report.itemsWithCostQty} de ${report.totalItemsQty} un. com ingredientes`} />
+        <KpiCard label="Custo Embalagens" value={formatCents(report.totalPackagingCostCents)} hint={`CMV total: ${formatCents(report.totalCmvCents)}`} />
+        <KpiCard label={showStaffCost ? 'Lucro bruto' : 'Lucro estimado'} value={hasCostData ? formatCents(report.totalProfitCents) : '—'} hint="Receita menos ingredientes e embalagens" tone={grossTone} />
+        {showStaffCost && (
           <>
-            <KpiCard label="Gastos do período" value={formatCents(totalExpensesCents)} hint="Motoboys, atendentes, ajudantes e outros" />
-            <KpiCard label="Lucro líquido" value={hasCostData ? formatCents(netProfitCents) : '—'} hint={hasCostData ? 'Lucro bruto menos gastos do período' : 'Aguardando custos dos ingredientes'} tone={netTone} />
+            <KpiCard label="Custo com Equipe" value={formatCents(totalStaffCostCents)} hint="Esfiheiros, ajudantes, atendentes, motoboys e gerentes" />
+            <KpiCard label="Lucro líquido" value={hasCostData ? formatCents(netProfitCents) : '—'} hint={hasCostData ? 'Lucro bruto menos custo com equipe' : 'Aguardando custos dos ingredientes'} tone={netTone} />
           </>
         )}
         <KpiCard label="Pedidos e ticket médio" value={formatCents(report.averageTicketCents)} hint={`${report.ordersCount} pedido(s) · ${report.deliveryCount} delivery · ${report.pickupCount} retirada`} />
       </div>
+
+      <SalesReportPackagingCard usage={report.packagingUsage} totalPackagingCostCents={report.totalPackagingCostCents} />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <KpiCard label="Tempo médio de preparo" value={report.averagePrepMinutes !== null ? `${report.averagePrepMinutes} min` : '—'} hint={prepHint} tone={report.averagePrepMinutes !== null ? 'text-[#1E1916]' : 'text-[#78716C]'} />
@@ -105,25 +109,27 @@ export function SalesReportSection({ report, totalExpensesCents, expensesByDate 
                 <th className="px-3 py-2.5 text-right">Pedidos</th>
                 <th className="px-3 py-2.5 text-right">Vendas</th>
                 <th className="px-3 py-2.5 text-right">Custo ingr.</th>
-                <th className="px-3 py-2.5 text-right">{expensesByDate ? 'Lucro bruto' : 'Lucro est.'}</th>
-                {expensesByDate && <th className="px-3 py-2.5 text-right">Gastos</th>}
-                {expensesByDate && <th className="px-4 py-2.5 text-right">Lucro líq.</th>}
+                <th className="px-3 py-2.5 text-right">Custo emb.</th>
+                <th className="px-3 py-2.5 text-right">{staffCostByDate ? 'Lucro bruto' : 'Lucro est.'}</th>
+                {staffCostByDate && <th className="px-3 py-2.5 text-right">Custo com Equipe</th>}
+                {staffCostByDate && <th className="px-4 py-2.5 text-right">Lucro líquido</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F0EEE8]">
               {dailyRows.map((day) => {
-                const dayExpense = expensesByDate?.[day.dateIso] ?? 0;
-                const dayNet = day.profitCents - dayExpense;
-                const dayHasCost = day.itemsWithCostCount > 0;
+                const dayStaffCost = staffCostByDate?.[day.dateIso] ?? 0;
+                const dayNet = day.profitCents - dayStaffCost;
+                const dayHasCost = day.itemsWithCostCount > 0 || day.packagingCostCents > 0;
                 return (
                   <tr key={day.dateIso}>
                     <td className="px-4 py-2.5 font-medium text-[#1E1916]">{formatDateBr(day.dateIso)}</td>
                     <td className="px-3 py-2.5 text-right font-mono tabular-nums">{day.ordersCount}</td>
                     <td className="px-3 py-2.5 text-right font-mono font-semibold text-[#1E1916] tabular-nums">{formatCents(day.revenueCents)}</td>
                     <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(day.costCents)}</td>
+                    <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(day.packagingCostCents)}</td>
                     <td className={`px-3 py-2.5 text-right font-mono font-semibold tabular-nums ${dayHasCost ? (day.profitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>{dayHasCost ? formatCents(day.profitCents) : '—'}</td>
-                    {expensesByDate && <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(dayExpense)}</td>}
-                    {expensesByDate && <td className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${dayHasCost ? (dayNet >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>{dayHasCost ? formatCents(dayNet) : '—'}</td>}
+                    {staffCostByDate && <td className="px-3 py-2.5 text-right font-mono text-[#5C534E] tabular-nums">{formatCents(dayStaffCost)}</td>}
+                    {staffCostByDate && <td className={`px-4 py-2.5 text-right font-mono font-semibold tabular-nums ${dayHasCost ? (dayNet >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]'}`}>{dayHasCost ? formatCents(dayNet) : '—'}</td>}
                   </tr>
                 );
               })}

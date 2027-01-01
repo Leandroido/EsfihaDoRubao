@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DeliveryZone, Product } from '@/src/types/catalog';
 import type { CustomerLookupResult } from '@/src/types/customer';
 import type { FulfillmentType, Order, OrderAddress, OrderDraft, OrderInput, PaymentMethod } from '@/src/types/order';
+import type { PackagingBreakdownItem } from '@/src/types/packaging';
 import { createOrder, updateOrder } from '@/src/services/orderService';
 import { recordErrorLog } from '@/src/services/errorLogService';
 import { formatSignedCentsToInput, parseReaisToCents } from '@/src/utils/currency';
@@ -86,16 +87,16 @@ export function useOrderTabs(
   const resetDraft = () => patchActive((p) => ({ ...EMPTY_ORDER_DRAFT, customerName: p.customerName, address: { ...EMPTY_ORDER_DRAFT.address } }));
   const validateCurrentDraft = (customerNameOverride?: string): string | null => buildValidatedOrderPayload({ draft, deliveryFeeCents, changeForCents, customerNameOverride }).error;
 
-  const submitOrder = async (options?: { customerNameOverride?: string; estimatedTotalMinutes?: number }): Promise<Order | null> => {
+  const submitOrder = async (options?: { customerNameOverride?: string; estimatedTotalMinutes?: number; operationDate?: string; packagingCostCents?: number; packagingBreakdown?: PackagingBreakdownItem[] }): Promise<Order | null> => {
     if (!ownerId) { setError('Você precisa estar autenticado para registrar pedidos.'); return null; }
     if (!activeTab) return null;
     const { payload, error: validationError } = buildValidatedOrderPayload({ draft, deliveryFeeCents, changeForCents, customerNameOverride: options?.customerNameOverride });
     if (!payload || validationError) { setError(validationError); return null; }
-    const payloadWithEta = options?.estimatedTotalMinutes !== undefined ? { ...payload, estimatedTotalMinutes: options.estimatedTotalMinutes } : payload;
+    const payloadToSave: OrderInput = { ...payload, ...(options?.estimatedTotalMinutes !== undefined ? { estimatedTotalMinutes: options.estimatedTotalMinutes } : {}), ...(options?.operationDate ? { operationDate: options.operationDate } : {}), ...(options?.packagingCostCents !== undefined ? { packagingCostCents: options.packagingCostCents } : {}), ...(options?.packagingBreakdown !== undefined ? { packagingBreakdown: options.packagingBreakdown } : {}) };
     setSubmitting(true); setError(null);
     try {
-      const saved = activeTab.editingOrder ? await updateOrder(activeTab.editingOrder, payloadWithEta) : await createOrder(ownerId, payloadWithEta);
-      if (onUpsertCustomer) void onUpsertCustomer(ownerId, payloadWithEta, draft.customerDeliveryNotes);
+      const saved = activeTab.editingOrder ? await updateOrder(activeTab.editingOrder, payloadToSave) : await createOrder(ownerId, payloadToSave);
+      if (onUpsertCustomer) void onUpsertCustomer(ownerId, payloadToSave, draft.customerDeliveryNotes);
       setState((prev) => closeOrderTab(prev, activeTab.id));
       return saved;
     } catch (err) {

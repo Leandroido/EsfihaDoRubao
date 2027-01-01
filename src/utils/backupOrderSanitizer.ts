@@ -54,12 +54,8 @@ export function sanitizeOrderRecord(
   const gross = subtotalCents + deliveryFeeCents;
   const rawProfit = typeof r.appNetProfitCents === 'number' && Number.isFinite(r.appNetProfitCents) && r.appNetProfitCents >= 0 ? int(r.appNetProfitCents, 0, 10_000_000) : undefined;
   const appNetProfitCents = isApp ? (rawProfit ?? Math.max(0, gross - Math.min(gross, int(r.discountCents)))) : rawProfit;
-  const appCustomerPaidCents = isApp && typeof r.appCustomerPaidCents === 'number' && Number.isFinite(r.appCustomerPaidCents) && r.appCustomerPaidCents >= 0
-    ? int(r.appCustomerPaidCents, 0, 10_000_000)
-    : undefined;
-  const totalCents = isApp && appNetProfitCents !== undefined
-    ? calculateAppSaleTotalCents(appNetProfitCents)
-    : Math.max(0, gross - Math.min(gross, int(r.discountCents)));
+  const appCustomerPaidCents = isApp && typeof r.appCustomerPaidCents === 'number' && Number.isFinite(r.appCustomerPaidCents) && r.appCustomerPaidCents >= 0 ? int(r.appCustomerPaidCents, 0, 10_000_000) : undefined;
+  const totalCents = isApp && appNetProfitCents !== undefined ? calculateAppSaleTotalCents(appNetProfitCents) : Math.max(0, gross - Math.min(gross, int(r.discountCents)));
   const discountCents = isApp && appNetProfitCents !== undefined ? gross - totalCents : Math.min(gross, int(r.discountCents));
   const isAppCash = isApp && r.paymentMethod === 'dinheiro' && appCustomerPaidCents !== undefined && appCustomerPaidCents > 0;
   const paymentMethod = isApp ? (isAppCash ? 'dinheiro' : channel) : (typeof r.paymentMethod === 'string' && PAYMENTS.includes(r.paymentMethod) && r.paymentMethod !== '99' && r.paymentMethod !== 'ifood' ? r.paymentMethod : 'pix');
@@ -68,11 +64,17 @@ export function sanitizeOrderRecord(
   const targetStatus = typeof r.status === 'string' && STATUSES.includes(r.status) ? r.status : 'em_preparo';
   const motoboyId = validId(r.motoboyExpenseTypeId) ? r.motoboyExpenseTypeId : null;
   const motoboyName = str(r.motoboyName, 80) || null;
-  const motoboy = targetStatus !== 'cancelado' && fulfillmentType === 'delivery' && (motoboyId || motoboyName)
-    ? { motoboyExpenseTypeId: motoboyId, motoboyName }
-    : undefined;
+  const motoboy = targetStatus !== 'cancelado' && fulfillmentType === 'delivery' && (motoboyId || motoboyName) ? { motoboyExpenseTypeId: motoboyId, motoboyName } : undefined;
   const completedMs = targetStatus === 'concluido' && typeof r.completedAt === 'string' ? Date.parse(r.completedAt) : NaN;
   const completedAtIso = Number.isNaN(completedMs) ? undefined : new Date(completedMs).toISOString();
+  const rawPkgList = Array.isArray(r.packagingBreakdown)
+    ? r.packagingBreakdown.slice(0, 40).filter((p): p is Record<string, unknown> => Boolean(p && typeof p === 'object' && validId(p.ruleId))).map((p) => ({
+        ruleId: String(p.ruleId), category: typeof p.category === 'string' && ['esfiha_salgada', 'esfiha_doce', 'bebida', 'combo', 'outros'].includes(p.category) ? p.category : 'outros',
+        name: str(p.name, 80) || 'Embalagem', maxUnits: int(p.maxUnits, 1, 10_000), quantity: int(p.quantity, 1, 10_000),
+        unitCostCents: int(p.unitCostCents, 0, 1_000_000), totalCostCents: int(p.totalCostCents, 0, 10_000_000),
+      }))
+    : undefined;
+  const packagingCostCents = typeof r.packagingCostCents === 'number' && Number.isFinite(r.packagingCostCents) && r.packagingCostCents >= 0 ? int(r.packagingCostCents, 0, 10_000_000) : undefined;
   return {
     targetStatus,
     ...(motoboy ? { motoboy } : {}),
@@ -84,6 +86,8 @@ export function sanitizeOrderRecord(
       subtotalCents, deliveryFeeCents, ...(discountCents !== 0 ? { discountCents } : {}),
       ...(appNetProfitCents !== undefined ? { appNetProfitCents } : {}),
       ...(appCustomerPaidCents !== undefined ? { appCustomerPaidCents } : {}),
+      ...(packagingCostCents !== undefined ? { packagingCostCents } : {}),
+      ...(rawPkgList !== undefined ? { packagingBreakdown: rawPkgList } : {}),
       totalCents, paymentMethod,
       ...(paymentMethod === 'a_prazo' ? { creditPaid: Boolean(r.creditPaid), creditPaidAt: null, creditSettledMethod: null } : {}),
       changeForCents: rawChange, changeDueCents: rawChange === null ? 0 : rawChange - changeBase, notes: str(r.notes, 300), ownerId,

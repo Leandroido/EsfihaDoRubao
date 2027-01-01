@@ -4,6 +4,7 @@ import { OrderTabsBar } from './OrderTabsBar';
 
 interface NewOrderHeaderProps {
   editingOrder?: OrderDraftTab['editingOrder'];
+  shiftClosed?: boolean;
   successMsg: string | null;
   tabs: OrderDraftTab[];
   activeTabId: string | null;
@@ -14,9 +15,10 @@ interface NewOrderHeaderProps {
   onTestPrint?: () => void;
 }
 
-/** Cabeçalho da tela de novo pedido com título, botão de teste de impressão, avisos e barra de abas abertas. */
+/** Cabeçalho da tela de novo pedido com título, banner de turno fechado, teste de impressão e barra de abas. */
 export function NewOrderHeader({
   editingOrder,
+  shiftClosed = false,
   successMsg,
   tabs,
   activeTabId,
@@ -44,6 +46,11 @@ export function NewOrderHeader({
           </button>
         )}
       </div>
+      {shiftClosed && (
+        <div role="alert" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
+          Serviço fechado. Aguarde o administrador abrir o turno do dia.
+        </div>
+      )}
       {successMsg && (
         <div role="status" className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900">
           {successMsg}

@@ -1,15 +1,17 @@
 import { CatalogCustomersTab } from '@/src/components/CatalogCustomersTab';
-import { CatalogExpensesTab } from '@/src/components/CatalogExpensesTab';
 import { CatalogIngredientsTab } from '@/src/components/CatalogIngredientsTab';
+import { CatalogPackagingTab } from '@/src/components/CatalogPackagingTab';
 import { CatalogProductsTab } from '@/src/components/CatalogProductsTab';
 import { CatalogPurchaseNotesTab } from '@/src/components/CatalogPurchaseNotesTab';
+import { CatalogStaffTab } from '@/src/components/CatalogStaffTab';
 import { CatalogUnitsSection } from '@/src/components/CatalogUnitsSection';
 import { CatalogZonesTab } from '@/src/components/CatalogZonesTab';
 import type { DeliveryZone, Ingredient, MeasurementUnit, Product, PurchaseNote, UnitConversion } from '@/src/types/catalog';
 import type { CustomerRecord } from '@/src/types/customer';
-import type { ExpenseType } from '@/src/types/expense';
+import type { PackagingRule } from '@/src/types/packaging';
+import type { StaffMember } from '@/src/types/staff';
 
-export type CatalogSubTab = 'produtos' | 'ingredientes' | 'unidades' | 'notas' | 'taxas' | 'clientes' | 'gastos';
+export type CatalogSubTab = 'produtos' | 'ingredientes' | 'embalagens' | 'unidades' | 'notas' | 'taxas' | 'clientes' | 'equipe';
 
 interface CatalogTabContentProps {
   subTab: CatalogSubTab;
@@ -19,8 +21,8 @@ interface CatalogTabContentProps {
   zones: DeliveryZone[];
   customers: CustomerRecord[];
   customersLoading: boolean;
-  expenseTypes: ExpenseType[];
-  expensesLoading: boolean;
+  staffMembers: StaffMember[];
+  staffLoading: boolean;
   units: MeasurementUnit[];
   conversions: UnitConversion[];
   unitsSeeding: boolean;
@@ -54,10 +56,18 @@ interface CatalogTabContentProps {
   onCreateCustomer: () => void;
   onEditCustomer: (customer: CustomerRecord) => void;
   onDeleteCustomer: (phoneKey: string) => void;
-  onCreateExpense: () => void;
-  onEditExpense: (expense: ExpenseType) => void;
-  onToggleExpenseActive: (id: string, active: boolean) => void;
-  onDeleteExpense: (id: string) => void;
+  onCreateStaff: () => void;
+  onEditStaff: (member: StaffMember) => void;
+  onToggleStaffActive: (id: string, active: boolean) => void;
+  onDeleteStaff: (id: string) => void;
+  packagingRules: PackagingRule[];
+  packagingLoading: boolean;
+  packagingSeeding: boolean;
+  onCreatePackaging: () => void;
+  onEditPackaging: (rule: PackagingRule) => void;
+  onTogglePackagingActive: (id: string, active: boolean) => void;
+  onDeletePackaging: (id: string) => void;
+  onSeedPackaging: () => void;
 }
 
 /** Renderiza o conteúdo da aba selecionada dentro de Cadastros. */
@@ -77,6 +87,15 @@ export function CatalogTabContent(p: CatalogTabContentProps) {
         ingredients={p.ingredients} measurementUnits={p.units} onCreate={p.onCreateIngredient}
         onEdit={p.onEditIngredient} onToggleActive={p.onToggleIngredientActive}
         onViewHistory={p.onViewHistory} onOpenPurchaseNote={p.onOpenPurchaseNote}
+      />
+    );
+  }
+  if (p.subTab === 'embalagens') {
+    return (
+      <CatalogPackagingTab
+        rules={p.packagingRules} ingredients={p.ingredients} loading={p.packagingLoading} seeding={p.packagingSeeding}
+        isAdmin={p.isAdmin} onCreate={p.onCreatePackaging} onEdit={p.onEditPackaging}
+        onToggleActive={p.onTogglePackagingActive} onDelete={p.onDeletePackaging} onSeedDefaults={p.onSeedPackaging}
       />
     );
   }
@@ -115,12 +134,12 @@ export function CatalogTabContent(p: CatalogTabContentProps) {
       />
     );
   }
-  if (p.subTab === 'gastos' && p.isAdmin) {
+  if (p.subTab === 'equipe' && p.isAdmin) {
     return (
-      <CatalogExpensesTab
-        expenseTypes={p.expenseTypes} loading={p.expensesLoading}
-        onCreate={p.onCreateExpense} onEdit={p.onEditExpense}
-        onToggleActive={p.onToggleExpenseActive} onDelete={p.onDeleteExpense}
+      <CatalogStaffTab
+        staffMembers={p.staffMembers} loading={p.staffLoading}
+        onCreate={p.onCreateStaff} onEdit={p.onEditStaff}
+        onToggleActive={p.onToggleStaffActive} onDelete={p.onDeleteStaff}
       />
     );
   }

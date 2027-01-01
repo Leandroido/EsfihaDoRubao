@@ -10,7 +10,8 @@ import type {
   Product,
   UnitConversion,
 } from '@/src/types/catalog';
-import type { ExpenseType } from '@/src/types/expense';
+import type { PackagingRule } from '@/src/types/packaging';
+import type { StaffMember } from '@/src/types/staff';
 
 const {
   subscribeUnitsMock,
@@ -30,11 +31,16 @@ const {
   listCustomersMock,
   saveCustomerMock,
   deleteCustomerMock,
-  subscribeExpensesMock,
-  createExpenseMock,
-  updateExpenseMock,
-  toggleExpenseMock,
-  deleteExpenseMock,
+  subscribeStaffMock,
+  createStaffMock,
+  updateStaffMock,
+  toggleStaffMock,
+  deleteStaffMock,
+  subscribePackagingMock,
+  createPackagingMock,
+  updatePackagingMock,
+  togglePackagingMock,
+  deletePackagingMock,
 } = vi.hoisted(() => ({
   subscribeUnitsMock: vi.fn(),
   createUnitMock: vi.fn(),
@@ -53,11 +59,16 @@ const {
   listCustomersMock: vi.fn(),
   saveCustomerMock: vi.fn(),
   deleteCustomerMock: vi.fn(),
-  subscribeExpensesMock: vi.fn(),
-  createExpenseMock: vi.fn(),
-  updateExpenseMock: vi.fn(),
-  toggleExpenseMock: vi.fn(),
-  deleteExpenseMock: vi.fn(),
+  subscribeStaffMock: vi.fn(),
+  createStaffMock: vi.fn(),
+  updateStaffMock: vi.fn(),
+  toggleStaffMock: vi.fn(),
+  deleteStaffMock: vi.fn(),
+  subscribePackagingMock: vi.fn(),
+  createPackagingMock: vi.fn(),
+  updatePackagingMock: vi.fn(),
+  togglePackagingMock: vi.fn(),
+  deletePackagingMock: vi.fn(),
 }));
 
 vi.mock('@/src/services/measurementUnitService', () => ({
@@ -89,12 +100,20 @@ vi.mock('@/src/services/customerService', () => ({
   deleteCustomerRecord: (...args: unknown[]) => deleteCustomerMock(...args),
 }));
 
-vi.mock('@/src/services/expenseTypeService', () => ({
-  subscribeExpenseTypes: (...args: unknown[]) => subscribeExpensesMock(...args),
-  createExpenseType: (...args: unknown[]) => createExpenseMock(...args),
-  updateExpenseType: (...args: unknown[]) => updateExpenseMock(...args),
-  toggleExpenseTypeActive: (...args: unknown[]) => toggleExpenseMock(...args),
-  deleteExpenseType: (...args: unknown[]) => deleteExpenseMock(...args),
+vi.mock('@/src/services/staffMemberService', () => ({
+  subscribeStaffMembers: (...args: unknown[]) => subscribeStaffMock(...args),
+  createStaffMember: (...args: unknown[]) => createStaffMock(...args),
+  updateStaffMember: (...args: unknown[]) => updateStaffMock(...args),
+  toggleStaffMemberActive: (...args: unknown[]) => toggleStaffMock(...args),
+  deleteStaffMember: (...args: unknown[]) => deleteStaffMock(...args),
+}));
+
+vi.mock('@/src/services/packagingRuleService', () => ({
+  subscribePackagingRules: (...args: unknown[]) => subscribePackagingMock(...args),
+  createPackagingRule: (...args: unknown[]) => createPackagingMock(...args),
+  updatePackagingRule: (...args: unknown[]) => updatePackagingMock(...args),
+  togglePackagingRuleActive: (...args: unknown[]) => togglePackagingMock(...args),
+  deletePackagingRule: (...args: unknown[]) => deletePackagingMock(...args),
 }));
 
 import { CatalogPage } from '@/src/pages/CatalogPage';
@@ -162,22 +181,22 @@ const SAMPLE_CONVERSIONS: UnitConversion[] = [
   { id: 'c1', fromUnit: 'kg', toUnit: 'g', factor: 1000, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
 ];
 
-const SAMPLE_EXPENSES: ExpenseType[] = [
+const SAMPLE_STAFF: StaffMember[] = [
   {
-    id: 'exp-1',
-    name: 'Motoboy',
+    id: 'st-1',
+    name: 'Carlos Motoboy',
     role: 'motoboy',
-    defaultAmountCents: 8000,
+    defaultDailyRateCents: 8000,
     active: true,
     ownerId: 'u1',
     createdAt: '2026-12-20T12:00:00Z',
     updatedAt: '2026-12-20T12:00:00Z',
   },
   {
-    id: 'exp-2',
-    name: 'Atendente',
+    id: 'st-2',
+    name: 'Ana Atendente',
     role: 'atendente',
-    defaultAmountCents: 0,
+    defaultDailyRateCents: 0,
     active: false,
     ownerId: 'u1',
     createdAt: '2026-12-20T12:00:00Z',
@@ -240,8 +259,8 @@ describe('CatalogPage', () => {
       onData([]);
       return vi.fn();
     });
-    subscribeExpensesMock.mockImplementation((onData: (items: ExpenseType[]) => void) => {
-      onData(SAMPLE_EXPENSES);
+    subscribeStaffMock.mockImplementation((onData: (items: StaffMember[]) => void) => {
+      onData(SAMPLE_STAFF);
       return vi.fn();
     });
     listCustomersMock.mockResolvedValue([]);
@@ -250,10 +269,18 @@ describe('CatalogPage', () => {
     createUnitMock.mockResolvedValue('unit-new');
     createConversionMock.mockResolvedValue('conv-new');
     seedUnitsMock.mockResolvedValue(undefined);
-    createExpenseMock.mockResolvedValue('exp-new');
-    updateExpenseMock.mockResolvedValue(undefined);
-    toggleExpenseMock.mockResolvedValue(undefined);
-    deleteExpenseMock.mockResolvedValue(undefined);
+    createStaffMock.mockResolvedValue('st-new');
+    updateStaffMock.mockResolvedValue(undefined);
+    toggleStaffMock.mockResolvedValue(undefined);
+    deleteStaffMock.mockResolvedValue(undefined);
+    subscribePackagingMock.mockImplementation((onData: (items: PackagingRule[]) => void) => {
+      onData([]);
+      return vi.fn();
+    });
+    createPackagingMock.mockResolvedValue('pkg-new');
+    updatePackagingMock.mockResolvedValue(undefined);
+    togglePackagingMock.mockResolvedValue(undefined);
+    deletePackagingMock.mockResolvedValue(undefined);
   });
 
   it('exibe lucro, busca por código/nome, filtra por categoria e executa recadastro em lote', async () => {
@@ -521,51 +548,52 @@ describe('CatalogPage', () => {
     expect(onDeleteZone).toHaveBeenCalledWith('z1');
   });
 
-  it('gerencia tipos de gastos apenas para admin (estado vazio, criação, edição, ativação e exclusão)', async () => {
+  it('gerencia membros da equipe apenas para admin (estado vazio, criação, edição, ativação e exclusão)', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<CatalogPage {...buildProps({ isAdmin: false })} />);
-    expect(screen.queryByRole('button', { name: /^Gastos/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Equipe/i })).not.toBeInTheDocument();
 
     rerender(<CatalogPage {...buildProps({ isAdmin: true })} />);
-    await user.click(screen.getByRole('button', { name: /^Gastos/i }));
+    await user.click(screen.getByRole('button', { name: /^Equipe/i }));
 
-    expect(screen.getAllByText('Motoboy').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Carlos Motoboy').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/80,00/)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Novo gasto/i }));
-    await user.type(screen.getByLabelText(/Nome do gasto/i), 'Ajudante');
-    await user.type(screen.getByLabelText(/Valor padrão/i), '60,00');
+    await user.click(screen.getByRole('button', { name: /Novo membro/i }));
+    await user.type(screen.getByLabelText(/^Nome$/i), 'João Ajudante');
+    await user.selectOptions(screen.getByLabelText(/^Cargo$/i), 'ajudante');
+    await user.type(screen.getByLabelText(/Diária padrão/i), '60,00');
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
-    expect(createExpenseMock).toHaveBeenCalledWith('u1', {
-      name: 'Ajudante',
-      role: 'motoboy',
-      defaultAmountCents: 6000,
+    expect(createStaffMock).toHaveBeenCalledWith('u1', {
+      name: 'João Ajudante',
+      role: 'ajudante',
+      defaultDailyRateCents: 6000,
       active: true,
     });
 
     await user.click(screen.getAllByRole('button', { name: /Editar/i })[0]);
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
-    expect(updateExpenseMock).toHaveBeenCalledWith('exp-1', {
-      name: 'Motoboy',
+    expect(updateStaffMock).toHaveBeenCalledWith('st-1', {
+      name: 'Carlos Motoboy',
       role: 'motoboy',
-      defaultAmountCents: 8000,
+      defaultDailyRateCents: 8000,
       active: true,
     });
 
     await user.click(screen.getByRole('button', { name: 'Desativar' }));
-    expect(toggleExpenseMock).toHaveBeenCalledWith('exp-1', false);
+    expect(toggleStaffMock).toHaveBeenCalledWith('st-1', false);
 
-    await user.click(screen.getByRole('button', { name: 'Excluir gasto Motoboy' }));
+    await user.click(screen.getByRole('button', { name: 'Excluir membro Carlos Motoboy' }));
     const deleteDialog = screen.getByRole('dialog');
-    await user.click(within(deleteDialog).getByRole('button', { name: 'Excluir gasto' }));
-    expect(deleteExpenseMock).toHaveBeenCalledWith('exp-1');
+    await user.click(within(deleteDialog).getByRole('button', { name: 'Excluir membro' }));
+    expect(deleteStaffMock).toHaveBeenCalledWith('st-1');
 
-    subscribeExpensesMock.mockImplementation((onData: (items: ExpenseType[]) => void) => {
+    subscribeStaffMock.mockImplementation((onData: (items: StaffMember[]) => void) => {
       onData([]);
       return vi.fn();
     });
     rerender(<CatalogPage {...buildProps({ ownerId: 'u3', isAdmin: true })} />);
-    expect(screen.getByText(/Exemplo: Motoboy, Atendente, Ajudante/i)).toBeInTheDocument();
+    expect(screen.getByText(/Exemplo: Esfiheiro, Ajudante, Atendente, Motoboy/i)).toBeInTheDocument();
   });
 
   it('salva peso no preparo opcional do produto e tempo/região opcionais da taxa de entrega', async () => {
@@ -610,7 +638,7 @@ describe('CatalogPage', () => {
     );
   });
 
-  it('filtra ingredientes por nome sem acentos, taxas por bairro/região e gastos por nome em tempo real', async () => {
+  it('filtra ingredientes por nome sem acentos, taxas por bairro/região e equipe por nome em tempo real', async () => {
     const user = userEvent.setup();
     const zonesWithRegions: DeliveryZone[] = [
       { id: 'z1', neighborhood: 'Centro', region: 'centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
@@ -647,15 +675,63 @@ describe('CatalogPage', () => {
     await user.type(zoneSearch, 'inexistente');
     expect(screen.getByText('Nenhuma taxa encontrada para a busca.')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /^Gastos/i }));
-    const expenseSearch = screen.getByRole('searchbox', { name: 'Buscar gastos' });
-    await user.type(expenseSearch, 'atend');
-    expect(screen.getByRole('button', { name: 'Excluir gasto Atendente' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Excluir gasto Motoboy' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Equipe/i }));
+    const staffSearch = screen.getByRole('searchbox', { name: 'Buscar equipe' });
+    await user.type(staffSearch, 'atend');
+    expect(screen.getByRole('button', { name: 'Excluir membro Ana Atendente' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Excluir membro Carlos Motoboy' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Limpar busca' }));
-    expect(screen.getByRole('button', { name: 'Excluir gasto Motoboy' })).toBeInTheDocument();
-    await user.type(expenseSearch, 'zelador');
-    expect(screen.getByText('Nenhum gasto encontrado para a busca.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Excluir membro Carlos Motoboy' })).toBeInTheDocument();
+    await user.type(staffSearch, 'zelador');
+    expect(screen.getByText('Nenhum membro encontrado para a busca.')).toBeInTheDocument();
+  });
+
+  it('gerencia aba Embalagens (padrões, cadastro com insumo vinculado e simulador rápido)', async () => {
+    const user = userEvent.setup();
+    const SAMPLE_PACKAGING: PackagingRule[] = [
+      { id: 'pk-1', category: 'esfiha_salgada', name: 'Caixa P', maxUnits: 4, unitCostCents: 80, ingredientId: null, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'pk-2', category: 'esfiha_salgada', name: 'Caixa M', maxUnits: 8, unitCostCents: 130, ingredientId: null, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'pk-3', category: 'esfiha_doce', name: 'Embalagem Doce', maxUnits: 6, unitCostCents: 100, ingredientId: 'i3', active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+    subscribePackagingMock.mockImplementation((onData: (items: PackagingRule[]) => void) => {
+      onData(SAMPLE_PACKAGING);
+      return vi.fn();
+    });
+    render(<CatalogPage {...buildProps()} />);
+
+    await user.click(screen.getByRole('button', { name: /^Embalagens \(3\)/i }));
+    expect(screen.getByText('Até 4 un.')).toBeInTheDocument();
+    expect(screen.getByText('De 5 a 8 un.')).toBeInTheDocument();
+    expect(screen.getByText(/Insumo: Óleo/i)).toBeInTheDocument();
+
+    // Carregar padrões cria apenas o preset faltante (Caixa G até 15 un.)
+    await user.click(screen.getByRole('button', { name: /Carregar padrões/i }));
+    expect(createPackagingMock).toHaveBeenCalledTimes(1);
+    expect(createPackagingMock).toHaveBeenCalledWith(
+      { category: 'esfiha_salgada', name: 'Caixa G', maxUnits: 15, unitCostCents: 0, ingredientId: null, active: true },
+      'u1',
+    );
+
+    // Simulador rápido: 5 salgadas (Caixa M R$ 1,30) + 2 doces (Óleo R$ 8,00) = R$ 9,30
+    const simSalgada = screen.getByLabelText('Simular Esfirra Salgada');
+    const simDoce = screen.getByLabelText('Simular Esfirra Doce');
+    await user.clear(simSalgada);
+    await user.type(simSalgada, '5');
+    await user.clear(simDoce);
+    await user.type(simDoce, '2');
+    expect(screen.getByText(/Total: R\$\s*9,30/)).toBeInTheDocument();
+
+    // Cadastro com vínculo de insumo
+    await user.click(screen.getByRole('button', { name: /Nova embalagem/i }));
+    await user.selectOptions(screen.getByLabelText('Categoria'), 'esfiha_salgada');
+    await user.type(screen.getByLabelText(/Capacidade máx/i), '20');
+    await user.type(screen.getByLabelText(/Nome da embalagem/i), 'Caixa Família');
+    await user.selectOptions(screen.getByLabelText(/Vincular a insumo/i), 'i3');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    expect(createPackagingMock).toHaveBeenCalledWith(
+      { category: 'esfiha_salgada', name: 'Caixa Família', maxUnits: 20, unitCostCents: 800, ingredientId: 'i3', active: true },
+      'u1',
+    );
   });
 });

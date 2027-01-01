@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CreditSalesReportSection } from '@/src/components/CreditSalesReportSection';
 import { SalesReportSection } from '@/src/components/SalesReportSection';
 import { SoldItemsReportSection } from '@/src/components/SoldItemsReportSection';
-import { useReportExpenses } from '@/src/hooks/useReportExpenses';
+import { useReportStaff } from '@/src/hooks/useReportStaff';
 import { useSalesReport } from '@/src/hooks/useSalesReport';
 import { fetchCreditOrders } from '@/src/services/orderReportService';
 import { settleCreditOrder } from '@/src/services/orderService';
@@ -18,11 +18,11 @@ interface ReportsPageProps {
 
 type ReportTab = 'vendas' | 'itens' | 'prazo';
 
-/** Página de relatórios gerenciais: vendas por período (com gastos para admin), itens vendidos e a prazo. */
+/** Página de relatórios gerenciais: vendas por período (com custo de equipe para admin), itens vendidos e a prazo. */
 export function ReportsPage({ ownerId, products, isAdmin = false }: ReportsPageProps) {
   const { startDate, setStartDate, endDate, setEndDate, loading, error, truncated, report, appliedRange, generateReport } =
     useSalesReport(ownerId, products);
-  const reportExpenses = useReportExpenses(ownerId, appliedRange.start, appliedRange.end, isAdmin);
+  const reportStaff = useReportStaff(ownerId, appliedRange.start, appliedRange.end, isAdmin);
   const [activeReport, setActiveReport] = useState<ReportTab>('vendas');
   const [creditOrders, setCreditOrders] = useState<Order[]>([]);
   const [creditLoading, setCreditLoading] = useState(false);
@@ -104,8 +104,8 @@ export function ReportsPage({ ownerId, products, isAdmin = false }: ReportsPageP
       ) : (
         <>
           {error && <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{error}</p>}
-          {activeReport === 'vendas' && reportExpenses.error && (
-            <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{reportExpenses.error}</p>
+          {activeReport === 'vendas' && reportStaff.error && (
+            <p role="alert" className="mb-4 rounded-xl bg-[#FDF2EE] px-4 py-3 text-sm font-medium text-[#962610]">{reportStaff.error}</p>
           )}
           {truncated && (
             <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900">
@@ -115,7 +115,7 @@ export function ReportsPage({ ownerId, products, isAdmin = false }: ReportsPageP
           {loading ? (
             <p className="py-16 text-center text-sm text-[#5C534E]">Gerando relatório...</p>
           ) : activeReport === 'vendas' ? (
-            <SalesReportSection report={report} totalExpensesCents={reportExpenses.totalExpensesCents} expensesByDate={reportExpenses.expensesByDate} />
+            <SalesReportSection report={report} totalStaffCostCents={reportStaff.totalStaffCostCents} staffCostByDate={reportStaff.staffCostByDate} />
           ) : (
             <SoldItemsReportSection report={report} />
           )}

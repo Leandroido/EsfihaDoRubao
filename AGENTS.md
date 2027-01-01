@@ -159,3 +159,4 @@ Antes de finalizar qualquer tarefa de código:
 - **Leitura Sequencial (Anti-Erro):** Nunca dispare leituras de vários arquivos em paralelo; leia **1 arquivo por vez** em sequência. Se uma tarefa exigir inspecionar mais de **8 arquivos**, leia e processe os primeiros 8, entregue o progresso parcial e peça confirmação para continuar no próximo turno.
 - Nunca leia `package-lock.json`, `node_modules/` ou arquivos gerados em `dist/`.
 - Ao alterar um arquivo existente, edite apenas o trecho necessário em vez de reescrever arquivos longos sem mudança.
+- **Teto de 1000 Expressões por Chamada:** Minimize e otimize sempre as expressões, respostas, comandos, diffs e buscas utilizadas por chamada para atender estritamente ao limite de **1.000 expressões**. Caso não seja possível concluir dentro desse limite, interrompa antes de estourar, explique o que já foi feito e pergunte ao usuário sugerindo como fatiar o que fazer a seguir.

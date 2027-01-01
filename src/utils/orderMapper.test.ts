@@ -176,4 +176,73 @@ describe('orderMapper', () => {
     );
     expect(withoutDone.completedAt).toBeNull();
   });
+
+  it('usa operationDate do turno informado mesmo quando o relógio local já virou meia-noite', () => {
+    const afterMidnight = new Date(2027, 0, 1, 0, 45, 10);
+    const payload = buildOrderPayload(
+      'u1',
+      {
+        fulfillmentType: 'retirada',
+        items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 650, quantity: 1, notes: '' }],
+        customerName: 'Ana',
+        customerPhone: '',
+        address: { street: '', number: '', neighborhood: '', complement: '' },
+        deliveryFeeCents: 0,
+        paymentMethod: 'pix',
+        changeForCents: null,
+        notes: '',
+        operationDate: '2026-12-31',
+      },
+      afterMidnight,
+    );
+    expect(payload.operationDate).toBe('2026-12-31');
+
+    const fallback = buildOrderPayload(
+      'u1',
+      {
+        fulfillmentType: 'retirada',
+        items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 650, quantity: 1, notes: '' }],
+        customerName: 'Ana',
+        customerPhone: '',
+        address: { street: '', number: '', neighborhood: '', complement: '' },
+        deliveryFeeCents: 0,
+        paymentMethod: 'pix',
+        changeForCents: null,
+        notes: '',
+        operationDate: 'invalida',
+      },
+      afterMidnight,
+    );
+    expect(fallback.operationDate).toBe('2027-01-01');
+  });
+
+  it('preserva e sanitiza packagingCostCents e packagingBreakdown ao montar payload e mapear documento', () => {
+    const breakdown = [
+      { ruleId: 'pkg-m', category: 'esfiha_salgada' as const, name: 'Caixa M', maxUnits: 8, quantity: 2, unitCostCents: 130, totalCostCents: 260 },
+    ];
+    const payload = buildOrderPayload('u1', {
+      fulfillmentType: 'retirada',
+      items: [{ productId: 'p1', productName: 'Carne', unitPriceCents: 650, quantity: 10, notes: '' }],
+      customerName: 'Ana',
+      customerPhone: '',
+      address: { street: '', number: '', neighborhood: '', complement: '' },
+      deliveryFeeCents: 0,
+      paymentMethod: 'pix',
+      changeForCents: null,
+      notes: '',
+      packagingCostCents: 260,
+      packagingBreakdown: breakdown,
+    });
+    expect(payload.packagingCostCents).toBe(260);
+    expect(payload.packagingBreakdown).toEqual(breakdown);
+
+    const mapped = mapFirestoreDocToOrder(
+      'ord-pkg',
+      { orderNumber: '001', status: 'em_preparo', totalCents: 6500, items: [], address: { street: '', number: '', neighborhood: '', complement: '' }, paymentMethod: 'pix', ownerId: 'u1', packagingCostCents: 260, packagingBreakdown: breakdown },
+      '2026-12-21',
+      () => '2026-12-21T22:00:00.000Z',
+    );
+    expect(mapped.packagingCostCents).toBe(260);
+    expect(mapped.packagingBreakdown).toEqual(breakdown);
+  });
 });

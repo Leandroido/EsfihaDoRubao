@@ -1,6 +1,6 @@
 import { collection, doc, getDoc, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { ALL_BACKUP_KEYS, type BackupCollectionKey, type BackupImportResult, type BackupPayload, type BackupRecord } from '@/src/types/backup';
-import { sanitizeCustomerRecord, sanitizeDailyExpenseRecord, sanitizeExpenseTypeRecord } from '@/src/utils/backupExtraSanitizers';
+import { sanitizeCustomerRecord, sanitizeDailyStaffRecord, sanitizePackagingRuleRecord, sanitizeStaffMemberRecord } from '@/src/utils/backupExtraSanitizers';
 import { sanitizeOrderRecord, validId } from '@/src/utils/backupOrderSanitizer';
 import { sanitizeIngredientRecord, sanitizeProductRecord, sanitizeSimpleRecord } from '@/src/utils/backupSanitizers';
 import { serializeFirestoreValue } from '@/src/utils/backupSerializer';
@@ -21,11 +21,11 @@ async function commitOps(ops: BatchOp[]): Promise<void> {
 
 function sanitizeForCollection(col: BackupCollectionKey, record: Record<string, unknown>, uid: string): Record<string, unknown> | null {
   if (col === 'ingredients') return sanitizeIngredientRecord(record, uid);
+  if (col === 'packagingRules') return sanitizePackagingRuleRecord(record, uid);
   if (col === 'products') return sanitizeProductRecord(record, uid);
   if (col === 'customers') return sanitizeCustomerRecord(record, uid);
-  if (col === 'expenseTypes') return sanitizeExpenseTypeRecord(record, uid);
-  if (col === 'dailyExpenses') return sanitizeDailyExpenseRecord(record, uid);
-  return sanitizeSimpleRecord(col, record, uid);
+  if (col === 'staffMembers') return sanitizeStaffMemberRecord(record, uid);
+  return col === 'dailyStaff' ? sanitizeDailyStaffRecord(record, uid) : sanitizeSimpleRecord(col, record, uid);
 }
 
 /** Exporta todas as coleções compartilhadas (paginadas em lotes) e configurações da loja para JSON. */
@@ -55,9 +55,9 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
         await (exists ? updateDoc(ref, { ...clean, updatedAt: serverTimestamp() }) : setDoc(ref, { ...clean, updatedAt: serverTimestamp() }));
         result[exists ? 'updated' : 'created'] += 1; continue;
       }
-      const [existingIds, validExpenseTypeIds] = await Promise.all([
+      const [existingIds, validStaffMemberIds] = await Promise.all([
         fetchCollection(col).then((docs) => new Set(docs.map((d) => d.id))),
-        col === 'dailyExpenses' ? fetchAllCollectionDocs('expenseTypes', (d) => d.id).then((ids) => new Set(ids)) : Promise.resolve(null),
+        col === 'dailyStaff' ? fetchAllCollectionDocs('staffMembers', (d) => d.id).then((ids) => new Set(ids)) : Promise.resolve(null),
       ]);
       const ops: BatchOp[] = [];
       for (const record of payload.data[col]) {
@@ -78,14 +78,14 @@ export async function importStoreBackup(uid: string, payload: BackupPayload, sel
         }
         const clean = sanitizeForCollection(col, record, uid);
         const docId = !clean ? '' : col === 'invitedUsers' ? String(clean.email) : col === 'customers' ? String(clean.phoneKey) : record.id.trim();
-        const missingExpenseRef = col === 'dailyExpenses' && clean && validExpenseTypeIds && !validExpenseTypeIds.has(String(clean.expenseTypeId));
-        if (!clean || missingExpenseRef || (col !== 'invitedUsers' && !validId(docId))) { result.skipped += 1; continue; }
+        const missingStaffRef = col === 'dailyStaff' && clean && validStaffMemberIds && !validStaffMemberIds.has(String(clean.staffMemberId));
+        if (!clean || missingStaffRef || (col !== 'invitedUsers' && !validId(docId))) { result.skipped += 1; continue; }
         const ref = doc(db, col, docId);
         if (existingIds.has(docId)) {
           if (IMMUTABLE_CREATE_ONLY.has(col)) { result.skipped += 1; continue; }
           const mutable = { ...clean }; delete mutable.ownerId;
           if (col === 'customers') delete mutable.phoneKey;
-          if (col === 'dailyExpenses') { delete mutable.operationDate; delete mutable.expenseTypeId; }
+          if (col === 'dailyStaff') { delete mutable.operationDate; delete mutable.staffMemberId; }
           ops.push((b) => b.update(ref, { ...mutable, updatedAt: serverTimestamp() })); result.updated += 1;
         } else {
           const ts = CREATE_ONLY_TS.has(col) ? { createdAt: serverTimestamp() } : { createdAt: serverTimestamp(), updatedAt: serverTimestamp() };

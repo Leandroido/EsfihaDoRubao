@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { NewOrderPage } from '@/src/pages/NewOrderPage';
 import type { AddressSuggestion } from '@/src/services/addressLookupService';
 import type { DeliveryZone, DeliveryZoneInput, Product } from '@/src/types/catalog';
+import type { StoreSettings } from '@/src/types/settings';
 
 const createOrderMock = vi.fn(async (_ownerId: string, input: Record<string, unknown>) => ({
   ...input,
@@ -37,6 +38,17 @@ const PRODUCTS: Product[] = [
   { id: 'p4', code: '4', name: 'Esfiha Palmito', category: 'esfiha_salgada', priceCents: 800, active: true, unavailable: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
 ];
 
+const OPEN_SHIFT_SETTINGS: StoreSettings = {
+  pixKey: '',
+  pixMerchantName: '',
+  pixMerchantCity: '',
+  activeOperationDate: '2026-12-22',
+  shiftStatus: 'open',
+  shiftOpenedAt: '2026-12-22T17:00:00.000Z',
+  updatedBy: 'u1',
+  updatedAt: '2026-12-22T17:00:00.000Z',
+};
+
 async function openFirstTab(user: ReturnType<typeof userEvent.setup>, name = '') {
   const input = screen.getByLabelText(/Nome do cliente \(opcional\)/i);
   if (name) await user.type(input, name);
@@ -63,7 +75,7 @@ describe('NewOrderPage', () => {
 
   it('gerencia múltiplas abas, sincroniza nome, confirma ao fechar com itens e fecha ao salvar', async () => {
     const user = userEvent.setup();
-    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />);
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={OPEN_SHIFT_SETTINGS} onOrderCreated={vi.fn()} />);
 
     await openFirstTab(user, 'Maria');
     expect(screen.getByRole('tab', { name: 'Maria' })).toBeInTheDocument();
@@ -166,7 +178,7 @@ describe('NewOrderPage', () => {
     const zones: DeliveryZone[] = [
       { id: 'z1', neighborhood: 'Centro', feeCents: 500, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
-    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={null} onOrderCreated={vi.fn()} />);
+    render(<NewOrderPage ownerId="u1" products={PRODUCTS} zones={zones} storeSettings={OPEN_SHIFT_SETTINGS} onOrderCreated={vi.fn()} />);
     await openFirstTab(user, '');
 
     const searchInput = screen.getByRole('searchbox', { name: /Buscar item do cardápio/i });
@@ -398,7 +410,7 @@ describe('NewOrderPage', () => {
         ownerId="u1"
         products={PRODUCTS}
         zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
-        storeSettings={null}
+        storeSettings={OPEN_SHIFT_SETTINGS}
         onLookupCustomerByPhone={lookupMock}
         onUpsertCustomer={upsertMock}
         onOrderCreated={vi.fn()}
@@ -440,7 +452,7 @@ describe('NewOrderPage', () => {
         ownerId="u1"
         products={PRODUCTS}
         zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 0, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
-        storeSettings={null}
+        storeSettings={OPEN_SHIFT_SETTINGS}
         onOrderCreated={vi.fn()}
       />,
     );
@@ -522,7 +534,7 @@ describe('NewOrderPage', () => {
         ownerId="u1"
         products={PRODUCTS}
         zones={[]}
-        storeSettings={null}
+        storeSettings={OPEN_SHIFT_SETTINGS}
         onOrderCreated={vi.fn()}
       />,
     );
@@ -585,7 +597,7 @@ describe('NewOrderPage', () => {
         ownerId="u1"
         products={PRODUCTS}
         zones={[{ id: 'z1', neighborhood: 'Centro', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' }]}
-        storeSettings={null}
+        storeSettings={OPEN_SHIFT_SETTINGS}
         onOrderCreated={vi.fn()}
       />,
     );
@@ -624,7 +636,7 @@ describe('NewOrderPage', () => {
   it('permite dinheiro na entrega em pedido iFood exigindo valor a cobrar e calculando troco sobre ele', async () => {
     const user = userEvent.setup();
     render(
-      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />,
+      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={OPEN_SHIFT_SETTINGS} onOrderCreated={vi.fn()} />,
     );
 
     await openFirstTab(user, 'Fernanda');
@@ -662,7 +674,7 @@ describe('NewOrderPage', () => {
   it('exige nome e telefone para pagamento A prazo no canal Loja', async () => {
     const user = userEvent.setup();
     render(
-      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={null} onOrderCreated={vi.fn()} />,
+      <NewOrderPage ownerId="u1" products={PRODUCTS} zones={[]} storeSettings={OPEN_SHIFT_SETTINGS} onOrderCreated={vi.fn()} />,
     );
 
     await openFirstTab(user, '');
@@ -705,7 +717,7 @@ describe('NewOrderPage', () => {
         ownerId="u1"
         products={PRODUCTS}
         zones={[]}
-        storeSettings={null}
+        storeSettings={OPEN_SHIFT_SETTINGS}
         onGetCustomerRecordByPhone={getCustomerRecordMock}
         onOrderCreated={vi.fn()}
       />,
@@ -759,7 +771,7 @@ describe('NewOrderPage', () => {
         ownerId="u1"
         products={PRODUCTS}
         zones={[]}
-        storeSettings={null}
+        storeSettings={OPEN_SHIFT_SETTINGS}
         onGetCustomerRecordByPhone={getCustomerRecordMock}
         onOrderCreated={vi.fn()}
       />,
@@ -1191,14 +1203,11 @@ describe('NewOrderPage', () => {
       { id: 'z-default', neighborhood: 'Bairro Sem Tempo', feeCents: 600, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
       { id: 'z-custom', neighborhood: 'Parque Norte', feeCents: 800, estimatedDeliveryMinutes: 25, region: 'norte', active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
     ];
-    const storeSettings = {
-      pixKey: '',
-      pixMerchantName: '',
-      pixMerchantCity: '',
+    const storeSettings: StoreSettings = {
+      ...OPEN_SHIFT_SETTINGS,
       basePrepMinutes: 10,
       kitchenCapacityPerMin: 2,
       defaultDeliveryMinutes: 15,
-      updatedBy: 'u1',
       updatedAt: '2026-12-30T00:00:00.000Z',
     };
 
@@ -1298,5 +1307,57 @@ describe('NewOrderPage', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByDisplayValue('Parque Imperial')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('7,00')).toHaveFocus();
+  });
+
+  it('bloqueia criação de novos pedidos e exibe banner claro quando o turno está fechado', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={{ ...OPEN_SHIFT_SETTINGS, shiftStatus: 'closed', activeOperationDate: null }}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Serviço fechado. Aguarde o administrador abrir o turno do dia.')).toBeInTheDocument();
+    await openFirstTab(user, 'Cliente Turno Fechado');
+    await user.type(screen.getByRole('searchbox', { name: /Buscar item do cardápio/i }), 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.click(screen.getByRole('radio', { name: 'Retirada' }));
+
+    const submitButton = screen.getByRole('button', { name: /Registrar pedido/i });
+    expect(submitButton).toBeDisabled();
+
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(createOrderMock).not.toHaveBeenCalled();
+  });
+
+  it('envia activeOperationDate do turno aberto ao criar pedido mesmo após a meia-noite', async () => {
+    const user = userEvent.setup();
+    render(
+      <NewOrderPage
+        ownerId="u1"
+        products={PRODUCTS}
+        zones={[]}
+        storeSettings={{ ...OPEN_SHIFT_SETTINGS, shiftStatus: 'open', activeOperationDate: '2026-12-31' }}
+        onOrderCreated={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText(/Serviço fechado/i)).not.toBeInTheDocument();
+    await openFirstTab(user, 'Madrugada');
+    await user.type(screen.getByRole('searchbox', { name: /Buscar item do cardápio/i }), 'Carne');
+    await user.keyboard('{ArrowRight}');
+    await user.click(screen.getByRole('radio', { name: 'Retirada' }));
+    await user.click(screen.getByRole('button', { name: /Registrar pedido/i }));
+
+    expect(createOrderMock).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        operationDate: '2026-12-31',
+      }),
+    );
   });
 });

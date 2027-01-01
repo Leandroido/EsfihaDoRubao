@@ -1,31 +1,31 @@
 import { useState } from 'react';
 import { X } from 'lucide-react';
-import { DailyExpenseAddForm } from '@/src/components/DailyExpenseAddForm';
-import { DailyExpenseListRow } from '@/src/components/DailyExpenseListRow';
-import type { DailyExpense, DailyExpenseInput, DailyProfitSummary, ExpenseType } from '@/src/types/expense';
+import { DailyStaffAddForm } from '@/src/components/DailyStaffAddForm';
+import { DailyStaffListRow } from '@/src/components/DailyStaffListRow';
+import type { DailyProfitSummary, DailyStaffEntry, DailyStaffInput, StaffMember } from '@/src/types/staff';
 import { formatCents } from '@/src/utils/currency';
 import { formatDateBr } from '@/src/utils/date';
 
-interface DailyExpensesModalProps {
+interface DailyStaffModalProps {
   open: boolean;
   dateIso: string;
-  expenseTypes: ExpenseType[];
-  expenses: DailyExpense[];
+  staffMembers: StaffMember[];
+  entries: DailyStaffEntry[];
   loading: boolean;
   error: string | null;
   profitSummary: DailyProfitSummary;
-  onAdd: (input: DailyExpenseInput) => Promise<string | null>;
-  onEdit: (id: string, patch: Pick<DailyExpenseInput, 'expenseName' | 'expenseRole' | 'amountCents' | 'notes'>) => Promise<string | null>;
+  onAdd: (input: DailyStaffInput) => Promise<string | null>;
+  onEdit: (id: string, patch: Pick<DailyStaffInput, 'staffName' | 'staffRole' | 'dailyRateCents' | 'notes'>) => Promise<string | null>;
   onRemove: (id: string) => void;
   onCopyPrevious?: () => Promise<{ copiedCount: number; sourceDate?: string; error?: string }>;
   onClose: () => void;
 }
 
-/** Modal administrativo para lançar gastos do dia e acompanhar lucro bruto e líquido. */
-export function DailyExpensesModal({
-  open, dateIso, expenseTypes, expenses, loading, error, profitSummary, onAdd, onEdit, onRemove, onCopyPrevious, onClose,
-}: DailyExpensesModalProps) {
-  const activeTypes = expenseTypes.filter((item) => item.active);
+/** Modal administrativo para escalar a equipe do dia e acompanhar lucro bruto e líquido. */
+export function DailyStaffModal({
+  open, dateIso, staffMembers, entries, loading, error, profitSummary, onAdd, onEdit, onRemove, onCopyPrevious, onClose,
+}: DailyStaffModalProps) {
+  const activeMembers = staffMembers.filter((item) => item.active);
   const [formError, setFormError] = useState<string | null>(null);
   const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
@@ -38,11 +38,11 @@ export function DailyExpensesModal({
     const res = await onCopyPrevious();
     setCopying(false);
     if (res.error) { setFormError(res.error); return; }
-    if (!res.sourceDate) { setCopyNotice('Nenhum dia anterior com gastos encontrado.'); return; }
+    if (!res.sourceDate) { setCopyNotice('Nenhum dia anterior com equipe encontrada.'); return; }
     setCopyNotice(
       res.copiedCount > 0
-        ? `${res.copiedCount} gasto(s) copiado(s) de ${formatDateBr(res.sourceDate)}.`
-        : `Todos os gastos de ${formatDateBr(res.sourceDate)} já estão lançados hoje.`,
+        ? `${res.copiedCount} membro(s) copiado(s) de ${formatDateBr(res.sourceDate)}.`
+        : `Toda a equipe de ${formatDateBr(res.sourceDate)} já está escalada hoje.`,
     );
   };
 
@@ -51,11 +51,11 @@ export function DailyExpensesModal({
   const netTone = hasCost ? (profitSummary.netProfitCents >= 0 ? 'text-emerald-700' : 'text-[#B73116]') : 'text-[#78716C]';
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Gastos do dia ${formatDateBr(dateIso)}`}>
+    <div className="no-print fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={`Equipe do dia ${formatDateBr(dateIso)}`}>
       <div className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b border-[#F0EEE8] px-5 py-4">
           <div>
-            <h2 className="text-base font-bold text-[#1E1916]">Gastos do dia</h2>
+            <h2 className="text-base font-bold text-[#1E1916]">Equipe do dia</h2>
             <p className="text-xs text-[#5C534E]">{formatDateBr(dateIso)} · Exclusivo administrador</p>
           </div>
           <button type="button" aria-label="Fechar" onClick={onClose} className="flex h-10 w-10 items-center justify-center rounded-lg text-[#5C534E] hover:bg-[#F5F5F4]">
@@ -70,8 +70,8 @@ export function DailyExpensesModal({
               <p className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${grossTone}`}>{hasCost ? formatCents(profitSummary.grossProfitCents) : '—'}</p>
             </div>
             <div className="rounded-xl bg-[#FAF9F6] p-3">
-              <p className="text-[11px] font-semibold text-[#5C534E]">Gastos</p>
-              <p className="mt-0.5 font-mono text-sm font-bold text-[#1E1916] tabular-nums">{formatCents(profitSummary.totalExpensesCents)}</p>
+              <p className="text-[11px] font-semibold text-[#5C534E]">Equipe</p>
+              <p className="mt-0.5 font-mono text-sm font-bold text-[#1E1916] tabular-nums">{formatCents(profitSummary.totalStaffCostCents)}</p>
             </div>
             <div className="rounded-xl bg-[#FAF9F6] p-3">
               <p className="text-[11px] font-semibold text-[#5C534E]">Lucro líquido</p>
@@ -85,8 +85,8 @@ export function DailyExpensesModal({
             </p>
           )}
 
-          <DailyExpenseAddForm
-            dateIso={dateIso} activeTypes={activeTypes} existingExpenses={expenses}
+          <DailyStaffAddForm
+            dateIso={dateIso} activeMembers={activeMembers} existingEntries={entries}
             onAdd={onAdd} onCopyPrevious={onCopyPrevious ? () => void handleCopyPrevious() : undefined}
             copying={copying} onError={setFormError}
           />
@@ -99,13 +99,13 @@ export function DailyExpensesModal({
           )}
 
           {loading ? (
-            <p className="py-4 text-center text-xs text-[#5C534E]">Carregando lançamentos...</p>
-          ) : expenses.length === 0 ? (
-            <p className="py-4 text-center text-xs text-[#5C534E]">Nenhum gasto lançado neste dia.</p>
+            <p className="py-4 text-center text-xs text-[#5C534E]">Carregando escala...</p>
+          ) : entries.length === 0 ? (
+            <p className="py-4 text-center text-xs text-[#5C534E]">Nenhum membro escalado neste dia.</p>
           ) : (
             <ul className="divide-y divide-[#F0EEE8] rounded-xl border border-[#E6E2DC]">
-              {expenses.map((entry) => (
-                <DailyExpenseListRow key={entry.id} entry={entry} onEdit={onEdit} onRemove={onRemove} onError={setFormError} />
+              {entries.map((entry) => (
+                <DailyStaffListRow key={entry.id} entry={entry} onEdit={onEdit} onRemove={onRemove} onError={setFormError} />
               ))}
             </ul>
           )}

@@ -141,4 +141,34 @@ describe('reportMath', () => {
     expect(report.paymentTotals.ifood).toBe(0);
     expect(report.dailyRows[0].revenueCents).toBe(3000);
   });
+
+  it('inclui packagingCostCents no CMV, abate do lucro e consolida consumo de embalagens do período', () => {
+    const orders: Order[] = [
+      {
+        ...BASE_ORDER, id: 'o-pkg-1', orderNumber: '001', operationDate: '2026-12-20', status: 'concluido',
+        packagingCostCents: 220,
+        packagingBreakdown: [
+          { ruleId: 'pkg-p', category: 'esfiha_salgada', name: 'Caixa P', maxUnits: 4, quantity: 1, unitCostCents: 80, totalCostCents: 80 },
+          { ruleId: 'pkg-m', category: 'esfiha_salgada', name: 'Caixa M', maxUnits: 8, quantity: 1, unitCostCents: 140, totalCostCents: 140 },
+        ],
+      },
+      {
+        ...BASE_ORDER, id: 'o-pkg-2', orderNumber: '002', operationDate: '2026-12-20', status: 'concluido',
+        packagingBreakdown: [
+          { ruleId: 'pkg-p', category: 'esfiha_salgada', name: 'Caixa P', maxUnits: 4, quantity: 2, unitCostCents: 80, totalCostCents: 160 },
+        ],
+      },
+    ];
+    const report = buildSalesPeriodReport(orders, PRODUCTS, '2026-12-20', '2026-12-20');
+    expect(report.totalCostCents).toBe(1000);
+    expect(report.totalPackagingCostCents).toBe(380);
+    expect(report.totalCmvCents).toBe(1380);
+    expect(report.totalProfitCents).toBe(1220);
+    expect(report.dailyRows[0].packagingCostCents).toBe(380);
+    expect(report.dailyRows[0].profitCents).toBe(1220);
+    expect(report.packagingUsage).toEqual([
+      { ruleId: 'pkg-p', name: 'Caixa P', category: 'esfiha_salgada', maxUnits: 4, quantity: 3, totalCostCents: 240 },
+      { ruleId: 'pkg-m', name: 'Caixa M', category: 'esfiha_salgada', maxUnits: 8, quantity: 1, totalCostCents: 140 },
+    ]);
+  });
 });

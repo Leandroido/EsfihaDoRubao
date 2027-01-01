@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
-import { subscribeDailyMotoboysByDate } from '@/src/services/dailyExpenseOps';
-import type { DailyExpense } from '@/src/types/expense';
+import { subscribeDailyMotoboysByDate } from '@/src/services/dailyStaffOps';
+import type { DailyStaffEntry } from '@/src/types/staff';
 
 /**
- * Assina os motoboys já cadastrados nos gastos do dia (acessível a todos os usuários autorizados)
+ * Assina os motoboys já escalados na equipe do dia (acessível a todos os usuários autorizados)
  * para atribuição nos pedidos de entrega.
  */
 export function useDailyMotoboys(ownerId: string | undefined, operationDate: string) {
-  const [motoboys, setMotoboys] = useState<DailyExpense[]>([]);
+  const [motoboys, setMotoboys] = useState<DailyStaffEntry[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {

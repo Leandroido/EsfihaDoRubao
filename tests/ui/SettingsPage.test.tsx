@@ -31,14 +31,15 @@ const SAMPLE_PAYLOAD: BackupPayload = {
     measurementUnits: [{ id: 'un', code: 'un', name: 'Unidade' }],
     unitConversions: [],
     ingredients: [],
+    packagingRules: [],
     products: [{ id: 'p1', name: 'Carne', category: 'esfiha_salgada', priceCents: 600 }],
     deliveryZones: [],
     customers: [],
     purchaseNotes: [],
     ingredientPriceHistory: [],
     orders: [],
-    expenseTypes: [],
-    dailyExpenses: [],
+    staffMembers: [],
+    dailyStaff: [],
     storeSettings: null,
     invitedUsers: [],
   },
@@ -160,7 +161,7 @@ describe('SettingsPage', () => {
     resetOperationalDayMock.mockResolvedValue({
       operationDate: getLocalDateIso(),
       deletedOrdersCount: 3,
-      deletedExpensesCount: 1,
+      deletedStaffCount: 1,
     });
 
     renderSettingsPage(true);

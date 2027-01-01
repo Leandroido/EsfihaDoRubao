@@ -70,6 +70,8 @@ export async function updateOrder(meta: EditingOrderMeta, input: OrderInput): Pr
     discountCents: payload.discountCents, ...appFields, appCustomerPaidCents: payload.appCustomerPaidCents ?? null,
     totalCents: payload.totalCents, paymentMethod: payload.paymentMethod, ...creditFields,
     changeForCents: payload.changeForCents, changeDueCents: payload.changeDueCents,
+    ...(payload.packagingCostCents !== undefined ? { packagingCostCents: payload.packagingCostCents } : {}),
+    ...(payload.packagingBreakdown !== undefined ? { packagingBreakdown: payload.packagingBreakdown } : {}),
     notes: payload.notes, ...clearMotoboy, updatedAt: serverTimestamp(),
   };
   const diagPayload = { orderNumber: meta.orderNumber, operationDate: meta.operationDate, ownerId: meta.ownerId, ...editableFields };

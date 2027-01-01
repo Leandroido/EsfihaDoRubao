@@ -1,8 +1,9 @@
 import type { Product } from '@/src/types/catalog';
 import type { Order, OrderItem, PaymentMethod } from '@/src/types/order';
-import type { SalesDaySummary, SalesPeriodReport, SoldItemSummary } from '@/src/types/report';
+import type { PackagingUsageSummary, SalesDaySummary, SalesPeriodReport, SoldItemSummary } from '@/src/types/report';
 import { getProductIngredientCostCents } from './ingredientMath';
 import { calculateDurationMinutes } from './prepTimeMath';
+import { mergeOrderPackagingUsage, sortPackagingUsage } from './reportPackagingMath';
 
 function buildProductCostLookups(products: readonly Product[]) {
   const productsById = new Map(products.map((p) => [p.id, p]));
@@ -38,11 +39,10 @@ function mergeSoldItem(map: Map<string, SoldItemSummary>, item: OrderItem, qty: 
 /** Consolida vendas, custos, lucro estimado, ranking de itens e tempos médios reais no período. */
 export function buildSalesPeriodReport(orders: readonly Order[], products: readonly Product[], startDate: string, endDate: string): SalesPeriodReport {
   const { byId, byName } = buildProductCostLookups(products);
-  const dailyMap = new Map<string, SalesDaySummary>();
-  const itemsMap = new Map<string, SoldItemSummary>();
+  const dailyMap = new Map<string, SalesDaySummary>(), itemsMap = new Map<string, SoldItemSummary>(), packagingMap = new Map<string, PackagingUsageSummary>();
   const paymentTotals: Record<PaymentMethod, number> = { pix: 0, dinheiro: 0, cartao_credito: 0, cartao_debito: 0, a_prazo: 0, '99': 0, ifood: 0 };
   let ordersCount = 0, canceledCount = 0, deliveryCount = 0, pickupCount = 0;
-  let totalRevenueCents = 0, itemsRevenueCents = 0, deliveryFeeCents = 0, totalDiscountCents = 0, totalCostCents = 0, totalProfitCents = 0, totalItemsQty = 0, itemsWithCostQty = 0;
+  let totalRevenueCents = 0, itemsRevenueCents = 0, deliveryFeeCents = 0, totalDiscountCents = 0, totalCostCents = 0, totalPackagingCostCents = 0, totalProfitCents = 0, totalItemsQty = 0, itemsWithCostQty = 0;
   let prepSum = 0, prepSamplesCount = 0, deliverySum = 0, deliverySamplesCount = 0;
 
   for (const order of orders) {
@@ -58,8 +58,10 @@ export function buildSalesPeriodReport(orders: readonly Order[], products: reado
     const delMin = calculateDurationMinutes(order.dispatchedAt, order.deliveredAt);
     if (delMin !== null) { deliverySum += delMin; deliverySamplesCount += 1; }
 
-    const day = dailyMap.get(order.operationDate) ?? { dateIso: order.operationDate, ordersCount: 0, revenueCents: 0, itemsRevenueCents: 0, deliveryFeeCents: 0, costCents: 0, profitCents: 0, itemsCount: 0, itemsWithCostCount: 0 };
+    const day = dailyMap.get(order.operationDate) ?? { dateIso: order.operationDate, ordersCount: 0, revenueCents: 0, itemsRevenueCents: 0, deliveryFeeCents: 0, costCents: 0, packagingCostCents: 0, profitCents: 0, itemsCount: 0, itemsWithCostCount: 0 };
     day.ordersCount += 1; day.revenueCents += order.totalCents; day.itemsRevenueCents += order.subtotalCents; day.deliveryFeeCents += order.deliveryFeeCents;
+    const orderPkgCost = mergeOrderPackagingUsage(packagingMap, order);
+    totalPackagingCostCents += orderPkgCost; day.packagingCostCents += orderPkgCost; totalProfitCents -= orderPkgCost; day.profitCents -= orderPkgCost;
 
     const orderDiscount = Math.trunc(order.discountCents ?? 0);
     totalDiscountCents += orderDiscount;
@@ -84,11 +86,12 @@ export function buildSalesPeriodReport(orders: readonly Order[], products: reado
   }
   return {
     startDate, endDate, ordersCount, canceledCount, deliveryCount, pickupCount, totalRevenueCents, itemsRevenueCents,
-    deliveryFeeCents, totalDiscountCents, totalCostCents, totalProfitCents, totalItemsQty, itemsWithCostQty, paymentTotals,
+    deliveryFeeCents, totalDiscountCents, totalCostCents, totalPackagingCostCents, totalCmvCents: totalCostCents + totalPackagingCostCents, totalProfitCents, totalItemsQty, itemsWithCostQty, paymentTotals,
     averageTicketCents: ordersCount > 0 ? Math.round(totalRevenueCents / ordersCount) : 0,
     averagePrepMinutes: prepSamplesCount > 0 ? Math.round(prepSum / prepSamplesCount) : null, prepSamplesCount,
     averageDeliveryMinutes: deliverySamplesCount > 0 ? Math.round(deliverySum / deliverySamplesCount) : null, deliverySamplesCount,
     dailyRows: [...dailyMap.values()].sort((a, b) => b.dateIso.localeCompare(a.dateIso)),
     soldItems: [...itemsMap.values()].sort((a, b) => b.quantity - a.quantity || b.revenueCents - a.revenueCents || a.productName.localeCompare(b.productName, 'pt-BR')),
+    packagingUsage: sortPackagingUsage(packagingMap),
   };
 }

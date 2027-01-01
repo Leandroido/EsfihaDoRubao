@@ -76,17 +76,17 @@ describe('orderResetService', () => {
     expect(getDocsMock).not.toHaveBeenCalled();
   });
 
-  it('exclui pedidos, gastos diários e o contador da data em lote e invalida o cache', async () => {
+  it('exclui pedidos, registros de equipe e o contador da data em lote e invalida o cache', async () => {
     const batches = createBatchTracker();
     const orderDocs = [
       { ref: { path: 'orders/ord-1' } },
       { ref: { path: 'orders/ord-2' } },
     ];
-    const expenseDocs = [{ ref: { path: 'dailyExpenses/exp-1' } }];
+    const staffDocs = [{ ref: { path: 'dailyStaff/stf-1' } }];
 
     getDocsMock
       .mockResolvedValueOnce({ size: orderDocs.length, docs: orderDocs })
-      .mockResolvedValueOnce({ size: expenseDocs.length, docs: expenseDocs });
+      .mockResolvedValueOnce({ size: staffDocs.length, docs: staffDocs });
 
     const result = await resetOperationalDay(' 2026-12-30 ');
 
@@ -96,7 +96,7 @@ describe('orderResetService', () => {
     expect(batches[0].deletes).toEqual([
       { path: 'orders/ord-1' },
       { path: 'orders/ord-2' },
-      { path: 'dailyExpenses/exp-1' },
+      { path: 'dailyStaff/stf-1' },
       { kind: 'doc', path: 'dailyOrderCounters/2026-12-30' },
     ]);
     expect(batches[0].commit).toHaveBeenCalledTimes(1);
@@ -104,7 +104,7 @@ describe('orderResetService', () => {
     expect(result).toEqual({
       operationDate: '2026-12-30',
       deletedOrdersCount: 2,
-      deletedExpensesCount: 1,
+      deletedStaffCount: 1,
     });
   });
 
@@ -128,7 +128,7 @@ describe('orderResetService', () => {
     expect(result).toEqual({
       operationDate: '2026-12-30',
       deletedOrdersCount: 460,
-      deletedExpensesCount: 0,
+      deletedStaffCount: 0,
     });
   });
 

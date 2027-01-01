@@ -25,6 +25,12 @@ export interface StoreSettings {
   ovenBakeMinutes?: number;
   /** Tempo fixo de embalagem em minutos (padrão: 3). */
   packagingMinutes?: number;
+  /** Data operacional ativa do turno no formato YYYY-MM-DD (ou null quando fechado). */
+  activeOperationDate?: string | null;
+  /** Status atual do turno operacional ('open' | 'closed'). */
+  shiftStatus?: 'open' | 'closed';
+  /** Timestamp ISO de abertura do turno atual (ou null). */
+  shiftOpenedAt?: string | null;
   updatedBy: string;
   updatedAt: string;
 }

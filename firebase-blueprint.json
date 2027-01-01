@@ -135,6 +135,9 @@
         "prepStaffCount": { "type": "integer", "minimum": 1, "maximum": 20 },
         "ovenBakeMinutes": { "type": "integer", "minimum": 1, "maximum": 120 },
         "packagingMinutes": { "type": "integer", "minimum": 0, "maximum": 60 },
+        "activeOperationDate": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "shiftStatus": { "type": "string", "enum": ["open", "closed"] },
+        "shiftOpenedAt": { "type": ["string", "null"], "format": "date-time" },
         "updatedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -180,6 +183,8 @@
         "notes": { "type": "string", "maxLength": 300 },
         "motoboyExpenseTypeId": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "motoboyName": { "type": ["string", "null"], "maxLength": 80 },
+        "packagingCostCents": { "type": ["integer", "null"], "description": "Snapshot opcional do custo total de embalagens do pedido em centavos." },
+        "packagingBreakdown": { "type": "array", "description": "Detalhamento opcional das embalagens usadas por categoria." },
         "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "completedAt": { "type": ["string", "null"], "format": "date-time", "description": "Timestamp da conclusão usado para congelar o tempo decorrido do pedido." },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -237,37 +242,37 @@
       },
       "required": ["phoneKey", "phone", "name", "address", "deliveryFeeCents", "deliveryNotes", "ownerId", "createdAt", "updatedAt"]
     },
-    "ExpenseType": {
-      "title": "ExpenseType",
-      "description": "Cadastro administrativo de tipos/beneficiários de gastos diários (ex.: motoboy, atendente, ajudante).",
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Cadastro administrativo de membros da equipe com cargo padronizado e diária padrão em centavos.",
       "type": "object",
       "properties": {
         "name": { "type": "string", "minLength": 2, "maxLength": 80 },
-        "role": { "type": "string", "enum": ["motoboy", "atendente", "ajudante", "outros"] },
-        "defaultAmountCents": { "type": "integer" },
+        "role": { "type": "string", "enum": ["esfiheiro", "ajudante", "atendente", "motoboy", "gerente"] },
+        "defaultDailyRateCents": { "type": "integer", "minimum": 0 },
         "active": { "type": "boolean" },
         "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["name", "role", "defaultAmountCents", "active", "ownerId", "createdAt", "updatedAt"]
+      "required": ["name", "role", "defaultDailyRateCents", "active", "ownerId", "createdAt", "updatedAt"]
     },
-    "DailyExpense": {
-      "title": "DailyExpense",
-      "description": "Lançamento diário de gasto (valor >= 0; motoboys podem ser lidos por usuários autorizados para vínculo nos pedidos; edição exclusiva de administradores).",
+    "DailyStaff": {
+      "title": "DailyStaff",
+      "description": "Escala e diária de membro da equipe em uma data operacional (atendentes leem apenas staffRole == 'motoboy'; escrita exclusiva admin).",
       "type": "object",
       "properties": {
         "operationDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
-        "expenseTypeId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
-        "expenseName": { "type": "string", "minLength": 2, "maxLength": 80 },
-        "expenseRole": { "type": "string", "enum": ["motoboy", "atendente", "ajudante", "outros"] },
-        "amountCents": { "type": "integer", "minimum": 0 },
+        "staffMemberId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "staffName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "staffRole": { "type": "string", "enum": ["esfiheiro", "ajudante", "atendente", "motoboy", "gerente"] },
+        "dailyRateCents": { "type": "integer", "minimum": 0 },
         "notes": { "type": "string", "maxLength": 200 },
         "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["operationDate", "expenseTypeId", "expenseName", "expenseRole", "amountCents", "notes", "ownerId", "createdAt", "updatedAt"]
+      "required": ["operationDate", "staffMemberId", "staffName", "staffRole", "dailyRateCents", "notes", "ownerId", "createdAt", "updatedAt"]
     },
     "DailyOrderCounter": {
       "title": "DailyOrderCounter",
@@ -279,6 +284,23 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["operationDate", "lastNumber", "updatedAt"]
+    },
+    "PackagingRule": {
+      "title": "PackagingRule",
+      "description": "Regra dinâmica de embalagem por categoria de produto com capacidade máxima e custo unitário em centavos.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "enum": ["esfiha_salgada", "esfiha_doce", "bebida", "combo", "outros"] },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "maxUnits": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "unitCostCents": { "type": "integer", "minimum": 0, "maximum": 1000000 },
+        "ingredientId": { "type": ["string", "null"], "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "active": { "type": "boolean" },
+        "ownerId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "name", "maxUnits", "unitCostCents", "ingredientId", "active", "ownerId", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -330,13 +352,17 @@
       "schema": { "$ref": "#/entities/UnitConversion" },
       "description": "Regras de conversão entre unidades de medida (ex.: 1 kg = 1000 g)."
     },
-    "/expenseTypes/{expenseTypeId}": {
-      "schema": { "$ref": "#/entities/ExpenseType" },
-      "description": "Cadastro administrativo de tipos/beneficiários de gastos diários."
+    "/staffMembers/{memberId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Cadastro administrativo de membros da equipe da loja."
     },
-    "/dailyExpenses/{entryId}": {
-      "schema": { "$ref": "#/entities/DailyExpense" },
-      "description": "Lançamentos diários de gastos administrativos usados no cálculo do lucro líquido."
+    "/dailyStaff/{entryId}": {
+      "schema": { "$ref": "#/entities/DailyStaff" },
+      "description": "Escala e diárias da equipe usadas no cálculo de custo com equipe e lucro líquido."
+    },
+    "/packagingRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/PackagingRule" },
+      "description": "Regras compartilhadas de embalagem por categoria de produto."
     }
   }
 }

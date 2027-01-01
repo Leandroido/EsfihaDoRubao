@@ -6,12 +6,12 @@ interface OrdersQueueNoticesProps {
   noticeTone: 'info' | 'warning';
   showNoMotoboyWarning: boolean;
   isAdmin: boolean;
-  onOpenExpenses: () => void;
+  onOpenStaff: () => void;
 }
 
 /** Avisos operacionais da fila: erros, retorno de despacho e alerta de dia sem motoboys cadastrados. */
 export function OrdersQueueNotices({
-  error, notice, noticeTone, showNoMotoboyWarning, isAdmin, onOpenExpenses,
+  error, notice, noticeTone, showNoMotoboyWarning, isAdmin, onOpenStaff,
 }: OrdersQueueNoticesProps) {
   return (
     <>
@@ -37,7 +37,7 @@ export function OrdersQueueNotices({
           {isAdmin && (
             <button
               type="button"
-              onClick={onOpenExpenses}
+              onClick={onOpenStaff}
               className="rounded-lg border border-amber-400 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100"
             >
               Lançar motoboys
