@@ -110,7 +110,7 @@ export function OrdersQueueHeaderStats({
         className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E6E2DC] bg-white px-3 text-xs font-semibold text-[#5C534E] transition-colors hover:border-[#B73116] hover:bg-[#FDF2EE] hover:text-[#B73116]"
       >
         <Printer className="h-3.5 w-3.5 shrink-0 text-[#B73116]" />
-        <span>Taxas ({activeMotoboysCount} {activeMotoboysCount === 1 ? 'motoboy' : 'motoboys'}):</span>
+        <span>Taxas: {activeMotoboysCount} {activeMotoboysCount === 1 ? 'motoboy' : 'motoboys'}:</span>
         <span className="font-mono font-bold text-[#1E1916] tabular-nums">{formatCents(feesTotalCents)}</span>
       </button>
       <div

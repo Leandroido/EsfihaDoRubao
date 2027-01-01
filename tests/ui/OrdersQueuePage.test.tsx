@@ -211,7 +211,7 @@ describe('OrdersQueuePage', () => {
     expect(screen.getByLabelText('Bancada: 1 esfiheiro')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /pessoas na bancada/i })).not.toBeInTheDocument();
 
-    const feesBtn = screen.getByRole('button', { name: /Taxas \(0 motoboys\):.*7,00/i });
+    const feesBtn = screen.getByRole('button', { name: /Taxas: 0 motoboys.*7,00/i });
     expect(feesBtn.nextElementSibling).toHaveTextContent(/Total vendido:.*R\$\s*40,00/i);
     expect(screen.getByLabelText(/Total vendido:\s*R\$\s*40,00/i)).toBeInTheDocument();
     await user.click(feesBtn);
@@ -271,7 +271,7 @@ describe('OrdersQueuePage', () => {
     render(<OrdersQueuePage ownerId="u1" storeSettings={null} onPrintOrder={vi.fn()} />);
     expect(screen.getByText('Sem taxas:')).toBeInTheDocument();
     expect(screen.getByText('R$ 25,00')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Taxas \(0 motoboys\):\s*R\$\s*7,00/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Taxas: 0 motoboys:\s*R\$\s*7,00/i })).toBeInTheDocument();
     expect(screen.getByLabelText(/Total vendido:\s*R\$\s*32,00/i)).toBeInTheDocument();
     expect(screen.queryByText('Descontos:')).not.toBeInTheDocument();
   });
@@ -883,7 +883,7 @@ describe('OrdersQueuePage', () => {
     expect(dailyStaffService.subscribeDailyStaffByDate).toHaveBeenCalledWith('2026-12-31', expect.any(Function), expect.any(Function), true);
     expect(dailyStaffOps.subscribeDailyMotoboysByDate).toHaveBeenCalledWith('2026-12-31', expect.any(Function), expect.any(Function));
 
-    await user.click(screen.getByRole('button', { name: /Taxas \(0 motoboys\):/i }));
+    await user.click(screen.getByRole('button', { name: /Taxas: 0 motoboys/i }));
     expect(onOpenFeesReport).toHaveBeenCalledWith(expect.objectContaining({ date: '2026-12-31' }));
 
     await user.click(screen.getByRole('button', { name: 'Encerrar Serviço' }));
@@ -907,7 +907,7 @@ describe('OrdersQueuePage', () => {
     ];
 
     const first = render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
-    expect(screen.getByRole('button', { name: /Taxas \(2 motoboys\):/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Taxas: 2 motoboys/i })).toBeInTheDocument();
     expect(screen.getByLabelText('Bancada: 2 esfiheiros')).toBeInTheDocument();
     expect(screen.getByLabelText('Tempo estimado de preparo da fila: 19 min')).toHaveTextContent('19 min');
     first.unmount();
@@ -917,7 +917,7 @@ describe('OrdersQueuePage', () => {
     const user = userEvent.setup();
     render(<OrdersQueuePage ownerId="u1" isAdmin={false} storeSettings={null} onPrintOrder={vi.fn()} />);
 
-    expect(screen.getByRole('button', { name: /Taxas \(0 motoboys\):/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Taxas: 0 motoboys/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Saiu para entrega' }));
     expect(screen.getByRole('dialog', { name: /Selecionar motoboy/i })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Despachar sem motoboy' }));
