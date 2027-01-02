@@ -4,11 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '@/src/types/catalog';
 import type { Order } from '@/src/types/order';
 
-const { fetchMock, fetchCreditMock, settleCreditMock, fetchStaffMock } = vi.hoisted(() => ({
+const { fetchMock, fetchCreditMock, settleCreditMock, fetchStaffMock, listCustomersMock } = vi.hoisted(() => ({
   fetchMock: vi.fn(),
   fetchCreditMock: vi.fn(),
   settleCreditMock: vi.fn(),
   fetchStaffMock: vi.fn(),
+  listCustomersMock: vi.fn(),
 }));
 
 vi.mock('@/src/services/orderReportService', () => ({
@@ -22,6 +23,10 @@ vi.mock('@/src/services/orderService', () => ({
 
 vi.mock('@/src/services/dailyStaffService', () => ({
   fetchDailyStaffByRange: fetchStaffMock,
+}));
+
+vi.mock('@/src/services/customerService', () => ({
+  listCustomers: listCustomersMock,
 }));
 
 import { ReportsPage } from '@/src/pages/ReportsPage';
@@ -108,10 +113,12 @@ describe('ReportsPage', () => {
     fetchCreditMock.mockReset();
     settleCreditMock.mockReset();
     fetchStaffMock.mockReset();
+    listCustomersMock.mockReset();
     fetchMock.mockResolvedValue({ orders: ORDERS, truncated: false });
     fetchCreditMock.mockResolvedValue({ orders: CREDIT_ORDERS, truncated: false });
     settleCreditMock.mockResolvedValue(undefined);
     fetchStaffMock.mockResolvedValue([]);
+    listCustomersMock.mockResolvedValue([]);
   });
 
   it('gera relatório de vendas e lucro por período e alterna para itens vendidos', async () => {
@@ -247,5 +254,162 @@ describe('ReportsPage', () => {
     expect(screen.getByText('Consumo de Embalagens no Período')).toBeInTheDocument();
     expect(screen.getByText('Caixa M')).toBeInTheDocument();
     expect(screen.getAllByText(/R\$\s*10,00/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('oculta aba Custo com equipe para não-admin e exibe detalhamento completo para admin', async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Custo com equipe' })).not.toBeInTheDocument();
+    unmount();
+
+    fetchMock.mockResolvedValueOnce({
+      orders: [
+        { ...ORDERS[0], id: 'o-m1', motoboyExpenseTypeId: 'st-m1', motoboyName: 'Carlos', deliveryFeeCents: 600, subtotalCents: 9400, totalCents: 10000 },
+        { ...ORDERS[0], id: 'o-sem', motoboyExpenseTypeId: null, motoboyName: null, deliveryFeeCents: 400, subtotalCents: 9600, totalCents: 10000 },
+      ],
+      truncated: false,
+    });
+    fetchStaffMock.mockResolvedValueOnce([
+      { id: 'ds-1', operationDate: '2026-12-21', staffMemberId: 'st-m1', staffName: 'Carlos', staffRole: 'motoboy', dailyRateCents: 5000, notes: '', active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+      { id: 'ds-2', operationDate: '2026-12-22', staffMemberId: 'st-e1', staffName: 'Bia', staffRole: 'esfiheiro', dailyRateCents: 4000, notes: 'Saiu cedo', active: false, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ]);
+
+    render(<ReportsPage ownerId="u1" isAdmin products={PRODUCTS} />);
+    await waitFor(() => expect(fetchStaffMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Custo com equipe' }));
+
+    expect(screen.getByText('Custo por função / cargo')).toBeInTheDocument();
+    expect(screen.getByText('Detalhamento por pessoa e taxas de motoboy')).toBeInTheDocument();
+    expect(screen.getByText('Carlos')).toBeInTheDocument();
+    expect(screen.getByText('Bia')).toBeInTheDocument();
+    expect(screen.getByText('1 saída ant.')).toBeInTheDocument();
+    expect(screen.getByText('Sem motoboy')).toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s*6,00/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/R\$\s*4,00/).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('exibe desempenho por canal e meios de pagamento usando appCustomerPaidCents em dinheiro no app', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce({
+      orders: [
+        { ...ORDERS[0], id: 'o-loja', channel: 'loja', subtotalCents: 3000, deliveryFeeCents: 500, discountCents: 500, totalCents: 3000, paymentMethod: 'pix' },
+        { ...ORDERS[0], id: 'o-99', channel: '99', subtotalCents: 5000, deliveryFeeCents: 0, appNetProfitCents: 3600, discountCents: 1400, appCustomerPaidCents: 4200, totalCents: 3600, paymentMethod: 'dinheiro' },
+        { ...ORDERS[0], id: 'o-ifood', channel: 'ifood', subtotalCents: 4000, deliveryFeeCents: 0, appNetProfitCents: 3200, discountCents: 800, totalCents: 3200, paymentMethod: 'ifood' },
+      ],
+      truncated: false,
+    });
+
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Canais e pagamentos' }));
+
+    expect(screen.getByText('Desempenho por canal')).toBeInTheDocument();
+    expect(screen.getByText('Por meio de pagamento')).toBeInTheDocument();
+    expect(screen.getByText('Loja')).toBeInTheDocument();
+    expect(screen.getAllByText('99').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('iFood').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/R\$\s*42,00/)).toBeInTheDocument();
+    expect(screen.getByText(/R\$\s*104,00/)).toBeInTheDocument();
+  });
+
+  it('exibe comparativo Delivery vs Retirada e ranking de bairros com região e tempo real vs cadastrado', async () => {
+    const user = userEvent.setup();
+    fetchMock.mockResolvedValueOnce({
+      orders: [
+        { ...ORDERS[0], id: 'o-b1', address: { street: 'A', number: '1', neighborhood: 'Centro', complement: '' }, deliveryFeeCents: 600, totalCents: 3600, dispatchedAt: '2026-12-21T19:20:00.000Z', deliveredAt: '2026-12-21T19:45:00.000Z' },
+        { ...ORDERS[0], id: 'o-b2', fulfillmentType: 'retirada', deliveryFeeCents: 0, totalCents: 2000 },
+      ],
+      truncated: false,
+    });
+    const zones = [
+      { id: 'z1', neighborhood: 'Centro', feeCents: 600, estimatedDeliveryMinutes: 15, region: 'centro' as const, active: true, ownerId: 'u1', createdAt: '', updatedAt: '' },
+    ];
+
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} zones={zones} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Bairros e entregas' }));
+
+    expect(screen.getByText('Delivery')).toBeInTheDocument();
+    expect(screen.getByText('Retirada no Balcão')).toBeInTheDocument();
+    expect(screen.getByText('Ranking de bairros')).toBeInTheDocument();
+    expect(screen.getAllByText('Centro').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('25 min')).toBeInTheDocument();
+    expect(screen.getByText('15 min')).toBeInTheDocument();
+    expect(screen.getAllByText('50,0%')).toHaveLength(2);
+  });
+
+  it('exibe faixas de horário e dias da semana de pico com destaque de gargalo na bancada', async () => {
+    const user = userEvent.setup();
+    const created20 = new Date(2026, 11, 21, 20, 10).toISOString();
+    const ready20 = new Date(2026, 11, 21, 20, 42).toISOString();
+    const created18 = new Date(2026, 11, 21, 18, 15).toISOString();
+    const ready18 = new Date(2026, 11, 21, 18, 28).toISOString();
+
+    fetchMock.mockResolvedValueOnce({
+      orders: [
+        { ...ORDERS[0], id: 'o-h1', operationDate: '2026-12-21', createdAt: created18, readyAt: ready18 },
+        { ...ORDERS[0], id: 'o-h2', operationDate: '2026-12-21', createdAt: created20, readyAt: ready20 },
+      ],
+      truncated: false,
+    });
+
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Horários de pico' }));
+
+    expect(screen.getByText('Por faixa de horário')).toBeInTheDocument();
+    expect(screen.getByText('Por dia da semana')).toBeInTheDocument();
+    expect(screen.getByText('20h–21h')).toBeInTheDocument();
+    expect(screen.getByText('Seg')).toBeInTheDocument();
+    expect(screen.getByText('32 min')).toBeInTheDocument();
+    expect(screen.getAllByText('Gargalo').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('exibe Curva ABC classificada por lucro bruto acumulado com badges A, B e C', async () => {
+    const user = userEvent.setup();
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Curva ABC' }));
+
+    expect(screen.getByText('Curva ABC de produtos')).toBeInTheDocument();
+    expect(screen.getByText('Base: Lucro bruto')).toBeInTheDocument();
+    expect(screen.getByText('Esfiha Carne')).toBeInTheDocument();
+    expect(screen.getByText('Guaraná Lata')).toBeInTheDocument();
+    expect(screen.getByText('A')).toBeInTheDocument();
+    expect(screen.getByText('C')).toBeInTheDocument();
+    expect(screen.getByText('Sem custo')).toBeInTheDocument();
+  });
+
+  it('carrega Clientes (CRM) sob demanda e exibe VIPs e Clientes Sumidos com link WhatsApp', async () => {
+    const user = userEvent.setup();
+    listCustomersMock.mockResolvedValueOnce([
+      {
+        phoneKey: '12991112222', phone: '(12) 99111-2222', name: 'Maria Oliveira',
+        address: { street: 'A', number: '1', neighborhood: 'Centro', complement: '' },
+        deliveryFeeCents: 500, deliveryNotes: '', ownerId: 'u1', createdAt: '', updatedAt: '',
+      },
+    ]);
+    fetchMock
+      .mockResolvedValueOnce({ orders: ORDERS, truncated: false })
+      .mockResolvedValueOnce({
+        orders: [
+          { ...ORDERS[0], id: 'crm-1', customerPhone: '(12) 99111-2222', customerName: 'Maria', operationDate: '2026-10-01', totalCents: 5000 },
+          { ...ORDERS[0], id: 'crm-2', customerPhone: '12991112222', customerName: 'Maria', operationDate: '2026-10-15', totalCents: 7000 },
+          { ...ORDERS[0], id: 'crm-3', customerPhone: '(12) 99888-7777', customerName: 'Lucas', operationDate: '2026-12-28', totalCents: 4000 },
+        ],
+        truncated: false,
+      });
+
+    render(<ReportsPage ownerId="u1" products={PRODUCTS} />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await user.click(screen.getByRole('button', { name: 'Clientes (CRM)' }));
+
+    expect(await screen.findByText('Clientes sumidos (recompra)')).toBeInTheDocument();
+    expect(screen.getByText('Top clientes (VIPs)')).toBeInTheDocument();
+    expect(screen.getAllByText('Maria Oliveira').length).toBeGreaterThanOrEqual(2);
+    const waLink = screen.getByRole('link', { name: 'Chamar no WhatsApp' });
+    expect(waLink).toHaveAttribute('href', expect.stringMatching(/^https:\/\/wa\.me\/5512991112222\?text=/));
   });
 });

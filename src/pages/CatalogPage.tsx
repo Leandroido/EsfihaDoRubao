@@ -16,7 +16,9 @@ export type { CatalogPageProps };
 /** Página de gestão do cardápio, ingredientes, unidades, notas, taxas, clientes e equipe (admin). */
 export function CatalogPage(props: CatalogPageProps) {
   const isAdmin = Boolean(props.isAdmin);
-  const [subTab, setSubTab] = useState<CatalogSubTab>('produtos');
+  const [localSubTab, setLocalSubTab] = useState<CatalogSubTab>('produtos');
+  const subTab = props.activeSubTab ?? localSubTab;
+  const setSubTab = (next: CatalogSubTab) => { setLocalSubTab(next); props.onChangeSubTab?.(next); };
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [zoneModalOpen, setZoneModalOpen] = useState(false);
@@ -61,12 +63,12 @@ export function CatalogPage(props: CatalogPageProps) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl min-w-0 px-3 py-4 sm:px-6 sm:py-5">
+    <div className="mx-auto w-full max-w-6xl min-w-0 px-3 py-4 sm:px-6 sm:py-5">
       <div className="mb-3">
         <h1 className="text-xl font-bold tracking-tight text-[#1E1916] sm:text-2xl">Cadastros</h1>
       </div>
 
-      <div className="mb-4 flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#EAE8E1] p-1">
+      <div className="mb-4 flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#EAE8E1] p-1 md:hidden">
         {tabs.map((tab) => (
           <button
             key={tab.id} type="button" onClick={() => setSubTab(tab.id)}

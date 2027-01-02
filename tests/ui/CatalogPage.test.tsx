@@ -308,16 +308,17 @@ describe('CatalogPage', () => {
     expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
     await user.clear(searchInput);
 
-    await user.click(screen.getByRole('button', { name: 'Bebida (1)' }));
-    expect(screen.getByRole('button', { name: 'Bebida (1)' })).toHaveAttribute('aria-pressed', 'true');
+    const categorySelect = screen.getByRole('combobox', { name: /Filtrar produtos por categoria/i });
+    await user.selectOptions(categorySelect, 'bebida');
+    expect(categorySelect).toHaveValue('bebida');
     expect(screen.getByText('Refrigerante Lata')).toBeInTheDocument();
     expect(screen.queryByText('Esfiha Carne')).not.toBeInTheDocument();
     expect(screen.queryByText('Combo 2 Carne')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Esfiha Doce (0)' }));
+    await user.selectOptions(categorySelect, 'esfiha_doce');
     expect(screen.getByText(/Nenhum produto encontrado/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Todas (3)' }));
+    await user.selectOptions(categorySelect, 'todas');
     await user.type(searchInput, 'carne');
     expect(screen.getByText('Esfiha Carne')).toBeInTheDocument();
     expect(screen.getByText('Combo 2 Carne')).toBeInTheDocument();

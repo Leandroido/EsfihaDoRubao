@@ -80,8 +80,8 @@ export function CatalogProductsTab({ products, onCreate, onEdit, onGenerateMissi
       {recodeNotice && <p role="status" className="mt-3 rounded-xl bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800">{recodeNotice}</p>}
 
       {products.length > 0 && (
-        <div className="mt-3 space-y-2.5">
-          <div className="relative w-full min-w-0">
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#78716C]" />
             <input
               type="search"
@@ -92,20 +92,19 @@ export function CatalogProductsTab({ products, onCreate, onEdit, onGenerateMissi
               className="min-h-[42px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] pr-3 pl-9 text-sm text-[#1E1916] placeholder:text-[#78716C] focus:border-[#B73116] focus:bg-white focus:outline-none"
             />
           </div>
-          <div role="group" aria-label="Filtrar produtos por categoria" className="flex max-w-full gap-1 overflow-x-auto rounded-xl bg-[#EAE8E1] p-1">
-            {filterOptions.map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                aria-pressed={selectedCategory === option.id}
-                onClick={() => setSelectedCategory(option.id)}
-                className={`min-h-[36px] shrink-0 whitespace-nowrap rounded-lg px-3 text-xs font-semibold transition-colors ${
-                  selectedCategory === option.id ? 'bg-white text-[#1E1916] shadow-sm' : 'text-[#5C534E] hover:text-[#1E1916]'
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
+          <div className="sm:w-56 sm:shrink-0">
+            <label htmlFor="product-category-filter" className="sr-only">Filtrar produtos por categoria</label>
+            <select
+              id="product-category-filter"
+              aria-label="Filtrar produtos por categoria"
+              value={selectedCategory}
+              onChange={(e) => setSelectedCategory(e.target.value as CategoryFilter)}
+              className="min-h-[42px] w-full rounded-xl border border-[#E6E2DC] bg-[#FAF9F6] px-3 text-sm font-medium text-[#1E1916] focus:border-[#B73116] focus:bg-white focus:outline-none"
+            >
+              {filterOptions.map((option) => (
+                <option key={option.id} value={option.id}>{option.label}</option>
+              ))}
+            </select>
           </div>
         </div>
       )}

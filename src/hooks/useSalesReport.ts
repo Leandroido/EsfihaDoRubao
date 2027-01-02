@@ -66,6 +66,7 @@ export function useSalesReport(ownerId: string | undefined, products: readonly P
     loading,
     error,
     truncated,
+    orders,
     report,
     appliedRange,
     generateReport,

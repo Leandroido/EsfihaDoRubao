@@ -241,5 +241,7 @@ export interface CatalogPageProps {
   onSaveIngredient: (input: IngredientInput, editingId?: string) => Promise<string | null>;
   onCreateIngredient: (input: IngredientInput) => Promise<{ id?: string; error?: string }>;
   onToggleIngredientActive: (id: string, active: boolean) => Promise<void>;
+  activeSubTab?: 'produtos' | 'ingredientes' | 'embalagens' | 'unidades' | 'notas' | 'taxas' | 'clientes' | 'equipe';
+  onChangeSubTab?: (tab: 'produtos' | 'ingredientes' | 'embalagens' | 'unidades' | 'notas' | 'taxas' | 'clientes' | 'equipe') => void;
 }
 

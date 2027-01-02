@@ -20,19 +20,11 @@ interface AppHeaderProps {
 export function AppHeader({ activeTab, onChangeTab, onLogout }: AppHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const navItems: Array<{ id: AppTab; label: string }> = [
-    { id: 'novo', label: 'Novo Pedido' },
-    { id: 'fila', label: 'Pedidos' },
-    { id: 'relatorios', label: 'Relatórios' },
-    { id: 'catalogo', label: 'Cadastros' },
-    { id: 'configuracoes', label: 'Configurações' },
-  ];
-
   return (
     <>
       <header className="no-print sticky top-0 z-30 border-b-2 border-[#FFDE00] bg-[#B73116] text-white">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr] lg:h-16">
-          <div className="flex min-w-0 items-center gap-1.5 justify-self-start sm:gap-2.5">
+        <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:h-16">
+          <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setMenuOpen(true)}
@@ -56,27 +48,7 @@ export function AppHeader({ activeTab, onChangeTab, onLogout }: AppHeaderProps) 
             </button>
           </div>
 
-          <nav aria-label="Navegação principal" className="hidden items-center justify-self-center gap-4 md:flex lg:gap-7">
-            {navItems.map((item) => {
-              const active = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onChangeTab(item.id)}
-                  className={`whitespace-nowrap border-b-2 py-5 text-sm font-semibold transition-colors ${
-                    active
-                      ? 'border-[#FFDE00] text-[#FFDE00]'
-                      : 'border-transparent text-white/90 hover:text-white'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="flex shrink-0 items-center justify-self-end gap-1.5 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <PWAInstallButton />
             <button
               type="button"
