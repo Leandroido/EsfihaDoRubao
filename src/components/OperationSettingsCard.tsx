@@ -7,7 +7,6 @@ import {
   DEFAULT_OVEN_BAKE_MINUTES,
   DEFAULT_OVEN_TRAY_CAPACITY,
   DEFAULT_PACKAGING_MINUTES,
-  DEFAULT_PREP_STAFF_COUNT,
   DEFAULT_QUEUE_RESET_GAP_MINUTES,
   DEFAULT_TRAY_PREP_MINUTES,
 } from '@/src/utils/prepTimeMath';
@@ -21,7 +20,7 @@ interface OperationSettingsCardProps {
 }
 
 type FieldKey =
-  | 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'prepStaffCount'
+  | 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes'
   | 'ovenBakeMinutes' | 'packagingMinutes' | 'defaultDeliveryMinutes' | 'queueResetGapMinutes';
 
 interface FieldSpec {
@@ -32,7 +31,6 @@ const FIELD_SPECS: readonly FieldSpec[] = [
   { key: 'esfihasPerTray', id: 'esfihas-per-tray', label: 'Esfirras por forma', min: 1, max: 100, fallback: DEFAULT_ESFIHAS_PER_TRAY, group: 'kitchen' },
   { key: 'ovenTrayCapacity', id: 'oven-tray-capacity', label: 'Formas simultâneas no forno', min: 1, max: 50, fallback: DEFAULT_OVEN_TRAY_CAPACITY, group: 'kitchen' },
   { key: 'trayPrepMinutes', id: 'tray-prep-min', label: 'Bancada por forma (min)', min: 1, max: 180, fallback: DEFAULT_TRAY_PREP_MINUTES, group: 'kitchen' },
-  { key: 'prepStaffCount', id: 'prep-staff-count', label: 'Pessoas na bancada', min: 1, max: 20, fallback: DEFAULT_PREP_STAFF_COUNT, group: 'kitchen' },
   { key: 'ovenBakeMinutes', id: 'oven-bake-min', label: 'Tempo de forno (min)', min: 1, max: 120, fallback: DEFAULT_OVEN_BAKE_MINUTES, group: 'kitchen' },
   { key: 'packagingMinutes', id: 'packaging-min', label: 'Tempo de embalagem (min)', min: 0, max: 60, fallback: DEFAULT_PACKAGING_MINUTES, group: 'kitchen' },
   { key: 'defaultDeliveryMinutes', id: 'default-delivery-min', label: 'Tempo padrão de entrega (min)', min: 1, max: 240, fallback: DEFAULT_DELIVERY_MINUTES, group: 'delivery' },

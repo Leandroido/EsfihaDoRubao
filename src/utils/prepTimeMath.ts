@@ -8,7 +8,7 @@ export const DEFAULT_PREP_STAFF_COUNT = 1, DEFAULT_OVEN_BAKE_MINUTES = 7, DEFAUL
 
 type TimestampLike = string | number | null | undefined;
 type PrepWeightInput = { prepWeight?: number; category?: ProductCategory; priceCents?: number; unitPriceCents?: number; isGift?: boolean };
-export type KitchenPrepSettings = Pick<StoreSettings, 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'prepStaffCount' | 'ovenBakeMinutes' | 'packagingMinutes' | 'queueResetGapMinutes'> & { activeEsfiheirosCount?: number };
+export type KitchenPrepSettings = Pick<StoreSettings, 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'ovenBakeMinutes' | 'packagingMinutes' | 'queueResetGapMinutes'> & { activeEsfiheirosCount?: number };
 export type QueueOrderInput = { status: string; createdAt?: TimestampLike; items: ReadonlyArray<{ productId: string; quantity: number; unitPriceCents?: number; isGift?: boolean }> };
 export interface DeliveryStopTiming { minutes: number; region?: DeliveryRegion; }
 
@@ -17,7 +17,7 @@ const nonNeg = (v: number | undefined, fallback = 0): number => (typeof v === 'n
 const posOr = (v: number | undefined, fallback: number): number => (isPositive(v) ? v : fallback);
 const toMs = (v: TimestampLike): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : (typeof v === 'string' && v.trim() && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null));
 export const countActiveEsfiheiros = (entries: ReadonlyArray<{ staffRole: string; active?: boolean }>): number => entries.filter((e) => e.staffRole === 'esfiheiro' && e.active !== false).length;
-export const resolvePrepStaffCount = (settings?: KitchenPrepSettings | null): number => (isPositive(settings?.activeEsfiheirosCount) ? settings.activeEsfiheirosCount : posOr(settings?.prepStaffCount, DEFAULT_PREP_STAFF_COUNT));
+export const resolvePrepStaffCount = (settings?: KitchenPrepSettings | null): number => Math.max(DEFAULT_PREP_STAFF_COUNT, typeof settings?.activeEsfiheirosCount === 'number' && Number.isFinite(settings.activeEsfiheirosCount) ? Math.floor(settings.activeEsfiheirosCount) : 0);
 
 /** Retorna o peso de preparo do produto; usa 0 para bebida/brinde e 1 nos demais quando ausente. */
 export function resolveProductPrepWeight(item: PrepWeightInput): number {

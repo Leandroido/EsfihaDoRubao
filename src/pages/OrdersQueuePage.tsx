@@ -18,7 +18,7 @@ import type { DailyFeesReport, Order } from '@/src/types/order';
 import type { StoreSettings, StoreSettingsInput } from '@/src/types/settings';
 import { formatDateBr } from '@/src/utils/date';
 import { ORDER_STATUS_LABELS } from '@/src/utils/orderFormat';
-import { calculateQueuePrepMinutes, countActiveEsfiheiros, resolvePrepStaffCount } from '@/src/utils/prepTimeMath';
+import { calculateQueuePrepMinutes, countActiveEsfiheiros } from '@/src/utils/prepTimeMath';
 import { calculateDailyProfitSummary } from '@/src/utils/staffMath';
 import { isValidOperationDateIso } from '@/src/utils/storeSettingsMapper';
 
@@ -87,7 +87,7 @@ export function OrdersQueuePage({
         <OrdersQueueHeaderStats
           selectedDate={effectiveDate} salesWithoutFeesCents={queue.dailySalesWithoutFeesCents}
           feesTotalCents={queue.dailyFeesTotalCents} totalSoldCents={queue.dailyTotalCents} queuePrepMinutes={queuePrepMinutes}
-          prepStaffCount={resolvePrepStaffCount(kitchenSettings)}
+          prepStaffCount={activeEsfiheirosCount}
           activeMotoboysCount={dailyMotoboys.motoboys.length}
           totalOrdersCount={queue.totalOrdersCount}
           greenCount={queue.urgencyCounts.green} yellowCount={queue.urgencyCounts.yellow}

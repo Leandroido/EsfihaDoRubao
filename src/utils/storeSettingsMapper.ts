@@ -5,7 +5,7 @@ const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 type NumericKey =
   | 'basePrepMinutes' | 'kitchenCapacityPerMin' | 'defaultDeliveryMinutes' | 'queueResetGapMinutes'
-  | 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes' | 'prepStaffCount'
+  | 'esfihasPerTray' | 'ovenTrayCapacity' | 'trayPrepMinutes'
   | 'ovenBakeMinutes' | 'packagingMinutes';
 type NumKind = 'posNum' | 'posInt' | 'nonNegInt';
 
@@ -17,7 +17,6 @@ const NUMERIC_FIELDS: ReadonlyArray<readonly [NumericKey, NumKind, number]> = [
   ['esfihasPerTray', 'posInt', 100],
   ['ovenTrayCapacity', 'posInt', 50],
   ['trayPrepMinutes', 'posInt', 180],
-  ['prepStaffCount', 'posInt', 20],
   ['ovenBakeMinutes', 'posInt', 120],
   ['packagingMinutes', 'nonNegInt', 60],
 ];

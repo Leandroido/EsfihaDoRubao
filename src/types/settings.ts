@@ -19,8 +19,6 @@ export interface StoreSettings {
   ovenTrayCapacity?: number;
   /** Tempo de bancada em minutos para abrir e rechear 1 forma (padrão: 17). */
   trayPrepMinutes?: number;
-  /** Quantidade de pessoas montando na bancada (padrão: 1). */
-  prepStaffCount?: number;
   /** Tempo de forno por fornada em minutos (padrão: 7). */
   ovenBakeMinutes?: number;
   /** Tempo fixo de embalagem em minutos (padrão: 3). */
@@ -48,7 +46,6 @@ export interface StoreSettingsInput {
   esfihasPerTray?: number;
   ovenTrayCapacity?: number;
   trayPrepMinutes?: number;
-  prepStaffCount?: number;
   ovenBakeMinutes?: number;
   packagingMinutes?: number;
 }

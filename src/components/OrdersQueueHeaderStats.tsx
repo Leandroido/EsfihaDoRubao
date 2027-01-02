@@ -1,6 +1,5 @@
 import { CheckCircle2, Clock, PackageCheck, Printer, Users } from 'lucide-react';
 import { formatCents } from '@/src/utils/currency';
-import { DEFAULT_PREP_STAFF_COUNT } from '@/src/utils/prepTimeMath';
 
 interface OrdersQueueHeaderStatsProps {
   selectedDate: string; salesWithoutFeesCents: number; feesTotalCents: number; totalSoldCents?: number;
@@ -13,7 +12,7 @@ interface OrdersQueueHeaderStatsProps {
 /** Barra de resumo do topo da Fila de Pedidos: contadores, tempo de cozinha, bancada, valores e data. */
 export function OrdersQueueHeaderStats({
   selectedDate, salesWithoutFeesCents, feesTotalCents, totalSoldCents, queuePrepMinutes = 0,
-  prepStaffCount = DEFAULT_PREP_STAFF_COUNT, activeMotoboysCount = 0,
+  prepStaffCount = 0, activeMotoboysCount = 0,
   totalOrdersCount, greenCount, yellowCount, redCount, readyOrdersCount = 0, completedOrdersCount,
   onDateChange, onOpenFeesReport,
 }: OrdersQueueHeaderStatsProps) {
