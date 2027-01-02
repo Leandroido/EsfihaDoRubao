@@ -249,7 +249,7 @@ describe('firestore.rules invariants & optimization', () => {
       ['match /staffMembers/{memberId}', ['isValidStaffMember']],
       ['match /dailyStaff/{entryId}', ['isValidDailyStaff', 'canReadDailyStaff', 'isValidDailyStaffUpdate']],
       ['match /packagingRules/{ruleId}', ['isValidPackagingRule']],
-      ['match /dailyOrderCounters/{operationDate}', ['isValidDailyOrderCounter']],
+      ['match /dailyOrderCounters/{operationDate}', ['isShiftOpenForDate', 'isValidDailyOrderCounter']],
     ];
 
     for (const [pattern, helpers] of allCollections) {
@@ -796,6 +796,58 @@ describe('firestore.rules invariants & optimization', () => {
       expect(histFn).toContain(`'${field}'`);
       expect(histBlock).toContain(`'${field}'`);
     }
+  });
+
+  it('bloqueia create e update em dailyOrderCounters quando turno fechado ou data divergente de activeOperationDate', () => {
+    const countersBlock = extractMatchBlock('match /dailyOrderCounters/{operationDate}');
+    const matches = countersBlock.match(/isShiftOpenForDate\(operationDate\)/g) ?? [];
+    expect(matches).toHaveLength(2);
+
+    const simulateCounterWrite = (
+      mode: 'create' | 'update',
+      operationDate: string,
+      store: { shiftStatus?: 'open' | 'closed'; activeOperationDate?: string | null } | null,
+      existingLast: number,
+      nextLast: number,
+    ) => {
+      if (!store || store.shiftStatus !== 'open') return { allowed: false, reason: 'shift-closed' };
+      if (operationDate !== store.activeOperationDate) return { allowed: false, reason: 'shift-date-mismatch' };
+      if (mode === 'create' && nextLast !== 1) return { allowed: false, reason: 'invalid-initial-number' };
+      if (mode === 'update' && nextLast !== existingLast + 1) return { allowed: false, reason: 'invalid-increment' };
+      return { allowed: true };
+    };
+
+    const openStore = { shiftStatus: 'open' as const, activeOperationDate: '2026-12-31' };
+    expect(simulateCounterWrite('create', '2026-12-31', openStore, 0, 1)).toEqual({ allowed: true });
+    expect(simulateCounterWrite('update', '2026-12-31', openStore, 3, 4)).toEqual({ allowed: true });
+    expect(simulateCounterWrite('create', '2026-12-31', { shiftStatus: 'closed', activeOperationDate: '2026-12-31' }, 0, 1)).toEqual({ allowed: false, reason: 'shift-closed' });
+    expect(simulateCounterWrite('update', '2026-12-31', { shiftStatus: 'closed', activeOperationDate: '2026-12-31' }, 3, 4)).toEqual({ allowed: false, reason: 'shift-closed' });
+    expect(simulateCounterWrite('create', '2026-12-30', openStore, 0, 1)).toEqual({ allowed: false, reason: 'shift-date-mismatch' });
+    expect(simulateCounterWrite('update', '2026-12-30', openStore, 3, 4)).toEqual({ allowed: false, reason: 'shift-date-mismatch' });
+  });
+
+  it('bloqueia alteração de customerName ou customerPhone ao editar pedido existente a prazo em em_preparo', () => {
+    const updateFn = extractFunctionBody('isValidOrderUpdate');
+    expect(updateFn).toContain("existing.paymentMethod != 'a_prazo' || (data.customerName == existing.customerName && data.customerPhone == existing.customerPhone)");
+
+    const simulateCreditCustomerEdit = (
+      existing: { status: string; paymentMethod: string; customerName: string; customerPhone: string },
+      next: { status: string; customerName: string; customerPhone: string },
+    ) => {
+      if (existing.status !== 'em_preparo' || next.status !== 'em_preparo') return false;
+      if (existing.paymentMethod === 'a_prazo') {
+        return next.customerName === existing.customerName && next.customerPhone === existing.customerPhone;
+      }
+      return true;
+    };
+
+    const existingCredit = { status: 'em_preparo', paymentMethod: 'a_prazo', customerName: 'João Silva', customerPhone: '11999990000' };
+    expect(simulateCreditCustomerEdit(existingCredit, { status: 'em_preparo', customerName: 'João Silva', customerPhone: '11999990000' })).toBe(true);
+    expect(simulateCreditCustomerEdit(existingCredit, { status: 'em_preparo', customerName: 'Outro Nome', customerPhone: '11999990000' })).toBe(false);
+    expect(simulateCreditCustomerEdit(existingCredit, { status: 'em_preparo', customerName: 'João Silva', customerPhone: '11988887777' })).toBe(false);
+
+    const existingPix = { status: 'em_preparo', paymentMethod: 'pix', customerName: 'Ana', customerPhone: '11977776666' };
+    expect(simulateCreditCustomerEdit(existingPix, { status: 'em_preparo', customerName: 'Ana Maria', customerPhone: '11977775555' })).toBe(true);
   });
 });
 

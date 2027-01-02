@@ -1,6 +1,7 @@
 import type { DeliveryZoneInput, IngredientInput, ProductInput } from '@/src/types/catalog';
 import type { OrderInput } from '@/src/types/order';
 import type { StoreSettingsInput } from '@/src/types/settings';
+import { validateIngredientList, validateOrderItems, validateProductComponents } from './arrayValidation';
 import { normalizePhoneDigits } from './customerLookup';
 import { buildOrderTotals, calculateAppSaleTotalCents } from './orderMath';
 
@@ -13,10 +14,7 @@ export const VALIDATION_LIMITS = {
 } as const;
 
 /** Normaliza e trunca texto para respeitar os limites do schema. */
-export function sanitizeText(value: string, maxLength: number): string {
-  return String(value ?? '').trim().slice(0, maxLength);
-}
-
+export const sanitizeText = (value: string, maxLength: number): string => String(value ?? '').trim().slice(0, maxLength);
 /** Valida os dados de cadastro/edição de ingrediente (simples ou composto). */
 export function validateIngredientInput(input: IngredientInput): string | null {
   const name = input.name.trim();
@@ -25,10 +23,9 @@ export function validateIngredientInput(input: IngredientInput): string | null {
   if (input.isComposite) {
     if (!input.components || input.components.length === 0) return 'Adicione ao menos um ingrediente para formar o insumo composto.';
     if (input.components.length > VALIDATION_LIMITS.maxIngredientsPerProduct) return 'Limite máximo de 40 insumos por ingrediente composto.';
-    if (!input.yieldQuantity || !Number.isFinite(input.yieldQuantity) || input.yieldQuantity <= 0 || input.yieldQuantity > 100_000) {
-      return 'Informe o rendimento válido do ingrediente composto.';
-    }
+    if (!input.yieldQuantity || !Number.isFinite(input.yieldQuantity) || input.yieldQuantity <= 0 || input.yieldQuantity > 100_000) return 'Informe o rendimento válido do ingrediente composto.';
   }
+  if (input.components) { const err = validateIngredientList(input.components); if (err) return err; }
   if (!Number.isInteger(input.costCents) || input.costCents < 0) return 'Informe um preço de custo válido.';
   if (input.costCents > VALIDATION_LIMITS.maxPriceCents) return 'Preço acima do limite permitido.';
   return null;
@@ -43,8 +40,10 @@ export function validateProductInput(input: ProductInput): string | null {
   if (!Number.isInteger(input.priceCents) || input.priceCents <= 0) return 'Informe um preço válido maior que zero.';
   if (input.priceCents > VALIDATION_LIMITS.maxPriceCents) return 'Preço acima do limite permitido.';
   if (input.ingredients && input.ingredients.length > VALIDATION_LIMITS.maxIngredientsPerProduct) return 'Limite máximo de 40 ingredientes por produto.';
+  if (input.ingredients) { const err = validateIngredientList(input.ingredients); if (err) return err; }
   if (input.isComposite && (!input.components || input.components.length === 0)) return 'Adicione ao menos um produto para formar o item composto.';
   if (input.components && input.components.length > VALIDATION_LIMITS.maxComponentsPerProduct) return 'Limite máximo de 40 itens por produto composto.';
+  if (input.components) { const err = validateProductComponents(input.components); if (err) return err; }
   return null;
 }
 
@@ -70,8 +69,8 @@ export function validateStoreSettingsInput(input: StoreSettingsInput): string | 
 export function validateOrderInput(input: OrderInput): string | null {
   if (input.items.length === 0) return 'Adicione ao menos um item ao pedido.';
   if (input.items.length > VALIDATION_LIMITS.maxItemsPerOrder) return 'Limite de itens por pedido atingido.';
-  const invalid = input.items.find((i) => !Number.isInteger(i.quantity) || i.quantity <= 0 || !Number.isInteger(i.unitPriceCents) || i.unitPriceCents < 0);
-  if (invalid) return 'Todos os itens devem ter quantidade válida e preço não negativo.';
+  const itemsError = validateOrderItems(input.items);
+  if (itemsError) return itemsError;
   if (input.channel !== undefined && input.channel !== 'loja' && input.channel !== '99' && input.channel !== 'ifood') return 'Canal do pedido inválido.';
   const isApp = input.channel === '99' || input.channel === 'ifood';
   const isAppCash = isApp && input.paymentMethod === 'dinheiro';

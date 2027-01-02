@@ -24,13 +24,13 @@ function sanitizeAddress(address?: Partial<OrderInput['address']>): Order['addre
 function normalizeOrderItems(raw: unknown): OrderItem[] {
   if (!Array.isArray(raw)) return [];
   return raw.filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object')).map((i) => ({
-    productId: String(i.productId ?? ''),
-    productName: String(i.productName ?? 'Item'),
-    unitPriceCents: typeof i.unitPriceCents === 'number' && Number.isFinite(i.unitPriceCents) ? i.unitPriceCents : 0,
+    productId: sanitizeText(String(i.productId ?? ''), 128),
+    productName: sanitizeText(String(i.productName ?? 'Item'), VALIDATION_LIMITS.productNameMax) || 'Item',
+    unitPriceCents: typeof i.unitPriceCents === 'number' && Number.isFinite(i.unitPriceCents) ? Math.min(VALIDATION_LIMITS.maxPriceCents, Math.max(0, Math.trunc(i.unitPriceCents))) : 0,
     ...(typeof i.originalUnitPriceCents === 'number' ? { originalUnitPriceCents: i.originalUnitPriceCents } : {}),
     ...(typeof i.isGift === 'boolean' ? { isGift: i.isGift } : {}),
-    quantity: typeof i.quantity === 'number' && Number.isFinite(i.quantity) && i.quantity > 0 ? Math.trunc(i.quantity) : 1,
-    notes: String(i.notes ?? ''),
+    quantity: typeof i.quantity === 'number' && Number.isFinite(i.quantity) && i.quantity > 0 ? Math.min(999, Math.trunc(i.quantity)) : 1,
+    notes: sanitizeText(String(i.notes ?? ''), VALIDATION_LIMITS.itemNotesMax),
   }));
 }
 
@@ -65,14 +65,12 @@ export function mapFirestoreDocToOrder(id: string, data: Record<string, unknown>
 /** Sanitiza entrada e monta o payload de pedido com snapshot de preços em centavos. */
 export function buildOrderPayload(ownerId: string, input: OrderInput, now: Date = new Date()) {
   const fulfillmentType: FulfillmentType = input.fulfillmentType === 'retirada' ? 'retirada' : 'delivery';
-  const cleanItems: OrderItem[] = input.items.map((item) => {
+  const cleanItems: OrderItem[] = input.items.slice(0, VALIDATION_LIMITS.maxItemsPerOrder).map((item) => {
     const unitPriceCents = Math.min(VALIDATION_LIMITS.maxPriceCents, Math.max(0, Math.trunc(Number.isFinite(item.unitPriceCents) ? item.unitPriceCents : 0)));
     const quantity = Math.min(999, Math.max(1, Math.trunc(Number.isFinite(item.quantity) ? item.quantity : 1)));
     return {
-      productId: sanitizeText(item.productId ?? '', 128),
-      productName: sanitizeText(item.productName ?? '', VALIDATION_LIMITS.productNameMax) || 'Item',
-      unitPriceCents, isGift: Boolean(item.isGift || unitPriceCents === 0), quantity,
-      notes: sanitizeText(item.notes ?? '', VALIDATION_LIMITS.itemNotesMax),
+      productId: sanitizeText(item.productId ?? '', 128), productName: sanitizeText(item.productName ?? '', VALIDATION_LIMITS.productNameMax) || 'Item',
+      unitPriceCents, isGift: Boolean(item.isGift || unitPriceCents === 0), quantity, notes: sanitizeText(item.notes ?? '', VALIDATION_LIMITS.itemNotesMax),
     };
   });
   const channel = normalizeChannel(input.channel);

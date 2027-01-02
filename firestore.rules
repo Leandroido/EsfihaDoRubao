@@ -404,7 +404,9 @@ service cloud.firestore {
           'motoboyExpenseTypeId', 'motoboyName',
           'packagingCostCents', 'packagingBreakdown',
           'readyAt', 'dispatchedAt', 'deliveredAt', 'estimatedTotalMinutes', 'updatedAt'
-        ]) && isValidOrder(data) && isValidMotoboyFields(data)) ||
+        ]) &&
+        (existing.paymentMethod != 'a_prazo' || (data.customerName == existing.customerName && data.customerPhone == existing.customerPhone)) &&
+        isValidOrder(data) && isValidMotoboyFields(data)) ||
       (existing.status == 'em_preparo' &&
         diff.hasOnly(['readyAt', 'updatedAt']) &&
         isValidTimeValue(data.readyAt)) ||
@@ -811,13 +813,15 @@ service cloud.firestore {
         request.resource.data.keys().hasOnly(['operationDate', 'lastNumber', 'updatedAt']) &&
         request.resource.data.lastNumber == 1 &&
         request.resource.data.updatedAt == request.time &&
-        isValidDailyOrderCounter(request.resource.data, operationDate);
+        isValidDailyOrderCounter(request.resource.data, operationDate) &&
+        isShiftOpenForDate(operationDate);
       allow update: if isAuthorized() && operationDate is string && operationDate.size() == 10 &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastNumber', 'updatedAt']) &&
         request.resource.data.operationDate == resource.data.operationDate &&
         request.resource.data.lastNumber == resource.data.lastNumber + 1 &&
         request.resource.data.updatedAt == request.time &&
-        isValidDailyOrderCounter(request.resource.data, operationDate);
+        isValidDailyOrderCounter(request.resource.data, operationDate) &&
+        isShiftOpenForDate(operationDate);
       allow delete: if isAdmin() && operationDate is string && operationDate.size() == 10;
     }
   }
