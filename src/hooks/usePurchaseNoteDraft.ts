@@ -7,6 +7,7 @@ import { parseNfeXml } from '@/src/utils/nfeXmlParser';
 import { buildDraftRowsFromNfe, mapDraftRowsToItems, relinkXmlDraftRow } from '@/src/utils/purchaseNoteDraftMappers';
 import { collectBrandSuggestions, mergeWithDefaultConversions, type SelectedNoteIngredient } from '@/src/utils/purchaseNoteFormHelpers';
 import { calculateNormalizedUnitCostCents } from '@/src/utils/purchaseNoteValidation';
+import { parseReceiptText } from '@/src/utils/receiptTextParser';
 import { parsePositiveFactor } from '@/src/utils/unitConversion';
 
 interface UsePurchaseNoteDraftParams {
@@ -76,6 +77,17 @@ export function usePurchaseNoteDraft({ ingredients, conversions, existingNotes, 
     setSuccessMessage(`XML importado: ${parsed.items.length} ${parsed.items.length === 1 ? 'item' : 'itens'} carregado(s) para revisão.`);
   };
 
+  const handleImportReceiptText = (text: string): string | null => {
+    const parsed = parseReceiptText(text, ingredients);
+    if (!parsed.ok) return parsed.error;
+    setError(null);
+    if (parsed.noteDate) setNoteDate(parsed.noteDate);
+    if (parsed.supplier) setSupplier(parsed.supplier);
+    setRows(buildDraftRowsFromNfe(parsed.items, effectiveConversions));
+    setSuccessMessage(`Cupom importado: ${parsed.items.length} ${parsed.items.length === 1 ? 'item' : 'itens'} carregado(s) para revisão.`);
+    return null;
+  };
+
   const handleRelinkXmlRow = (localKey: string, targetIngredientId: string) => {
     const target = ingredients.find((i) => i.id === targetIngredientId);
     setRows((prev) => prev.map((row) => (row.localKey === localKey ? relinkXmlDraftRow(row, target, effectiveConversions) : row)));
@@ -103,6 +115,6 @@ export function usePurchaseNoteDraft({ ingredients, conversions, existingNotes, 
     noteDate, setNoteDate, supplier, setSupplier, notes, setNotes, selected, brand, setBrand,
     quantityText, setQuantityText, packageUnit, setPackageUnit, totalPriceText, setTotalPriceText,
     rows, setRows, error, successMessage, saving, excludedIds, brandSuggestions,
-    handleSelectIngredient, handleAddLine, handleImportXml, handleRelinkXmlRow, handleRowPriceChange, handleSubmit,
+    handleSelectIngredient, handleAddLine, handleImportXml, handleImportReceiptText, handleRelinkXmlRow, handleRowPriceChange, handleSubmit,
   };
 }

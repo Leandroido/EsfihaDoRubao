@@ -564,6 +564,61 @@ describe('CatalogPage', () => {
     });
   });
 
+  it('importa texto de cupom fiscal SEFAZ via modal Colar Texto Cupom, revisa vínculos e salva aliases', async () => {
+    const user = userEvent.setup();
+    const ingredientsWithAlias: Ingredient[] = [
+      { ...BASE_INGREDIENTS[0], supplierAliases: ['12345'] },
+      BASE_INGREDIENTS[1],
+      BASE_INGREDIENTS[2],
+    ];
+    render(<CatalogPage {...buildProps({ ingredients: ingredientsWithAlias })} />);
+
+    await user.click(screen.getByRole('button', { name: /^Notas/i }));
+    await user.click(screen.getByRole('button', { name: /Colar Texto Cupom/i }));
+
+    expect(screen.getByRole('dialog', { name: /Colar Texto Cupom/i })).toBeInTheDocument();
+    expect(screen.getByText(/Leia o QR Code do cupom fiscal com a câmera do celular/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Processar Itens/i }));
+    expect(screen.getByRole('alert')).toHaveTextContent(/Cole o texto do cupom fiscal/i);
+
+    const receiptText = [
+      'MERCADO BOM PRECO LTDA',
+      'Extrato SAT - Emissão: 24/12/2026 11:00:00',
+      'QUEIJO MUSSARELA (Código: 12345) Qtde.: 2 UN: KG Vl. Unit.: 45,00 Vl. Total: 90,00',
+      'FARINHA PCT 5KG (Código: 222) Qtde.: 5 UN: KG Vl. Unit.: 7,00 Vl. Total: 35,00',
+      'TEMPERO NOVO (Código: 999) Qtde.: 2 UN: UN Vl. Unit.: 12,00 Vl. Total: 24,00',
+    ].join('\n');
+
+    await user.type(screen.getByLabelText(/Texto do cupom fiscal/i), receiptText);
+    await user.click(screen.getByRole('button', { name: /Processar Itens/i }));
+
+    expect(await screen.findByText(/Cupom importado: 3 itens/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Atacadão/i)).toHaveValue('MERCADO BOM PRECO LTDA');
+    expect(screen.getByText('Vínculo automático')).toBeInTheDocument();
+    expect(screen.getByText('Sugerido')).toBeInTheDocument();
+    expect(screen.getByText('Novo / Sem vínculo')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText(/Vincular ingrediente de TEMPERO NOVO/i), 'i3');
+    await user.click(screen.getByRole('button', { name: /Salvar nota e atualizar preços/i }));
+
+    await waitFor(() => {
+      expect(saveNoteBatchMock).toHaveBeenCalledWith(
+        'u1',
+        expect.objectContaining({
+          noteDate: '2026-12-24',
+          supplier: 'MERCADO BOM PRECO LTDA',
+          items: [
+            expect.objectContaining({ ingredientId: 'i1', newCostCents: 4500, supplierAlias: '12345' }),
+            expect.objectContaining({ ingredientId: 'i2', newCostCents: 700, supplierAlias: '222' }),
+            expect.objectContaining({ ingredientId: 'i3', newCostCents: 1200, isNew: false, supplierAlias: '999' }),
+          ],
+        }),
+        ingredientsWithAlias,
+      );
+    });
+  });
+
   it('gerencia unidades de medida, conversões, simulador e carga de padrões na aba Unidades', async () => {
     const user = userEvent.setup();
     const { rerender } = render(<CatalogPage {...buildProps()} />);
